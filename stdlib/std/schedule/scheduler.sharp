@@ -37,7 +37,7 @@ class fixed_zone : cron_zone {
 
     override def to_local(epoch_ms: long) : date_time { return date_time.of_epoch_milli(epoch_ms, offset); }
 
-    override def to_epoch_ms(wall: date_time) : long { return wall.to_instant(offset).to_epoch_milli() as long; }
+    override def to_epoch_ms(wall: date_time) : long { return wall.to_instant(offset).to_epoch_milli(); }
 }
 
 /** where a job's run happens: on its own thread (`thread_runner`, what a program uses), at once on the caller's (`inline_runner`) or kept for later (`manual_runner`, tests) */
@@ -232,7 +232,7 @@ class scheduler {
 
     // ================================================================ jobs
 
-    private def now_ms() : long { return time_source.now().to_epoch_milli() as long; }
+    private def now_ms() : long { return time_source.now().to_epoch_milli(); }
 
     private def add(job: scheduled_job) : scheduled_job {
         lock(self) {

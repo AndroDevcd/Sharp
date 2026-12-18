@@ -49,6 +49,13 @@ tests "suite.library.text.string_core" {
 
     // ---- length, is_empty, is_blank
     test "length" { expect(hello.length()).should_be(5); }
+    test "positions and counts are whole numbers, characters are characters" {
+        expect(hello.length() / 2 == 2, "length: 5 / 2");
+        expect("banana".index_of("an") / 2 == 0, "index_of: 1 / 2");
+        expect("banana".count("an") / 2 == 1, "count: 2 / 2");
+        letter : char = hello.char_at(1);
+        expect(letter == 101, "char_at gives a char");
+    }
     test "length of \"\"" { expect(empty.length()).should_be(0); }
     test "length of one character" { expect(one.length()).should_be(1); }
     test "\"\" is_empty" { expect_true(empty.is_empty()); }

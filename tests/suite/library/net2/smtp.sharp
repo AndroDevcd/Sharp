@@ -71,7 +71,7 @@ class fake_smtp : connection {
         line_buffer.append(text);
         while(true) {
             all : string = line_buffer.build();
-            end : long = io_strings.index_of_text(all, "\r\n", 0) as long;
+            end : long = io_strings.index_of_text(all, "\r\n", 0);
             if(end < 0) { break; }
             line_buffer.clear();
             line_buffer.append(io_strings.slice_from(all, end + 2));
@@ -90,7 +90,7 @@ class fake_smtp : connection {
         if(login_step == 1) { login_step = 2; say("334 UGFzc3dvcmQ6"); return; }
         if(login_step == 2) { login_step = 0; say("235 2.7.0 welcome"); return; }
         if(cram) { cram = false; say("235 2.7.0 welcome"); return; }
-        space : long = io_strings.index_of(line, ' ') as long;
+        space : long = io_strings.index_of(line, ' ');
         verb : string = io_strings.to_upper(space < 0 ? line : io_strings.slice(line, 0, space));
         verbs.add(verb);
         if(verb == "EHLO") {
@@ -594,9 +594,9 @@ tests "suite.library.net2.smtp" {
             mail.inline_image("logo", "image/png; name=x", "PNGDATA".data!!);
             mail.attach("report.pdf", "application/pdf", new char[100]);
             text : string = bytes_text(mail.build());
-            mixed : long = io_strings.index_of_text(text, "multipart/mixed", 0) as long;
-            related : long = io_strings.index_of_text(text, "multipart/related", 0) as long;
-            alternative : long = io_strings.index_of_text(text, "multipart/alternative", 0) as long;
+            mixed : long = io_strings.index_of_text(text, "multipart/mixed", 0);
+            related : long = io_strings.index_of_text(text, "multipart/related", 0);
+            alternative : long = io_strings.index_of_text(text, "multipart/alternative", 0);
             expect_true(mixed > 0 && related > mixed && alternative > related);
             expect_true(io_strings.contains(text, "Content-ID: <logo>"));
             expect_true(io_strings.contains(text, "Content-Disposition: inline"));

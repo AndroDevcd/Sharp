@@ -41,7 +41,7 @@ def begin_request(login: sessions, cookie: string) : http_exchange {
 /** "sid=...": the cookie of the first Set-Cookie of the answer, as a browser would send it back */
 def cookie_sent(call: http_exchange) : string {
     text : string = answer_header(call, "Set-Cookie");
-    semicolon : long = io_strings.index_of(text, ';') as long;
+    semicolon : long = io_strings.index_of(text, ';');
     return semicolon < 0 ? text : io_strings.slice(text, 0, semicolon);
 }
 

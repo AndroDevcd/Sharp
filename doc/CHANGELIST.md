@@ -21,6 +21,30 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Compiler
+        * A new warning, W1055, for a number with a fraction given to a whole-number type without a cast:
+          `n : long = 2.5;` or `day.plus_days(1.5)`. The fraction is dropped, as before; the warning says so and shows
+          the number that is stored. `2.5 as long` says the cut is meant and stays quiet, and so does `2.0`. It is
+          of the kind `cast` (`-wcast` turns it off) and is meant to become an error.
+    # Standard library
+        * Text answers in the type that fits. `length()`, `index_of(...)`, `last_index_of(...)`, `count(...)` and the other
+          positions and counts of a string are a `long`; `char_at`, `first`, `last` (and their `_or` forms) a `char`;
+          `to_int()` an `int`, `to_long()` a `long`, `to_bool_or(...)` a `bool`, and `string.of_bool` takes a `bool`. They were
+          all a `double`. THIS CHANGES WHAT A PROGRAM COMPUTES: `text.length() / 2` now divides as whole numbers (5 / 2 is 2,
+          it was 2.5). Write `text.length() / 2.0` for the fraction.
+        * `to_long()`, `to_long_or(...)` and `number_parser.parse_long` read the whole range of a `long`
+          (-9223372036854775808 .. 9223372036854775807); they stopped at 9007199254740991.
+        * std.time counts in whole numbers. Every part of a date or time (`year()`, `day()`, `hour()`, `nano()` ...), every
+          `to_...` and `..._part()` of a duration, `compare_to`, the epoch seconds and the amounts given to `of(...)`,
+          `plus_days(...)`, `of_minutes(...)` and the rest are a `long` (they were a `double`). A fraction stays where one is
+          meant: `duration.of_seconds(1.5)`, `to_fractional_seconds()`, and one duration divided by another. A fraction
+          given to a whole amount (`plus_days(1.5)`) is no longer refused with an exception: it is cut like any number
+          given to a `long`. `to_nanos()` and `to_micros()` refuse a duration too long for a `long` instead of rounding.
+        * `range` counts in whole numbers: `foreach(i in range.until(0, n))` gives a `long` (it was a `double`). A range
+          with a fraction in its bounds or step is the new `double_range`: `new double_range(0, 1, 0.25)`.
+        * `process.exit_code()` is a `long` (it was a `double`).
+        * JSON: `json_value.as_int()` is an `int` and refuses a number that does not fit one; `as_long()` and
+          `long_or(name, fallback)` are new. `as_number()` and `number_or` stay a `double`.
 
 ##### Version 0.7.16 (December 18, 2026)
     # Virtual machine

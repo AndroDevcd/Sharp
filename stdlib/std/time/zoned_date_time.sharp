@@ -66,7 +66,7 @@ class zoned_date_time {
     }
 
     /** year-month-day hour:minute:second.nano in `zone` (the rules of the other `of` apply) */
-    static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double, nano: double,
+    static def of(year: long, month_number: long, day: long, hour: long, minute: long, second: long, nano: long,
                   zone: zone_id) : zoned_date_time {
         return resolve(date_time.of(year, month_number, day, hour, minute, second, nano), zone, null);
     }
@@ -86,7 +86,7 @@ class zoned_date_time {
     }
 
     /** the moment `epoch_second` seconds (+ `nano` nanoseconds) after 1970-01-01T00:00:00Z as the clocks of `zone` show it */
-    static def of_epoch_second(epoch_second: double, nano: double, zone: zone_id) : zoned_date_time {
+    static def of_epoch_second(epoch_second: long, nano: long, zone: zone_id) : zoned_date_time {
         return of_instant(instant.of_epoch_second(epoch_second, nano), zone);
     }
 
@@ -168,19 +168,19 @@ class zoned_date_time {
     /** the zone */
     def zone() : zone_id { return zone_part; }
 
-    def year() : double { return local_part.year(); }
-    def month_value() : double { return local_part.month_value(); }
+    def year() : long { return local_part.year(); }
+    def month_value() : long { return local_part.month_value(); }
     def month_of_year() : month { return local_part.month_of_year(); }
-    def day() : double { return local_part.day(); }
+    def day() : long { return local_part.day(); }
     def day_of_week() : day_of_week { return local_part.day_of_week(); }
-    def day_of_year() : double { return local_part.day_of_year(); }
-    def hour() : double { return local_part.hour(); }
-    def minute() : double { return local_part.minute(); }
-    def second() : double { return local_part.second(); }
-    def nano() : double { return local_part.nano(); }
+    def day_of_year() : long { return local_part.day_of_year(); }
+    def hour() : long { return local_part.hour(); }
+    def minute() : long { return local_part.minute(); }
+    def second() : long { return local_part.second(); }
+    def nano() : long { return local_part.nano(); }
 
     /** whole seconds since 1970-01-01T00:00:00Z (negative before) */
-    def to_epoch_second() : double { return local_part.to_epoch_second(offset_part); }
+    def to_epoch_second() : long { return local_part.to_epoch_second(offset_part); }
 
     /** the moment on the time line */
     def to_instant() : instant { return local_part.to_instant(offset_part); }
@@ -245,14 +245,14 @@ class zoned_date_time {
         return resolve(changed, zone_part, offset_part);
     }
 
-    def plus_days(days: double) : zoned_date_time { return local_change(local_part.plus_days(days)); }
-    def plus_weeks(weeks: double) : zoned_date_time { return local_change(local_part.plus_weeks(weeks)); }
-    def plus_months(months: double) : zoned_date_time { return local_change(local_part.plus_months(months)); }
-    def plus_years(years: double) : zoned_date_time { return local_change(local_part.plus_years(years)); }
-    def minus_days(days: double) : zoned_date_time { return plus_days(0 - days); }
-    def minus_weeks(weeks: double) : zoned_date_time { return plus_weeks(0 - weeks); }
-    def minus_months(months: double) : zoned_date_time { return plus_months(0 - months); }
-    def minus_years(years: double) : zoned_date_time { return plus_years(0 - years); }
+    def plus_days(days: long) : zoned_date_time { return local_change(local_part.plus_days(days)); }
+    def plus_weeks(weeks: long) : zoned_date_time { return local_change(local_part.plus_weeks(weeks)); }
+    def plus_months(months: long) : zoned_date_time { return local_change(local_part.plus_months(months)); }
+    def plus_years(years: long) : zoned_date_time { return local_change(local_part.plus_years(years)); }
+    def minus_days(days: long) : zoned_date_time { return plus_days(0 - days); }
+    def minus_weeks(weeks: long) : zoned_date_time { return plus_weeks(0 - weeks); }
+    def minus_months(months: long) : zoned_date_time { return plus_months(0 - months); }
+    def minus_years(years: long) : zoned_date_time { return plus_years(0 - years); }
     def plus(amount: period) : zoned_date_time { return local_change(local_part.plus(amount)); }
     def minus(amount: period) : zoned_date_time { return local_change(local_part.minus(amount)); }
 
@@ -279,14 +279,14 @@ class zoned_date_time {
 
     def plus(amount: duration) : zoned_date_time { return line_change(to_instant().plus(amount)); }
     def minus(amount: duration) : zoned_date_time { return line_change(to_instant().minus(amount)); }
-    def plus_hours(hours: double) : zoned_date_time { return plus(duration.of_hours(hours)); }
-    def plus_minutes(minutes: double) : zoned_date_time { return plus(duration.of_minutes(minutes)); }
-    def plus_seconds(seconds: double) : zoned_date_time { return line_change(to_instant().plus_seconds(seconds)); }
-    def plus_nanos(nanos: double) : zoned_date_time { return line_change(to_instant().plus_nanos(nanos)); }
-    def minus_hours(hours: double) : zoned_date_time { return plus_hours(0 - hours); }
-    def minus_minutes(minutes: double) : zoned_date_time { return plus_minutes(0 - minutes); }
-    def minus_seconds(seconds: double) : zoned_date_time { return plus_seconds(0 - seconds); }
-    def minus_nanos(nanos: double) : zoned_date_time { return plus_nanos(0 - nanos); }
+    def plus_hours(hours: long) : zoned_date_time { return plus(duration.of_hours(hours)); }
+    def plus_minutes(minutes: long) : zoned_date_time { return plus(duration.of_minutes(minutes)); }
+    def plus_seconds(seconds: long) : zoned_date_time { return line_change(to_instant().plus_seconds(seconds)); }
+    def plus_nanos(nanos: long) : zoned_date_time { return line_change(to_instant().plus_nanos(nanos)); }
+    def minus_hours(hours: long) : zoned_date_time { return plus_hours(0 - hours); }
+    def minus_minutes(minutes: long) : zoned_date_time { return plus_minutes(0 - minutes); }
+    def minus_seconds(seconds: long) : zoned_date_time { return plus_seconds(0 - seconds); }
+    def minus_nanos(nanos: long) : zoned_date_time { return plus_nanos(0 - nanos); }
 
     def operator+(amount: duration) : zoned_date_time { return plus(amount); }
     def operator-(amount: duration) : zoned_date_time { return minus(amount); }
@@ -304,8 +304,8 @@ class zoned_date_time {
      * Orders by the moment, then by the local date-time, then by the zone id (so that two values on the same
      * moment in different zones are not "equal" for a sorted collection). 0 only when the three agree.
      */
-    def compare_to(other: zoned_date_time) : double {
-        c : double = to_instant().compare_to(other.to_instant());
+    def compare_to(other: zoned_date_time) : long {
+        c : long = to_instant().compare_to(other.to_instant());
         if(c != 0) { return c; }
         c = local_part.compare_to(other.local_part);
         if(c != 0) { return c; }

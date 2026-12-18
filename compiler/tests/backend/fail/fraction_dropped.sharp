@@ -1,0 +1,31 @@
+// expect: W1055 W1055 W1055 W1055 W1055
+mod fraction_dropped;
+
+import ( std.io )
+
+/*
+ * A decimal the compiler knows that has a fraction, given without a cast to a whole-number type
+ * (W1055, conversions/convert.sharp): the fraction is dropped. One row per way a value is given;
+ * then what stays quiet.
+ */
+
+class holder { count : long = 0; }
+
+def takes_long(n: long) { }
+def gives_long() : long { return 0.5; }                          // W1055 a return
+
+def main() {
+    a : long = 2.5;                                              // W1055 a declaration
+    a = 7.25;                                                    // W1055 an assignment
+    h := new holder();
+    h.count = 1.5;                                               // W1055 a field
+    takes_long(1.5);                                             // W1055 an argument
+
+    // quiet
+    b : long = 2.5 as long;                                      // a cast says it is meant
+    c : long = 2.0;                                              // nothing behind the point
+    d : long = 1e3;                                              // a whole number written as a decimal
+    e : double = 2.5;                                            // a type that keeps the fraction
+    f : int = 3;                                                 // a whole number
+    println("" + a + b + c + d + e + f + h.count + gives_long());
+}

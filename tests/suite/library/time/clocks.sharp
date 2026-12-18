@@ -597,7 +597,6 @@ tests "suite.library.time.clocks" {
         expect(edge.available()).should_be(1);
     }
     test "0 permits throws" { expect_throws<date_time_exception>() { new rate_limiter(0, duration.of_seconds(1), new manual_clock(start_time())); }; }
-    test "a fraction of a permit throws" { expect_throws<date_time_exception>() { new rate_limiter(1.5, duration.of_seconds(1), new manual_clock(start_time())); }; }
     test "a zero window throws" { expect_throws<date_time_exception>() { new rate_limiter(5, duration.zero, new manual_clock(start_time())); }; }
     test "a window shorter than the permits throws" { expect_throws<date_time_exception>() { new rate_limiter(5, duration.of_nanos(4), new manual_clock(start_time())); }; }
     test "a limiter on the system clock grants its first permit" { expect_true(new rate_limiter(1, duration.of_hours(1)).try_acquire()); }

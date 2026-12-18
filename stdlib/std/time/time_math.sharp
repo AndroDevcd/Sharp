@@ -5,10 +5,8 @@ mod std.time;
  *
  * Why they are needed
  * -------------------
- * `double` is a 64-bit floating point number. Whole numbers are exact up to
- * 2^53 (9,007,199,254,740,992), `/` keeps the fraction (7 / 2 == 3.5) and `%`
- * first drops the fraction of both sides and then gives the remainder with
- * the sign of the LEFT side, like C (-7 % 3 == -1).
+ * On whole numbers `/` drops the fraction, rounding towards zero (-7 / 2 == -3),
+ * and `%` gives the remainder with the sign of the LEFT side, like C (-7 % 3 == -1).
  *
  * Calendar arithmetic needs FLOOR division instead: the day before
  * 1970-01-01 is day -1 and belongs to the week, month and year that came
@@ -18,19 +16,20 @@ mod std.time;
  *     floor_div(-7, 3) == -3      floor_mod(-7, 3) == 2      (-3 * 3 + 2 == -7)
  *     floor_div( 7, 3) ==  2      floor_mod( 7, 3) == 1
  *
- * All functions expect whole numbers whose size is below 2^53.
+ * The amounts std.time takes are kept below 2^53 in size (check_whole), so that
+ * no product of them (seconds into nanoseconds, days into seconds) leaves a `long`.
  */
 class time_math {
 
-    /** the largest whole number a `double` holds exactly: 2^53 */
-    static const max_exact : double = 9007199254740992;
+    /** the size an amount of time must stay below: 2^53 */
+    static const max_exact : long = 9007199254740992;
 
     /**
      * The remainder of a / b that is never negative: a value in 0 .. b-1.
      * `b` must be greater than 0.
      */
-    static def floor_mod(a: double, b: double): double {
-        r : double = a % b;
+    static def floor_mod(a: long, b: long): long {
+        r : long = a % b;
         if(r < 0) {
             r += b;
         }
@@ -42,12 +41,12 @@ class time_math {
      * than 0. The remainder is taken off first, so the division itself has
      * no fraction and the result is exact.
      */
-    static def floor_div(a: double, b: double): double {
+    static def floor_div(a: long, b: long): long {
         return (a - floor_mod(a, b)) / b;
     }
 
     /** a / b with the fraction dropped (rounded towards zero), b greater than 0 */
-    static def trunc_div(a: double, b: double): double {
+    static def trunc_div(a: long, b: long): long {
         return (a - (a % b)) / b;
     }
 
@@ -68,7 +67,7 @@ class time_math {
     }
 
     /** the size of `n` without its sign */
-    static def abs(n: double): double {
+    static def abs(n: long): long {
         if(n < 0) {
             return 0 - n;
         }
@@ -76,7 +75,7 @@ class time_math {
     }
 
     /** -1 when a is less than b, 0 when they are equal, 1 when a is greater */
-    static def compare(a: double, b: double): double {
+    static def compare(a: long, b: long): long {
         if(a < b) {
             return 0 - 1;
         }
@@ -87,35 +86,34 @@ class time_math {
     }
 
     /**
-     * Makes sure `value` is a whole number in min .. max (both included).
+     * Makes sure `value` is in min .. max (both included).
      *
      * @throws date_time_exception "<what> must be <min> to <max> but was <value>"
      */
-    static def check_range(what: string, value: double, min: double, max: double) {
-        if(value < min || value > max || !is_whole(value)) {
+    static def check_range(what: string, value: long, min: long, max: long) {
+        if(value < min || value > max) {
             throw new date_time_exception(what + " must be " + whole_text(min) + " to " + whole_text(max)
-                + " but was " + number_text(value));
+                + " but was " + whole_text(value));
         }
     }
 
     /**
-     * Makes sure `value` is a whole number that a `double` can hold exactly.
+     * Makes sure the size of `value` is below 2^53.
      *
-     * @throws date_time_exception when it has a fraction or is 2^53 or more in size
+     * @throws date_time_exception when it is 2^53 or more in size
      */
-    static def check_whole(what: string, value: double) {
-        if(!is_whole(value) || value >= max_exact || value <= (0 - max_exact)) {
-            throw new date_time_exception(what + " must be a whole number below 2^53 but was " + number_text(value));
+    static def check_whole(what: string, value: long) {
+        if(value >= max_exact || value <= (0 - max_exact)) {
+            throw new date_time_exception(what + " must be a whole number below 2^53 but was " + whole_text(value));
         }
     }
 
     /**
-     * The digits of a whole number as text, without the ".0000" that
-     * `"" + number` prints: 42 -> "42", -7 -> "-7". A fraction is dropped.
+     * The digits of a whole number as text: 42 -> "42", -7 -> "-7".
      */
-    static def whole_text(n: double): string {
+    static def whole_text(n: long): string {
         w := new time_text_writer();
-        w.put_number(trunc(n));
+        w.put_number(n);
         return w.text();
     }
 
@@ -126,14 +124,17 @@ class time_math {
     static def number_text(n: double): string {
         w := new time_text_writer();
         whole : double = trunc(n);
-        frac : double = abs(n - whole);
+        frac : double = n - whole;
+        if(frac < 0) {
+            frac = 0 - frac;
+        }
         if(n < 0 && whole == 0 && frac != 0) {
             w.put('-');
         }
-        w.put_number(whole);
+        w.put_number(whole as long);
         if(frac != 0) {
             w.put('.');
-            w.put_fraction(trunc(frac * 1000000000), 0);
+            w.put_fraction((frac * 1000000000) as long, 0);
         }
         return w.text();
     }

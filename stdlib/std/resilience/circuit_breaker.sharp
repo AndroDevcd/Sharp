@@ -175,7 +175,7 @@ class circuit_breaker {
     def on_event(told: (circuit_event)()) : self { watcher = told; return self; }
     def use_clock(source: clock) : self { time_source = source; return self; }
 
-    private def now_ms() : long { return time_source.now().to_epoch_milli() as long; }
+    private def now_ms() : long { return time_source.now().to_epoch_milli(); }
 
     /** the state now (an open breaker whose time is up reads as half open) */
     def state() : circuit_state {

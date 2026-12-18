@@ -3768,6 +3768,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1050` | a use of a class, a field or a function marked `@deprecated` (`std#deprecated`); quiet inside what is deprecated itself (`backend/annotations/deprecation.sharp`) [annotations] |
 | `W1047` | test declarations in a file of the project outside its tests folder: they run, but belong there - once per file; files named on the command line have no tests folder and get none [tests] |
 | `W1054` | a whole number the compiler does not know, given without a cast to a narrower whole-number type (`n : int = total;` with `total` a `long`): what does not fit is cut. Quiet for a cast, for what always fits (`x & 0xff`, `x % 100`, `x >> 56`), and in generic code, where one line serves every instance; kind `cast` (`conversions/convert.sharp`) [LR] |
+| `W1055` | a decimal the compiler knows that has a fraction, given without a cast to a whole-number type (`n : long = 2.5;`, `plus_days(1.5)`): the fraction is dropped. Quiet for a cast, for a decimal with nothing behind the point (`2.0`), and in generic code; a code of its own so that it can be made an error; kind `cast` (`conversions/convert.sharp`) [LR] |
 
 ### 9.3 How diagnostics are written
 

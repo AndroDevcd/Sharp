@@ -11,8 +11,8 @@ mod std.time;
  * 00:10 minus 20 minutes is 23:50. Use `date_time` when the change of day
  * matters. Values are immutable: every operation returns a new time.
  *
- * A time of day is at most 86,400 * 1e9 = 8.64e13 nanoseconds, far below
- * 2^53, so the whole value fits in one `double` exactly (`to_nano_of_day`).
+ * A time of day is at most 86,400 * 1e9 = 8.64e13 nanoseconds, so the whole
+ * value is one whole number (`to_nano_of_day`).
  *
  *     t := time_of_day.of(13, 45, 30);
  *     t.plus_hours(12)            // 01:45:30
@@ -21,9 +21,9 @@ mod std.time;
  *     time_of_day.parse("07:05:00.250").nano()   // 250000000
  */
 class time_of_day {
-    static const nanos_per_second : double = 1000000000;
-    static const seconds_per_day : double = 86400;
-    static const nanos_per_day : double = 86400000000000;
+    static const nanos_per_second : long = 1000000000;
+    static const seconds_per_day : long = 86400;
+    static const nanos_per_day : long = 86400000000000;
 
     /** 00:00:00, the start of the day */
     static const midnight : time_of_day = new time_of_day(0, 0, 0, 0);
@@ -57,7 +57,7 @@ class time_of_day {
      * @throws date_time_exception when hour is not 0 .. 23, minute or second
      *         not 0 .. 59, or nano not 0 .. 999,999,999
      */
-    static def of(hour: double, minute: double, second: double, nano: double): time_of_day {
+    static def of(hour: long, minute: long, second: long, nano: long): time_of_day {
         time_math.check_range("hour", hour, 0, 23);
         time_math.check_range("minute", minute, 0, 59);
         time_math.check_range("second", second, 0, 59);
@@ -66,12 +66,12 @@ class time_of_day {
     }
 
     /** hour:minute:second with no fraction (ranges as above) */
-    static def of(hour: double, minute: double, second: double): time_of_day {
+    static def of(hour: long, minute: long, second: long): time_of_day {
         return of(hour, minute, second, 0);
     }
 
     /** hour:minute:00 (ranges as above) */
-    static def of(hour: double, minute: double): time_of_day {
+    static def of(hour: long, minute: long): time_of_day {
         return of(hour, minute, 0, 0);
     }
 
@@ -79,7 +79,7 @@ class time_of_day {
      * The time that is `second_of_day` seconds after midnight.
      * @throws date_time_exception when it is not 0 .. 86,399
      */
-    static def of_second_of_day(second_of_day: double): time_of_day {
+    static def of_second_of_day(second_of_day: long): time_of_day {
         time_math.check_range("second of day", second_of_day, 0, seconds_per_day - 1);
         total : long = second_of_day;         // whole and >= 0: `/` drops the fraction
         return new time_of_day(total / 3600, (total / 60) % 60, total % 60, 0);
@@ -89,7 +89,7 @@ class time_of_day {
      * The time that is `nano_of_day` nanoseconds after midnight.
      * @throws date_time_exception when it is not 0 .. 86,399,999,999,999
      */
-    static def of_nano_of_day(nano_of_day: double): time_of_day {
+    static def of_nano_of_day(nano_of_day: long): time_of_day {
         time_math.check_range("nanosecond of day", nano_of_day, 0, nanos_per_day - 1);
         total : long = nano_of_day;           // whole and >= 0: `/` drops the fraction
         seconds : long = total / 1000000000;
@@ -111,18 +111,18 @@ class time_of_day {
     // ------------------------------------------------------------------
 
     /** 0 .. 23 */
-    def hour(): double { return h; }
+    def hour(): long { return h; }
     /** 0 .. 59 */
-    def minute(): double { return mi; }
+    def minute(): long { return mi; }
     /** 0 .. 59 */
-    def second(): double { return s; }
+    def second(): long { return s; }
     /** the fraction of the second in nanoseconds: 0 .. 999,999,999 */
-    def nano(): double { return n; }
+    def nano(): long { return n; }
     /** the fraction of the second in whole milliseconds: 0 .. 999 */
-    def milli(): double { return n / 1000000; }
+    def milli(): long { return n / 1000000; }
 
     /** the hour on a 12-hour clock: 12, 1, 2 ... 11 (midnight and noon are 12) */
-    def hour_12(): double {
+    def hour_12(): long {
         twelve : long = h % 12;
         if(twelve == 0) {
             return 12;
@@ -134,12 +134,12 @@ class time_of_day {
     def is_pm(): bool { return h >= 12; }
 
     /** whole seconds since midnight: 0 .. 86,399 (the fraction is dropped) */
-    def to_second_of_day(): double {
+    def to_second_of_day(): long {
         return h * 3600 + mi * 60 + s;
     }
 
     /** nanoseconds since midnight: 0 .. 86,399,999,999,999 (exact) */
-    def to_nano_of_day(): double {
+    def to_nano_of_day(): long {
         return to_second_of_day() * nanos_per_second + n;
     }
 
@@ -148,20 +148,20 @@ class time_of_day {
     // ------------------------------------------------------------------
 
     /** `hours` hours later (earlier when negative), wrapping around midnight */
-    def plus_hours(hours: double): time_of_day {
+    def plus_hours(hours: long): time_of_day {
         time_math.check_whole("hours", hours);
         return new time_of_day(time_math.floor_mod(h + hours, 24), mi, s, n);
     }
 
     /** `minutes` minutes later (earlier when negative), wrapping around midnight */
-    def plus_minutes(minutes: double): time_of_day {
+    def plus_minutes(minutes: long): time_of_day {
         time_math.check_whole("minutes", minutes);
         total : long = time_math.floor_mod(h * 60 + mi + minutes, 1440);
         return new time_of_day(total / 60, total % 60, s, n);
     }
 
     /** `seconds` seconds later (earlier when negative), wrapping around midnight */
-    def plus_seconds(seconds: double): time_of_day {
+    def plus_seconds(seconds: long): time_of_day {
         time_math.check_whole("seconds", seconds);
         total : long = time_math.floor_mod(to_second_of_day() + seconds, seconds_per_day);
         return new time_of_day(total / 3600, (total / 60) % 60, total % 60, n);
@@ -172,16 +172,16 @@ class time_of_day {
      * midnight. The argument is reduced modulo one day first, so any whole
      * number below 2^53 is fine.
      */
-    def plus_nanos(nanos: double): time_of_day {
+    def plus_nanos(nanos: long): time_of_day {
         time_math.check_whole("nanoseconds", nanos);
-        shift : double = time_math.floor_mod(nanos, nanos_per_day);
+        shift : long = time_math.floor_mod(nanos, nanos_per_day);
         return of_nano_of_day(time_math.floor_mod(to_nano_of_day() + shift, nanos_per_day));
     }
 
-    def minus_hours(hours: double): time_of_day { return plus_hours(0 - hours); }
-    def minus_minutes(minutes: double): time_of_day { return plus_minutes(0 - minutes); }
-    def minus_seconds(seconds: double): time_of_day { return plus_seconds(0 - seconds); }
-    def minus_nanos(nanos: double): time_of_day { return plus_nanos(0 - nanos); }
+    def minus_hours(hours: long): time_of_day { return plus_hours(0 - hours); }
+    def minus_minutes(minutes: long): time_of_day { return plus_minutes(0 - minutes); }
+    def minus_seconds(seconds: long): time_of_day { return plus_seconds(0 - seconds); }
+    def minus_nanos(nanos: long): time_of_day { return plus_nanos(0 - nanos); }
 
     /**
      * This time plus a duration, wrapping around midnight; whole days in the
@@ -210,13 +210,13 @@ class time_of_day {
     // ------------------------------------------------------------------
 
     /** @throws date_time_exception when `hour` is not 0 .. 23 */
-    def with_hour(hour: double): time_of_day { return of(hour, mi, s, n); }
+    def with_hour(hour: long): time_of_day { return of(hour, mi, s, n); }
     /** @throws date_time_exception when `minute` is not 0 .. 59 */
-    def with_minute(minute: double): time_of_day { return of(h, minute, s, n); }
+    def with_minute(minute: long): time_of_day { return of(h, minute, s, n); }
     /** @throws date_time_exception when `second` is not 0 .. 59 */
-    def with_second(second: double): time_of_day { return of(h, mi, second, n); }
+    def with_second(second: long): time_of_day { return of(h, mi, second, n); }
     /** @throws date_time_exception when `nano` is not 0 .. 999,999,999 */
-    def with_nano(nano: double): time_of_day { return of(h, mi, s, nano); }
+    def with_nano(nano: long): time_of_day { return of(h, mi, s, nano); }
 
     /** this time with the fraction of the second removed */
     def truncated_to_seconds(): time_of_day { return new time_of_day(h, mi, s, 0); }
@@ -235,7 +235,7 @@ class time_of_day {
     // ------------------------------------------------------------------
 
     /** -1 when this time is earlier in the day than `other`, 0 when equal, 1 when later */
-    def compare_to(other: time_of_day): double {
+    def compare_to(other: time_of_day): long {
         return time_math.compare(to_nano_of_day(), other.to_nano_of_day());
     }
 

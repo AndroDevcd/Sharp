@@ -22,7 +22,7 @@ mutate string {
      * Position of the first occurrence of `text`, or -1 if it does not occur.
      * "banana".index_of("an") is 1.
      */
-    def index_of(text: string): double {
+    def index_of(text: string): long {
         return string_support.find_forward(data, text.data, 0);
     }
 
@@ -32,7 +32,7 @@ mutate string {
      * (except the empty text, which is found at length).
      * "banana".index_of("an", 2) is 3.
      */
-    def index_of(text: string, start: int): double {
+    def index_of(text: string, start: int): long {
         return string_support.find_forward(data, text.data, start);
     }
 
@@ -40,7 +40,7 @@ mutate string {
      * Position of the last occurrence of `text`, or -1 if it does not occur.
      * "banana".last_index_of("an") is 3.
      */
-    def last_index_of(text: string): double {
+    def last_index_of(text: string): long {
         return string_support.find_backward(data, text.data, sizeof(data));
     }
 
@@ -49,20 +49,20 @@ mutate string {
      * position `start`, or -1. A negative start finds nothing.
      * "banana".last_index_of("an", 2) is 1.
      */
-    def last_index_of(text: string, start: int): double {
+    def last_index_of(text: string, start: int): long {
         return string_support.find_backward(data, text.data, start);
     }
 
     /** Position of the first character equal to `c`, or -1. */
-    def index_of_char(c: char): double {
+    def index_of_char(c: char): long {
         return index_of_char(c, 0);
     }
 
     /** Position of the first character equal to `c` at or after `start`, or -1. A negative start counts as 0. */
-    def index_of_char(c: char, start: int): double {
-        n : double = sizeof(data);
-        wanted : double = c;
-        i : double = start;
+    def index_of_char(c: char, start: int): long {
+        n : long = sizeof(data);
+        wanted : long = c;
+        i : long = start;
         if(i < 0) i = 0;
         for(; i < n; i++) {
             if(data[i] == wanted) return i;
@@ -71,15 +71,15 @@ mutate string {
     }
 
     /** Position of the last character equal to `c`, or -1. */
-    def last_index_of_char(c: char): double {
+    def last_index_of_char(c: char): long {
         return last_index_of_char(c, sizeof(data) - 1);
     }
 
     /** Position of the last character equal to `c` at or before `start`, or -1. */
-    def last_index_of_char(c: char, start: int): double {
-        n : double = sizeof(data);
-        wanted : double = c;
-        i : double = start;
+    def last_index_of_char(c: char, start: int): long {
+        n : long = sizeof(data);
+        wanted : long = c;
+        i : long = start;
         if(i >= n) i = n - 1;
         for(; i >= 0; i--) {
             if(data[i] == wanted) return i;
@@ -91,14 +91,14 @@ mutate string {
      * Position of the first character that is one of the characters in `chars`, or -1.
      * "a=b;c".index_of_any(";=") is 1. An empty set finds nothing.
      */
-    def index_of_any(chars: string): double {
+    def index_of_any(chars: string): long {
         return index_of_any(chars, 0);
     }
 
     /** index_of_any, starting the search at position `start` (negative counts as 0). */
-    def index_of_any(chars: string, start: int): double {
-        n : double = sizeof(data);
-        i : double = start;
+    def index_of_any(chars: string, start: int): long {
+        n : long = sizeof(data);
+        i : long = start;
         if(i < 0) i = 0;
         for(; i < n; i++) {
             if(string_support.in_set(data[i], chars.data)) return i;
@@ -107,17 +107,17 @@ mutate string {
     }
 
     /** Position of the last character that is one of the characters in `chars`, or -1. */
-    def last_index_of_any(chars: string): double {
-        for(i : double = sizeof(data) - 1; i >= 0; i--) {
+    def last_index_of_any(chars: string): long {
+        for(i : long = sizeof(data) - 1; i >= 0; i--) {
             if(string_support.in_set(data[i], chars.data)) return i;
         }
         return -1;
     }
 
     /** Position of the first character that is NOT one of the characters in `chars`, or -1. */
-    def index_of_none(chars: string): double {
-        n : double = sizeof(data);
-        for(i : double = 0; i < n; i++) {
+    def index_of_none(chars: string): long {
+        n : long = sizeof(data);
+        for(i : long = 0; i < n; i++) {
             if(!string_support.in_set(data[i], chars.data)) return i;
         }
         return -1;
@@ -127,9 +127,9 @@ mutate string {
      * index_of(text) that treats ASCII capital and small letters as equal.
      * "Hello World".index_of_ignore_case("WORLD") is 6.
      */
-    def index_of_ignore_case(text: string): double {
-        last_start : double = sizeof(data) - sizeof(text.data);
-        for(i : double = 0; i <= last_start; i++) {
+    def index_of_ignore_case(text: string): long {
+        last_start : long = sizeof(data) - sizeof(text.data);
+        for(i : long = 0; i <= last_start; i++) {
             if(string_support.region_equals_ignore_case(data, i, text.data)) return i;
         }
         return -1;
@@ -162,12 +162,12 @@ mutate string {
      * How many times `text` occurs, not counting overlapping occurrences:
      * "aaaa".count("aa") is 2. count("") is 0.
      */
-    def count(text: string): double {
-        m : double = sizeof(text.data);
+    def count(text: string): long {
+        m : long = sizeof(text.data);
         if(m == 0) return 0;
 
-        total : double = 0;
-        at : double = string_support.find_forward(data, text.data, 0);
+        total : long = 0;
+        at : long = string_support.find_forward(data, text.data, 0);
         while(at >= 0) {
             total++;
             at = string_support.find_forward(data, text.data, at + m);
@@ -176,11 +176,11 @@ mutate string {
     }
 
     /** How many characters of the string equal `c`. */
-    def count_char(c: char): double {
-        n : double = sizeof(data);
-        wanted : double = c;
-        total : double = 0;
-        for(i : double = 0; i < n; i++) {
+    def count_char(c: char): long {
+        n : long = sizeof(data);
+        wanted : long = c;
+        total : long = 0;
+        for(i : long = 0; i < n; i++) {
             if(data[i] == wanted) total++;
         }
         return total;

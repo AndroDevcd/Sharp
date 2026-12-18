@@ -118,7 +118,6 @@ tests "suite.library.util.ordering" {
         test "contains a middle value" { expect_true(r.contains(3)); }
         test "does not contain 0" { expect_false(r.contains(0)); }
         test "does not contain 6" { expect_false(r.contains(6)); }
-        test "does not contain 2.5" { expect_false(r.contains(2.5)); }
         test "at(0)" { expect(r.at(0)).should_be(1); }
         test "at(4)" { expect(r.at(4)).should_be(5); }
         test "index_of(4)" { expect(r.index_of(4)).should_be(3); }
@@ -171,7 +170,7 @@ tests "suite.library.util.ordering" {
         test "stepped keeps the direction" { expect(values_of(range.down_to(10, 1).stepped(4))).should_be("10 6 2"); }
 
         test "fractional steps" {
-            quarters := new range(0, 1, 0.25);
+            quarters := new double_range(0, 1, 0.25);
             expect(quarters.size()).named("size").should_be(5);
             expect(quarters.at(3)).named("at(3)").should_be(0.75);
             expect_true(quarters.contains(0.5));
@@ -179,7 +178,7 @@ tests "suite.library.util.ordering" {
 
         test "for_each" {
             collected := new counter();
-            r.for_each({ v: double -> collected.add(v * 10); });
+            r.for_each({ v: long -> collected.add(v * 10); });
             expect(collected.value).should_be(150);
         }
 
@@ -187,6 +186,13 @@ tests "suite.library.util.ordering" {
         test "== after normalising" { expect_true((odd == new range(1, 9, 2))); }
         test "== with another step" { expect_false((r == new range(1, 5, 2))); }
         test "two empty ranges are equal" { expect_true((nothing == new range(9, 0))); }
+        test "a step that overshoots a last on the wrong side is empty" { expect(new range(1, 0, 2).size()).should_be(0); }
+        test "contains is off the grid below the first" { expect_false(new range(4, 10, 3).contains(2)); }
+        test "the loop variable is a whole number" {
+            total : long = 0;
+            foreach(i in range.until(0, 4)) { total = total + 7 / (i + 2); }
+            expect(total).should_be(3 + 2 + 1 + 1);
+        }
         test "!=" { expect_true((r != odd)); }
 
         test "a zero step throws" {

@@ -195,12 +195,24 @@ class json_value {
      * id). Throws json_exception when this is not a number or has a
      * fraction (2.5), is NaN or infinite.
      */
-    def as_int() : double {
+    def as_long() : long {
         expect_kind(kind_number);
         if(number - number != 0 || floor(number) != number) {
             throw new json_exception("expected a whole number but the value is " + io_strings.number_to_string(number));
         }
-        return number;
+        return number as long;
+    }
+
+    /**
+     * as_long() for a number that has to fit an `int`. Throws json_exception
+     * as as_long() does, and when the number is outside -2147483648 .. 2147483647.
+     */
+    def as_int() : int {
+        whole : long = as_long();
+        if(whole < -2147483648 || whole > 2147483647) {
+            throw new json_exception("expected a number that fits an int but the value is " + whole);
+        }
+        return whole as int;
     }
 
     /** the text of a string. Throws json_exception when this is not a string. */
@@ -574,6 +586,19 @@ class json_value {
             return fallback;
         }
         return found!!.number;
+    }
+
+    /**
+     * The value of the whole-number member `name`, or `fallback` when there
+     * is no such member or it is not a number.
+     * Throws json_exception when this is not an object, or the number has a fraction.
+     */
+    def long_or(name: string, fallback: long) : long {
+        found := find(name);
+        if(found == null || found!!.value_kind != kind_number) {
+            return fallback;
+        }
+        return found!!.as_long();
     }
 
     /**

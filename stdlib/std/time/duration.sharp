@@ -9,12 +9,10 @@ mod std.time;
  *
  * How the value is stored - and why
  * ---------------------------------
- * A `double` holds whole numbers exactly only up to 2^53 (about 9.0e15). In
- * nanoseconds that is just 104 days, so a single nanosecond count cannot hold
- * a long duration without losing its low digits. A duration therefore keeps
- * TWO numbers, the same way java.time.Duration does:
+ * One count of nanoseconds in a `long` ends after about 292 years. A duration
+ * therefore keeps TWO whole numbers, the same way java.time.Duration does:
  *
- *     seconds   whole seconds, may be negative        (exact up to 2^53 s = 285 million years)
+ *     seconds   whole seconds, may be negative        (below 2^53 s = 285 million years)
  *     nanos     nanoseconds on top of that, 0 .. 999,999,999  (never negative)
  *
  * The value is always seconds + nanos / 1e9. A negative duration has negative
@@ -30,23 +28,23 @@ mod std.time;
  *     duration.parse("PT1.5S") == duration.of_millis(1500)   // true
  */
 class duration {
-    static const nanos_per_second : double = 1000000000;
-    static const nanos_per_milli : double = 1000000;
-    static const nanos_per_micro : double = 1000;
-    static const seconds_per_minute : double = 60;
-    static const seconds_per_hour : double = 3600;
-    static const seconds_per_day : double = 86400;
+    static const nanos_per_second : long = 1000000000;
+    static const nanos_per_milli : long = 1000000;
+    static const nanos_per_micro : long = 1000;
+    static const seconds_per_minute : long = 60;
+    static const seconds_per_hour : long = 3600;
+    static const seconds_per_day : long = 86400;
 
     /** a duration of no time at all */
     static const zero : duration = new duration(0, 0);
 
     /** whole seconds, rounded down (so -0.5 s has secs == -1) */
-    private secs : double = 0;
+    private secs : long = 0;
     /** nanoseconds to add to `secs`: always 0 .. 999,999,999 */
-    private nano_part : double = 0;
+    private nano_part : long = 0;
 
     /** use the of_... functions; the constructor does not normalise its arguments */
-    private duration(seconds: double, nanos: double) {
+    private duration(seconds: long, nanos: long) {
         secs = seconds;
         nano_part = nanos;
     }
@@ -63,11 +61,16 @@ class duration {
      *
      * @throws date_time_exception when an argument is not a whole number below 2^53
      */
-    static def of_seconds(seconds: double, nano_adjustment: double): duration {
+    static def of_seconds(seconds: long, nano_adjustment: long): duration {
         time_math.check_whole("seconds", seconds);
         time_math.check_whole("nanoseconds", nano_adjustment);
-        carry : double = time_math.floor_div(nano_adjustment, nanos_per_second);
+        carry : long = time_math.floor_div(nano_adjustment, nanos_per_second);
         return new duration(seconds + carry, time_math.floor_mod(nano_adjustment, nanos_per_second));
+    }
+
+    /** A duration of `seconds` whole seconds. */
+    static def of_seconds(seconds: long): duration {
+        return new duration(seconds, 0);
     }
 
     /**
@@ -78,14 +81,14 @@ class duration {
      */
     static def of_seconds(seconds: double): duration {
         if(time_math.is_whole(seconds)) {
-            return new duration(seconds, 0);
+            return of_seconds(seconds as long);
         }
         // split off the whole seconds below the value, the rest is 0 < f < 1
-        whole : double = time_math.trunc(seconds);
+        whole : long = seconds as long;
         if(seconds < 0) {
             whole -= 1;
         }
-        nanos : double = time_math.trunc((seconds - whole) * nanos_per_second + 0.5);
+        nanos : long = ((seconds - whole) * nanos_per_second + 0.5) as long;
         if(nanos >= nanos_per_second) {
             return new duration(whole + 1, 0);
         }
@@ -93,40 +96,39 @@ class duration {
     }
 
     /** `days` days of exactly 24 hours each (whole number) */
-    static def of_days(days: double): duration {
+    static def of_days(days: long): duration {
         time_math.check_whole("days", days);
         return new duration(days * seconds_per_day, 0);
     }
 
     /** `hours` hours (whole number) */
-    static def of_hours(hours: double): duration {
+    static def of_hours(hours: long): duration {
         time_math.check_whole("hours", hours);
         return new duration(hours * seconds_per_hour, 0);
     }
 
     /** `minutes` minutes (whole number) */
-    static def of_minutes(minutes: double): duration {
+    static def of_minutes(minutes: long): duration {
         time_math.check_whole("minutes", minutes);
         return new duration(minutes * seconds_per_minute, 0);
     }
 
     /** `millis` milliseconds (whole number, may be negative) */
-    static def of_millis(millis: double): duration {
+    static def of_millis(millis: long): duration {
         time_math.check_whole("milliseconds", millis);
         return new duration(time_math.floor_div(millis, 1000), time_math.floor_mod(millis, 1000) * nanos_per_milli);
     }
 
     /** `micros` microseconds (whole number, may be negative) */
-    static def of_micros(micros: double): duration {
+    static def of_micros(micros: long): duration {
         time_math.check_whole("microseconds", micros);
         return new duration(time_math.floor_div(micros, 1000000), time_math.floor_mod(micros, 1000000) * nanos_per_micro);
     }
 
     /**
-     * `nanos` nanoseconds (whole number, may be negative). Because the
-     * argument is a `double` it is exact only below 2^53 ns (about 104 days).
+     * `nanos` nanoseconds (may be negative).
      */
-    static def of_nanos(nanos: double): duration {
+    static def of_nanos(nanos: long): duration {
         time_math.check_whole("nanoseconds", nanos);
         return new duration(time_math.floor_div(nanos, nanos_per_second), time_math.floor_mod(nanos, nanos_per_second));
     }
@@ -148,12 +150,12 @@ class duration {
      * -0.5 s. Together with `nanos()` it is the exact value. For "how many
      * seconds, fraction dropped" use `to_seconds()`.
      */
-    def seconds(): double {
+    def seconds(): long {
         return secs;
     }
 
     /** the nanoseconds stored on top of `seconds()`: 0 .. 999,999,999 */
-    def nanos(): double {
+    def nanos(): long {
         return nano_part;
     }
 
@@ -186,22 +188,19 @@ class duration {
         return of_seconds(secs - other.secs, nano_part - other.nano_part);
     }
 
-    def plus_days(days: double): duration { return plus(of_days(days)); }
-    def plus_hours(hours: double): duration { return plus(of_hours(hours)); }
-    def plus_minutes(minutes: double): duration { return plus(of_minutes(minutes)); }
-    def plus_seconds(seconds: double): duration { return plus(of_seconds(seconds)); }
-    def plus_millis(millis: double): duration { return plus(of_millis(millis)); }
-    def plus_nanos(nanos: double): duration { return plus(of_nanos(nanos)); }
+    def plus_days(days: long): duration { return plus(of_days(days)); }
+    def plus_hours(hours: long): duration { return plus(of_hours(hours)); }
+    def plus_minutes(minutes: long): duration { return plus(of_minutes(minutes)); }
+    def plus_seconds(seconds: long): duration { return plus(of_seconds(seconds)); }
+    def plus_millis(millis: long): duration { return plus(of_millis(millis)); }
+    def plus_nanos(nanos: long): duration { return plus(of_nanos(nanos)); }
 
     /**
-     * This duration `factor` times. `factor` must be a whole number (it may
-     * be negative). The nanosecond part is multiplied on its own, which is
-     * exact as long as the factor is below 9,000,000 in size
-     * (999,999,999 * 9,000,000 is still under 2^53).
+     * This duration `factor` times (the factor may be negative).
      *
-     * @throws date_time_exception when `factor` is not a whole number
+     * @throws date_time_exception when `factor` is 2^53 or more in size
      */
-    def multiplied_by(factor: double): duration {
+    def multiplied_by(factor: long): duration {
         time_math.check_whole("factor", factor);
         return of_seconds(secs * factor, nano_part * factor);
     }
@@ -218,7 +217,7 @@ class duration {
      *
      * @throws date_time_exception when `divisor` is 0 or not a whole number
      */
-    def divided_by(divisor: double): duration {
+    def divided_by(divisor: long): duration {
         time_math.check_whole("divisor", divisor);
         if(divisor == 0) {
             throw new date_time_exception("cannot divide a duration by zero");
@@ -226,9 +225,9 @@ class duration {
         if(divisor < 0) {
             return negated().divided_by(0 - divisor);
         }
-        q : double = time_math.floor_div(secs, divisor);
-        rem : double = secs - q * divisor;
-        left_over_nanos : double = rem * nanos_per_second + nano_part;
+        q : long = time_math.floor_div(secs, divisor);
+        rem : long = secs - q * divisor;
+        left_over_nanos : long = rem * nanos_per_second + nano_part;
         return new duration(q, time_math.floor_div(left_over_nanos, divisor));
     }
 
@@ -261,7 +260,7 @@ class duration {
     }
 
     /** a copy with the whole-seconds part replaced (the nanosecond part is kept) */
-    def with_seconds(seconds: double): duration {
+    def with_seconds(seconds: long): duration {
         time_math.check_whole("seconds", seconds);
         return new duration(seconds, nano_part);
     }
@@ -270,7 +269,7 @@ class duration {
      * A copy with the nanosecond part replaced.
      * @throws date_time_exception when `nanos` is not 0 .. 999,999,999
      */
-    def with_nanos(nanos: double): duration {
+    def with_nanos(nanos: long): duration {
         time_math.check_range("nanoseconds", nanos, 0, 999999999);
         return new duration(secs, nanos);
     }
@@ -281,8 +280,8 @@ class duration {
 
     def operator+(other: duration): duration { return plus(other); }
     def operator-(other: duration): duration { return minus(other); }
-    def operator*(factor: double): duration { return multiplied_by(factor); }
-    def operator/(divisor: double): duration { return divided_by(divisor); }
+    def operator*(factor: long): duration { return multiplied_by(factor); }
+    def operator/(divisor: long): duration { return divided_by(divisor); }
 
     def operator==(other: duration): bool { return secs == other.secs && nano_part == other.nano_part; }
     def operator!=(other: duration): bool { return secs != other.secs || nano_part != other.nano_part; }
@@ -292,7 +291,7 @@ class duration {
     def operator>=(other: duration): bool { return compare_to(other) >= 0; }
 
     /** -1 when this duration is shorter than `other`, 0 when equal, 1 when longer */
-    def compare_to(other: duration): double {
+    def compare_to(other: duration): long {
         if(secs != other.secs) {
             return time_math.compare(secs, other.secs);
         }
@@ -310,49 +309,62 @@ class duration {
     // ------------------------------------------------------------------
 
     /** whole days of 24 hours */
-    def to_days(): double { return whole_units(seconds_per_day); }
+    def to_days(): long { return whole_units(seconds_per_day); }
 
     /** whole hours */
-    def to_hours(): double { return whole_units(seconds_per_hour); }
+    def to_hours(): long { return whole_units(seconds_per_hour); }
 
     /** whole minutes */
-    def to_minutes(): double { return whole_units(seconds_per_minute); }
+    def to_minutes(): long { return whole_units(seconds_per_minute); }
 
     /** whole seconds (unlike `seconds()` this is -0 for -0.5 s, not -1) */
-    def to_seconds(): double { return whole_units(1); }
+    def to_seconds(): long { return whole_units(1); }
 
-    /** whole milliseconds. Exact while the result is below 2^53 (285,000 years). */
-    def to_millis(): double {
+    /** whole milliseconds */
+    def to_millis(): long {
         if(is_negative()) {
             return 0 - negated().to_millis();
         }
         return secs * 1000 + time_math.trunc_div(nano_part, nanos_per_milli);
     }
 
-    /** whole microseconds. Exact while the result is below 2^53 (285 years). */
-    def to_micros(): double {
+    /**
+     * whole microseconds
+     *
+     * @throws date_time_exception when the duration is longer than a `long` holds in microseconds (about 292,000 years)
+     */
+    def to_micros(): long {
         if(is_negative()) {
             return 0 - negated().to_micros();
+        }
+        if(secs > 9223372036853) {
+            throw new date_time_exception("the duration is too long to be given in microseconds");
         }
         return secs * 1000000 + time_math.trunc_div(nano_part, nanos_per_micro);
     }
 
     /**
-     * The whole duration in nanoseconds. The result is a `double`, so it is
-     * exact only while it is below 2^53 ns (about 104 days); beyond that the
-     * last digits are rounded. Use `seconds()` and `nanos()` to stay exact.
+     * The whole duration in nanoseconds.
+     *
+     * @throws date_time_exception when the duration is longer than a `long` holds in nanoseconds (about 292 years);
+     *         `seconds()` and `nanos()` give any duration
      */
-    def to_nanos(): double {
+    def to_nanos(): long {
+        if(secs > 9223372035 || secs < (0 - 9223372036)) {
+            throw new date_time_exception("the duration is too long to be given in nanoseconds");
+        }
         return secs * nanos_per_second + nano_part;
     }
 
     /** the duration in seconds with its fraction: 1500 ms -> 1.5 (ordinary `double` precision) */
     def to_fractional_seconds(): double {
-        return secs + nano_part / nanos_per_second;
+        whole : double = secs;
+        part : double = nano_part;
+        return whole + part / nanos_per_second;
     }
 
     /** whole multiples of `unit_seconds` in this duration, rounded towards zero */
-    private def whole_units(unit_seconds: double): double {
+    private def whole_units(unit_seconds: long): long {
         if(is_negative()) {
             return 0 - negated().whole_units(unit_seconds);
         }
@@ -365,19 +377,19 @@ class duration {
     // ------------------------------------------------------------------
 
     /** the hours left after taking out the whole days: 0 .. 23 */
-    def hours_part(): double { return time_math.trunc_div(abs().secs, seconds_per_hour) % 24; }
+    def hours_part(): long { return time_math.trunc_div(abs().secs, seconds_per_hour) % 24; }
 
     /** the minutes left after taking out the whole hours: 0 .. 59 */
-    def minutes_part(): double { return time_math.trunc_div(abs().secs, seconds_per_minute) % 60; }
+    def minutes_part(): long { return time_math.trunc_div(abs().secs, seconds_per_minute) % 60; }
 
     /** the seconds left after taking out the whole minutes: 0 .. 59 */
-    def seconds_part(): double { return abs().secs % 60; }
+    def seconds_part(): long { return abs().secs % 60; }
 
     /** the milliseconds left after taking out the whole seconds: 0 .. 999 */
-    def millis_part(): double { return time_math.trunc_div(abs().nano_part, nanos_per_milli); }
+    def millis_part(): long { return time_math.trunc_div(abs().nano_part, nanos_per_milli); }
 
     /** the nanoseconds left after taking out the whole seconds: 0 .. 999,999,999 */
-    def nanos_part(): double { return abs().nano_part; }
+    def nanos_part(): long { return abs().nano_part; }
 
     // ------------------------------------------------------------------
     //  text
@@ -401,7 +413,7 @@ class duration {
         if(is_negative()) {
             w.put('-');
         }
-        days : double = d.to_days();
+        days : long = d.to_days();
         first : bool = true;
         if(days > 0) {
             w.put_number(days).put('d');
@@ -446,7 +458,7 @@ class duration {
         d : duration = abs();
         negative : bool = is_negative();
         w.put('P').put('T');
-        hours : double = d.to_hours();
+        hours : long = d.to_hours();
         if(hours > 0) {
             if(negative) { w.put('-'); }
             w.put_number(hours).put('H');

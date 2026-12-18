@@ -40,6 +40,7 @@ tests "suite.library.time.date" {
         expect(d.year()).named("year").should_be(2024);
         expect(d.month_value()).named("month_value").should_be(2);
         expect(d.day()).named("day").should_be(29);
+        expect(d.day() / 2 == 14, "a field is a whole number: 29 / 2");
         expect(d.month_of_year().name()).named("month_of_year name").should_be("February");
         expect(d.quarter()).named("quarter of February").should_be(1);
         expect(date.of(2024, 10, 1).quarter()).named("quarter of October").should_be(4);
@@ -265,8 +266,6 @@ tests "suite.library.time.date" {
     test "month 13" { expect_throws<date_time_exception>() { date.of(2024, 13, 1); }; }
     test "year one million" { expect_throws<date_time_exception>() { date.of(1000000, 1, 1); }; }
     test "year minus one million" { expect_throws<date_time_exception>() { date.of(0 - 1000000, 1, 1); }; }
-    test "a fractional day" { expect_throws<date_time_exception>() { date.of(2024, 1, 1.5); }; }
-    test "a fractional month" { expect_throws<date_time_exception>() { date.of(2024, 1.5, 1); }; }
     test "message names the month and its length" {
         try {
             date.of(2023, 2, 29);
