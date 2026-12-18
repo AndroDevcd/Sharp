@@ -12,8 +12,8 @@ int str_start(int argc, const char* argv[]);
 void error(string message);
 
 #define progname "sharp"
-#define rev "r20"
-#define progvers "4.1.6" rev
+#define rev "r21"
+#define progvers "4.1.7" rev
 
 struct options {
     bool debugMode = true;
