@@ -50,8 +50,8 @@ struct sharp_object;
 void setup_function_values();
 
 /** which slots of a function value hold its function's address and what it captured (for compiled code) */
-Int function_value_address_slot();
-Int function_value_captured_slot();
+Int function_value_address_offset();      // the byte offsets of its fields `address` and `captured`
+Int function_value_captured_offset();
 
 /** the method index a function value holds (throws on null or a bad index) */
 Int function_value_address(sharp_object *functionValue);

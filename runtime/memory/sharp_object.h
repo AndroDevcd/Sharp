@@ -56,11 +56,60 @@ inline int element_size(int type) {
 }
 
 /**
+ * THE KIND OF A FIELD: how many bytes it takes and how a number in it is read (the compiler's
+ * backend/finalizer/layout/field_packing.sharp has the same numbers; field instructions carry it).
+ */
+enum field_kind : int {
+    FK_INT8   = 0,      // char                         1 byte, with its sign
+    FK_UINT8  = 1,      // uchar, byte, bool            1 byte
+    FK_INT16  = 2,      // short
+    FK_UINT16 = 3,      // ushort
+    FK_INT32  = 4,      // int
+    FK_UINT32 = 5,      // uint
+    FK_CELL   = 7       // long, ulong, double, a reference, a function: 8 bytes as they are
+};
+
+/** how many bytes a field of this kind takes */
+inline int field_size(int kind) {
+    switch(kind) {
+        case FK_INT8: case FK_UINT8: return 1;
+        case FK_INT16: case FK_UINT16: return 2;
+        case FK_INT32: case FK_UINT32: return 4;
+        default: return 8;
+    }
+}
+
+/** a number field as the VM keeps a number: a whole one widened (with its sign or not), a cell as it is */
+inline vm_cell load_field(const void *at, int kind) {
+    vm_cell cell;
+    switch(kind) {
+        case FK_INT8:   cell.i = *(const int8_t*) at; break;
+        case FK_UINT8:  cell.i = *(const uint8_t*) at; break;
+        case FK_INT16:  cell.i = *(const int16_t*) at; break;
+        case FK_UINT16: cell.i = *(const uint16_t*) at; break;
+        case FK_INT32:  cell.i = *(const int32_t*) at; break;
+        case FK_UINT32: cell.i = *(const uint32_t*) at; break;
+        default:        cell = *(const vm_cell*) at; break;
+    }
+    return cell;
+}
+
+/** a VM number into a number field: a whole one cut to the field's size, a cell as it is */
+inline void store_field(void *at, int kind, vm_cell value) {
+    switch(kind) {
+        case FK_INT8: case FK_UINT8:   *(uint8_t*) at = (uint8_t) value.i; break;
+        case FK_INT16: case FK_UINT16: *(uint16_t*) at = (uint16_t) value.i; break;
+        case FK_INT32: case FK_UINT32: *(uint32_t*) at = (uint32_t) value.i; break;
+        default:                       *(vm_cell*) at = value; break;
+    }
+}
+
+/**
  * WHAT AN OBJECT IS - the five kinds. Every piece of C++ that looks at an object
  * asks this instead of testing type numbers and flags.
  *
- *      instance        a class instance: `length()` 8-byte slots, each a number or a reference
- *                      (which one is the class's: number_slots_of() in types/sharp_class.h)
+ *      instance        a class instance: its fields, `length()` 8-byte words (THE FIELDS OF A CLASS
+ *                      INSTANCE; which words hold references: number_slots_of() in types/sharp_class.h)
  *      object_array    `length()` references. class_id() is the element class when has_class()
  *      number_array    `length()` numbers of element_type(), packed (1, 2, 4 or 8 bytes each)
  *      string          a std#string: `length()` bytes of UTF-8 text, element type _int8, and its
@@ -69,7 +118,7 @@ inline int element_size(int type) {
  *                      `s.data` in the language is the string itself. A string never changes
  *                      after it is made: the hash of its text is kept in the header
  *                      (string_hash()).
- *      statics         the static fields of class_id(): slots described by its STATIC fields
+ *      statics         the static fields of class_id(): words described by its STATIC fields
  */
 enum class object_kind : uint8_t {
     instance,
@@ -103,10 +152,10 @@ enum class number_type : uint8_t {
  * Build the VM with -DSHARP_CHECKED (or -DSHARP_TYPE_CHECK, the kind-check build of tests 9 and
  * 10, which turns it on as well) and every accessor checks, before it reads or writes:
  *
- *      the kind        object_field() on an instance or statics, object_at() on an object array ...
- *      the index       0 <= i < length()   (the address of a slot: 0 <= i <= length())
- *      the slot        object_field() only on a reference slot, whole_field() / decimal_field()
- *                      only on a number slot - by the class's list of number slots
+ *      the kind        ref_field() on an instance or statics, object_at() on an object array ...
+ *      the place       a field inside the object, aligned to its size; an element 0 <= i < length()
+ *      the word        ref_field() only on a word of references, get_field() / put_field() only
+ *                      on a word of numbers - by the class's map of number words
  *      the element     element<T>() only with a T as big as one element
  *
  * A failed check prints one `[type check] object ...` line (what the kind-check test looks for)
@@ -136,10 +185,10 @@ struct object_heap;
  * nowhere else.
  *
  *      o->kind()                      what it is (object_kind)
- *      o->length()                    slots, elements or bytes
+ *      o->length()                    words of fields, elements or bytes
  *      o->class_id()                  its class (instances, statics, arrays of a class)
- *      o->object_field(i)             slot i of an instance, a reference   (set_object_field: with
- *      o->whole_field(i) ...          ... a whole number / decimal          the write barrier)
+ *      o->ref_field(offset)           the reference field at a byte offset  (set_ref_field: with
+ *      o->get_field(offset, kind) ... a number field, of its kind           the write barrier)
  *      o->object_at(i)                element i of an object array          (set_object_at: idem)
  *      o->whole_at(i) / decimal_at    element i of a number array, whatever its element type
  *      o->element<int8_t>(i)          element i, typed - for loops over one known type
@@ -234,14 +283,14 @@ private:
     }
 
 #ifdef SHARP_CHECKED
-    // slot i of an instance or statics, read as a reference (`reference`) or as a number
-    void check_field(const char *accessor, Int i, bool reference) const {
-        if(!has_fields()) { object_check_failed(this, accessor, "not an instance or statics", i); return; }
-        if(i < 0 || i >= (Int) count) { object_check_failed(this, accessor, "index out of range", i); return; }
+    // the field at byte `offset` of an instance or statics, read as a reference (`reference`) or as a number
+    void check_field(const char *accessor, Int offset, bool reference) const {
+        if(!has_fields()) { object_check_failed(this, accessor, "not an instance or statics", offset); return; }
+        if(offset < 0 || offset >= (Int) count * 8) { object_check_failed(this, accessor, "offset out of range", offset); return; }
         const bool *numbers = number_slots_of(this);
-        bool isNumber = numbers != nullptr && numbers[i];
+        bool isNumber = numbers != nullptr && numbers[offset >> 3];
         if(isNumber == reference)
-            object_check_failed(this, accessor, reference ? "the slot holds a number" : "the slot holds a reference", i);
+            object_check_failed(this, accessor, reference ? "the word holds numbers" : "the word holds a reference", offset);
     }
 #define OBJECT_CHECK_FIELD(i, reference) check_field(__func__, (i), (reference))
 #else
@@ -307,42 +356,45 @@ public:
      */
     inline uint32_t identity_hash();
 
-    // ---- the slots of an instance or statics (THE SLOTS OF A CLASS INSTANCE, below)
+    // ---- the fields of an instance or statics (THE FIELDS OF A CLASS INSTANCE, below): a field is at
+    //      its byte OFFSET after the header (sharp_field.address) and of its KIND (FK_..., above).
+    //      A reference, and every number of kind FK_CELL, fills one whole 8-byte word.
 
-    OBJECT_ACCESSOR sharp_object* object_field(Int i) const {
-        OBJECT_CHECK_FIELD(i, true);
-        return ((object*) data())[i].o;
+    /** the address of the reference field at `offset` (task->ptr, copy_object); offset == length() * 8 is the end */
+    OBJECT_ACCESSOR object* field_ref(Int offset) const {
+        OBJECT_CHECK(has_fields(), "not an instance or statics", offset);
+        OBJECT_CHECK(offset >= 0 && offset <= (Int) count * 8 && (offset & 7) == 0, "offset out of range", offset);
+        return (object*) ((uint8_t*) data() + offset);
     }
-    /** stores a reference into slot i, and tells the collector (THE WRITE BARRIER, below) */
-    inline void set_object_field(Int i, sharp_object *value);
+    OBJECT_ACCESSOR sharp_object* ref_field(Int offset) const {
+        OBJECT_CHECK_FIELD(offset, true);
+        return ((object*) ((uint8_t*) data() + offset))->o;
+    }
+    /** stores a reference into the field at `offset`, and tells the collector (THE WRITE BARRIER, below) */
+    inline void set_ref_field(Int offset, sharp_object *value);
 
-    OBJECT_ACCESSOR int64_t whole_field(Int i) const {
-        OBJECT_CHECK_FIELD(i, false);
-        return ((vm_cell*) data())[i].i;
+    /** the 8-byte number field (FK_CELL) at `offset` as a whole cell: for code that moves it without knowing its kind */
+    OBJECT_ACCESSOR vm_cell& cell_field(Int offset) const {
+        OBJECT_CHECK_FIELD(offset, false);
+        return *(vm_cell*) ((uint8_t*) data() + offset);
     }
-    OBJECT_ACCESSOR void set_whole_field(Int i, int64_t value) {
-        OBJECT_CHECK_FIELD(i, false);
-        ((vm_cell*) data())[i].i = value;
+    /** the number field at `offset` of kind `kind`, as the VM keeps a number: a whole one widened, a cell as it is */
+    OBJECT_ACCESSOR vm_cell get_field(Int offset, int kind) const {
+        OBJECT_CHECK_FIELD(offset, false);
+        return load_field((uint8_t*) data() + offset, kind);
     }
-    OBJECT_ACCESSOR double decimal_field(Int i) const {
-        OBJECT_CHECK_FIELD(i, false);
-        return ((vm_cell*) data())[i].d;
+    /** store a VM number into the number field at `offset`: cut to the kind's size, a cell as it is */
+    OBJECT_ACCESSOR void put_field(Int offset, int kind, vm_cell value) {
+        OBJECT_CHECK_FIELD(offset, false);
+        store_field((uint8_t*) data() + offset, kind, value);
     }
-    OBJECT_ACCESSOR void set_decimal_field(Int i, double value) {
-        OBJECT_CHECK_FIELD(i, false);
-        ((vm_cell*) data())[i].d = value;
+    OBJECT_ACCESSOR int64_t whole_field_at(Int offset, int kind) const { return get_field(offset, kind).i; }
+    OBJECT_ACCESSOR void set_whole_field_at(Int offset, int kind, int64_t value) {
+        vm_cell cell; cell.i = value;
+        put_field(offset, kind, cell);
     }
-    /** number slot i as a whole cell: for code that moves a number without knowing its kind */
-    OBJECT_ACCESSOR vm_cell& number_field(Int i) const {
-        OBJECT_CHECK_FIELD(i, false);
-        return ((vm_cell*) data())[i];
-    }
-    /** the address of slot i (task->ptr, copy_object): i == length() is the end */
-    OBJECT_ACCESSOR object* field_slot(Int i) const {
-        OBJECT_CHECK(has_fields(), "not an instance or statics", i);
-        OBJECT_CHECK(i >= 0 && i <= (Int) count, "index out of range", i);
-        return (object*) data() + i;
-    }
+    OBJECT_ACCESSOR double decimal_field_at(Int offset) const { return cell_field(offset).d; }
+    OBJECT_ACCESSOR void set_decimal_field_at(Int offset, double value) { cell_field(offset).d = value; }
 
     // ---- the elements of an object array
 
@@ -367,6 +419,8 @@ public:
      * (for an object with no data it is the first byte past the object: see heap_object_containing).
      */
     OBJECT_ACCESSOR object* slot_address(Int i) const { return (object*) data() + i; }
+    /** the address `offset` bytes into the data of ANY object, not checked: where MOVN points (a reference field) */
+    OBJECT_ACCESSOR object* byte_address(Int offset) const { return (object*) ((uint8_t*) data() + offset); }
 
     /** the slots of an instance, statics or object array, from the first: for the collector's walks */
     OBJECT_ACCESSOR object* slots() const {
@@ -509,26 +563,30 @@ inline data_type type_of(const sharp_object *o) {
 }
 
 /**
- * THE SLOTS OF A CLASS INSTANCE
+ * THE FIELDS OF A CLASS INSTANCE
  *
- * An instance of a class (object_kind::instance) is one block of 8-byte
- * slots, one per field. What a slot holds depends on the field:
+ * An instance of a class (object_kind::instance) - and the static object of a class
+ * (object_kind::statics) - is its fields after the header, each at the byte OFFSET the compiler
+ * gave it (sharp_field.address) and of its KIND (FK_..., below): its size, and whether a number in
+ * it is read with its sign. The compiler puts a class's own fields after its base's (the base's
+ * keep their offsets in every class below) and orders them so that none needs padding in front
+ * of it: references and 8-byte numbers first, then 4, 2 and 1 bytes (compiler
+ * backend/finalizer/layout/field_packing.sharp).
  *
- *      a number (not an array)     the number itself, a vm_cell   -> whole_field / decimal_field
- *      anything else               a reference to an object       -> object_field
+ *      class row { flag : bool; total : long; label : string; size : int; }
+ *      [ label: -> string ][ total: 8 bytes ][ size: 4 ][ flag: 1 ][ 3 unused ]      = 3 words
  *
- *      class point { x : decimal; y : decimal; label : string; }
- *      slots:  [ x: 1.5 ][ y: 2.0 ][ label: -> string object ]
+ * The object's length() is its data in 8-byte WORDS. A reference, and an 8-byte number (FK_CELL:
+ * long, ulong, double, a function), always fills one whole aligned word; smaller numbers share
+ * words. WHICH words hold numbers is a property of the class (number_slots_of() in
+ * types/sharp_class.h, one entry per word): the garbage collector follows only the others.
  *
- * A number field used to be a reference to a separate one element number
- * object: an allocation and a pointer hop for every numeric field.
+ * From bytecode, GETF / PUTF (and their slot forms) carry the offset and the kind, so the
+ * interpreter and the JITs read a field without looking anything up. C++ goes through the
+ * accessors above with the field's offset and kind.
  *
- *      C++ comparison: fields stored in the object, as in any C++ class.
- *
- * WHICH slots are numbers is a property of the class (number_slots_of() in
- * types/sharp_class.h). The garbage collector follows only the others. Reading
- * a number slot as a reference or the reverse is a bug (SHARP_CHECKED reports
- * it); from bytecode the GETF / PUTF instructions are the only way to a number slot.
+ *      C++ comparison: a C++ class, laid out by its compiler - with the members reordered by size.
+ *      Java and C# (the CLR) order fields the same way.
  *
  * Arrays are not affected: a class array or object array is all references,
  * a number array is packed numbers.
@@ -567,8 +625,8 @@ void init_struct(object *);
  *                                      list of a million elements that gets one
  *                                      new element must not be read through a
  *                                      million times.
- *      set_object_field(i, value)      the store and the barrier, for a slot of
- *      set_object_at(i, value)         an instance / an object array.
+ *      set_ref_field(offset, value)    the store and the barrier, for a field of
+ *      set_object_at(i, value)         an instance / an element of an object array.
  *      copy_object(slot, value)        for C++ code that does not know which
  *                                      object a slot belongs to: stores, and
  *                                      when the value is young and the slot is
@@ -618,9 +676,9 @@ inline void copy_object(object *to, object *from) {
     copy_object(to, from ? from->o : (sharp_object*) nullptr);
 }
 
-inline void sharp_object::set_object_field(Int i, sharp_object *value) {
-    object *slot = field_slot(i);
-    OBJECT_CHECK_FIELD(i, true);
+inline void sharp_object::set_ref_field(Int offset, sharp_object *value) {
+    object *slot = field_ref(offset);
+    OBJECT_CHECK_FIELD(offset, true);
     slot->o = value;
     write_barrier(this, value, slot);
 }

@@ -54,17 +54,20 @@ def select_get_field(out: code_emitter, made: ir_instruction) {
         }
         return;
     }
-    if(made.kind == IR_GET_FIELD && slots_in_reach(made.target, made.first, slot)) {
-        if(holds_number(field)) { out.class_b(OP_GETF_S, made.target, made.first, slot); }
-        else { out.class_b(OP_GETOBJ_S, made.target, made.first, slot); }
+    // (an object field's place: its byte offset and kind - field_packing.sharp; the slot forms count it in
+    //  units of the field's size, which an offset always is a multiple of)
+    in_units : long = field.offset / field_size(field.field_kind);
+    if(made.kind == IR_GET_FIELD && slots_in_reach(made.target, made.first, in_units)) {
+        if(holds_number(field)) { out.class_b_field(OP_GETF_S, made.target, made.first, in_units, field.field_kind); }
+        else { out.class_b(OP_GETOBJ_S, made.target, made.first, in_units); }
         return;
     }
     point_at_holder(out, made);
     if(holds_number(field)) {
-        out.class_c(OP_GETF, REG_EBX, slot);
+        out.class_c(OP_GETF, REG_EBX, field.offset * 8 + field.field_kind);
         out.class_c(OP_SMOVR_2, REG_EBX, made.target);
     } else {
-        out.e_and_raw(OP_MOVN, slot);
+        out.e_and_raw(OP_MOVN, field.offset);
         out.class_d(OP_SMOVR_3, made.target);
     }
 }
@@ -85,23 +88,24 @@ def select_set_field(out: code_emitter, made: ir_instruction) {
         }
         return;
     }
+    in_units : long = field.offset / field_size(field.field_kind);
     if(holds_number(field)) {
-        if(made.kind == IR_SET_FIELD && made.number == NARROW_NONE && slots_in_reach(made.first, slot, made.second)) {
-            out.class_b(OP_PUTF_S, made.first, slot, made.second);
+        if(made.kind == IR_SET_FIELD && made.number == NARROW_NONE && slots_in_reach(made.first, in_units, made.second)) {
+            out.class_b_field(OP_PUTF_S, made.first, in_units, made.second, field.field_kind);
             return;
         }
         out.class_c(OP_LOADL, REG_EBX, made.second);
         narrow(out, REG_EBX, made.number);
         point_at_holder(out, made);
-        out.class_c(OP_PUTF, REG_EBX, slot);
+        out.class_c(OP_PUTF, REG_EBX, field.offset * 8 + field.field_kind);
     } else {
-        if(made.kind == IR_SET_FIELD && slots_in_reach(made.first, slot, made.second)) {
-            out.class_b(OP_PUTOBJ_S, made.first, slot, made.second);
+        if(made.kind == IR_SET_FIELD && slots_in_reach(made.first, in_units, made.second)) {
+            out.class_b(OP_PUTOBJ_S, made.first, in_units, made.second);
             return;
         }
         out.class_d(OP_PUSHL, made.second);
         point_at_holder(out, made);
-        out.e_and_raw(OP_MOVN, slot);
+        out.e_and_raw(OP_MOVN, field.offset);
         out.class_e(OP_POPOBJ);
     }
 }

@@ -289,22 +289,22 @@ emit_result X64Generator::emit_slot_forms() {
         case Opcode::GETF_S:    // fp[a] = (fp[b].obj).<field c>
             if(tracking != 0) { tracked_field_read(); return emitted; }        // [REG-TRACK]
             slot_object_or_throw(triple2);
-            if(decimal_home(triple1) >= 0) {        // a decimal field, straight into the slot's decimal home
+            if(decimal_home(triple1) >= 0 && fieldKind == FK_CELL) {    // a decimal field, straight into the slot's decimal home
                 x86::Xmm home = decimal_home_register(decimal_home(triple1));
-                a.movsd(home, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple3 * 8)));
+                a.movsd(home, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + fieldOffset)));
                 store_slot_decimal(triple1, home);
                 return emitted;
             }
             {
                 x86::Gp result = whole_result_register(triple1);
-                a.mov(result, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple3 * 8)));
+                load_field(result, rax, (int32_t)(OBJECT_DATA_OFFSET + fieldOffset), fieldKind);
                 store_slot(triple1, result);
             }
             return emitted;
         case Opcode::PUTF_S:    // (fp[a].obj).<field b> = fp[c]
             if(tracking != 0) { tracked_field_write(); return emitted; }       // [REG-TRACK]
             slot_object_or_throw(triple1);
-            a.mov(x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple2 * 8)), slot_in_register(triple3, rdx));   // [HOMES-OWN] from the home: memory may be behind
+            store_field(rax, (int32_t)(OBJECT_DATA_OFFSET + fieldOffset), slot_in_register(triple3, rdx), fieldKind);   // [HOMES-OWN] from the home: memory may be behind
             return emitted;
         case Opcode::SIZEOF_S: {    // fp[a] = the length of fp[b].obj, 0 for null
             Label done = a.newLabel();

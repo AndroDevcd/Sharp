@@ -32,8 +32,8 @@
 #define data_symbol 0x1f
 #define data_byte 0x05
 #define EXE_BYTE_CHUNK 4
-#define min_file_vers 8
-#define file_vers 8           // 8: a class record carries its flags (sharp_class.flags: an interface, an enum)
+#define min_file_vers 9
+#define file_vers 9           // 9: a field record carries its byte offset and its kind (packed fields); 8: a class record carries its flags
                               // 7: each source file of the meta section says whose code it is (meta_data.h, file_data.whose),
                               //    each function whether it is test code (sharp_function.whose)
 #define BUILD_VERS 3          // the build number written into a program file (it was the name `alpha_cr4`)

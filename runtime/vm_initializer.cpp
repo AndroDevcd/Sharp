@@ -74,6 +74,7 @@ int initialize_virtual_machine()
     vm.fiber_class = locate_class("std.io.fiber#fiber");
     cout.precision(16);
 
+    build_number_slot_maps();   // where every class's fields are: its words and which hold references (types/sharp_class.h)
     work_out_object_sizes();    // each class's object bytes and size class (memory/heap.h): before the first object
     copy_object(&vm.memoryExcept, create_object(vm.out_of_memory_except));
 
@@ -83,7 +84,6 @@ int initialize_virtual_machine()
      * Initialize all classes to be used for static access
      */
     setup_function_values();    // the slots of platform.kernel#function_value
-    build_number_slot_maps();   // which slots of each class hold numbers: needed before the first object exists
     build_class_relations();    // "is an object of this class a that?" as one bit (types/sharp_class.h)
     for(unsigned long i = 0; i < vm.mf.classes; i++) {
         copy_object(vm.staticHeap + i, create_static_object(vm.classes + i));

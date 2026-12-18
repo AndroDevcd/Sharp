@@ -109,13 +109,13 @@ emit_result ArmGenerator::emit_slot_forms() {
         // ---- number fields
         case Opcode::GETF_S:    // fp[a] = (fp[b].obj).<field c>
             slot_object_or_throw(triple2, PA);
-            m.v_load(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + triple3 * 8));     // the field: right behind the header
+            load_field(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + fieldOffset));     // the field: right behind the header
             m.v_store(V0, FP, slot_number(triple1));
             return emitted;
         case Opcode::PUTF_S:    // (fp[a].obj).<field b> = fp[c]
             slot_object_or_throw(triple1, PA);
             m.v_load(V0, FP, slot_number(triple3));
-            m.v_store(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + triple2 * 8));
+            store_field(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + fieldOffset));
             return emitted;
         case Opcode::SIZEOF_S: {    // fp[a] = the length of fp[b].obj, 0 for null
             int done = m.label();

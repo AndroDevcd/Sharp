@@ -20,10 +20,10 @@ emit_result ArmGenerator::emit_objects() {
         case Opcode::MOVG:      // ptr = vm.staticHeap + a
             m.p_constant(PTR, (uintptr_t) (vm.staticHeap + single));
             return emitted;
-        case Opcode::MOVN:      // ptr = ptr->o->slot_address(b)
+        case Opcode::MOVN:      // ptr = ptr->o->byte_address(b)
             load_object_or_throw(PA);
             m.p_store(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
-            m.p_add(PTR, PA, (int32_t) (OBJECT_DATA_OFFSET + raw * 8));     // slot b: right behind the header
+            m.p_add(PTR, PA, (int32_t) (OBJECT_DATA_OFFSET + raw));     // the reference field at byte b
             return emitted;
         case Opcode::MOVND:     // ptr = ptr->o->slot_address(regs[a])
             load_object_or_throw(PA);

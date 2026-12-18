@@ -21,6 +21,7 @@
 // a slot of its array for every other - before the next is made. The text is copied by yyjson
 // before anything is made, so the program's string is not needed after that.
 //
+#include "../../types/field_places.h"
 #include "../interrupt_internal.h"
 #include "json_yyjson.h"
 #include "yyjson/yyjson.h"
@@ -31,6 +32,11 @@
 #include <vector>
 
 namespace {
+
+// the fields of a std.data#json_value, by name (types/field_places.h)
+const char *const JSON_VALUE_NAMES[6] = { "value_kind", "number", "text", "items", "names", "count" };
+enum { JV_KIND, JV_NUMBER, JV_TEXT, JV_ITEMS, JV_NAMES, JV_COUNT };
+thread_local field_places<6> jv;
 
 /** an array or object whose members are being gone through */
 struct open_one {
@@ -125,50 +131,53 @@ struct maker {
         return made;
     }
 
+    void set_kind(sharp_object *made, Int kind) { made->set_whole_field_at(jv.at[JV_KIND].offset, jv.at[JV_KIND].kind, kind); }
+    object* ref(sharp_object *made, int which) { return made->field_ref(jv.at[which].offset); }
+
     /** the json_value of `v`, stored into `to`; an array or object with members is left open for make_all */
     void make(yyjson_val *v, object *to, sharp_object *owner) {
         sharp_object *made = create_object(value_class);
         put_into(to, owner, made);
         switch(yyjson_get_type(v)) {
             case YYJSON_TYPE_NULL:
-                made->number_field(0).i = 0;
+                set_kind(made, 0);
                 break;
             case YYJSON_TYPE_BOOL:
-                made->number_field(0).i = 1;
-                made->number_field(1).d = yyjson_get_bool(v) ? 1 : 0;
+                set_kind(made, 1);
+                made->set_decimal_field_at(jv.at[JV_NUMBER].offset, yyjson_get_bool(v) ? 1 : 0);
                 break;
             case YYJSON_TYPE_NUM:
-                made->number_field(0).i = 2;
-                made->number_field(1).d = yyjson_is_real(v) ? yyjson_get_real(v)
-                                        : yyjson_is_uint(v) ? (double) yyjson_get_uint(v) : (double) yyjson_get_sint(v);
+                set_kind(made, 2);
+                made->set_decimal_field_at(jv.at[JV_NUMBER].offset, yyjson_is_real(v) ? yyjson_get_real(v)
+                                        : yyjson_is_uint(v) ? (double) yyjson_get_uint(v) : (double) yyjson_get_sint(v));
                 break;
             case YYJSON_TYPE_STR: {
-                made->number_field(0).i = 3;
+                set_kind(made, 3);
                 sharp_object *text = create_string(std::string_view(yyjson_get_str(v), yyjson_get_len(v)));
-                put_into(made->field_slot(2), made, text);
+                put_into(ref(made, JV_TEXT), made, text);
                 break;
             }
             case YYJSON_TYPE_ARR:
             case YYJSON_TYPE_OBJ: {
                 const bool object = yyjson_is_obj(v);
                 const size_t count = object ? yyjson_obj_size(v) : yyjson_arr_size(v);
-                made->number_field(0).i = object ? 5 : 4;
-                made->number_field(5).i = (Int) count;
+                set_kind(made, object ? 5 : 4);
+                made->set_whole_field_at(jv.at[JV_COUNT].offset, jv.at[JV_COUNT].kind, (Int) count);
                 if(count == 0) break;
                 open_one one{};
                 one.object = object;
                 one.items = create_object(value_class, (Int) count);
-                put_into(made->field_slot(3), made, one.items);
+                put_into(ref(made, JV_ITEMS), made, one.items);
                 if(object) {
                     if(text_class == nullptr) {
                         // (the class of a string, taken from one: an array of strings is made with it)
                         sharp_object *sample = create_string(std::string_view(""));
-                        put_into(made->field_slot(2), made, sample);
+                        put_into(ref(made, JV_TEXT), made, sample);
                         text_class = vm.classes + sample->class_id();
-                        put_into(made->field_slot(2), made, nullptr);
+                        put_into(ref(made, JV_TEXT), made, nullptr);
                     }
                     one.names = create_object(text_class, (Int) count);
-                    put_into(made->field_slot(4), made, one.names);
+                    put_into(ref(made, JV_NAMES), made, one.names);
                     yyjson_obj_iter_init(v, &one.members);
                 } else {
                     yyjson_arr_iter_init(v, &one.elements);
@@ -209,7 +218,7 @@ struct maker {
 
 bool json_read_into_values(sharp_object *text, sharp_object *sample, Int max_depth, object *first) {
     if(text == nullptr || !text->holds_numbers() || !text->holds_bytes()) return false;
-    if(sample == nullptr || !sample->is_instance() || sample->length() < 6) return false;
+    if(sample == nullptr || !sample->is_instance() || !jv.of_class(vm.classes + sample->class_id(), JSON_VALUE_NAMES)) return false;
     sharp_class *value_class = vm.classes + sample->class_id();
 
     yyjson_doc *document = yyjson_read((const char*) text->elements<uint8_t>(), text->length(), YYJSON_READ_NOFLAG);

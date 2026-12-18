@@ -105,6 +105,8 @@ private:
     Int single = 0;
     Int dual1 = 0, dual2 = 0;
     Int triple1 = 0, triple2 = 0, triple3 = 0;
+    Int fieldOffset = 0;                        // GETF / PUTF / GETF_S / PUTF_S: the field's byte offset
+    int fieldKind = 7;                          // ... and its kind (field_kind, memory/sharp_object.h)
     int32_t raw = 0;
     Int next = 0;
 
@@ -159,6 +161,15 @@ private:
 
     // ---- building blocks (arm_generator.cpp)
     void load_register(VReg to, Int n) { m.v_load(to, REGS, vm_register(n)); }
+    // the number field at base+offset of the kind the instruction says (fieldKind): widened coming in, cut going out
+    void load_field(VReg to, PReg base, int32_t offset) {
+        if(fieldKind == FK_CELL) m.v_load(to, base, offset);
+        else m.narrow_load(to, base, offset, field_size(fieldKind), fieldKind == FK_INT8 || fieldKind == FK_INT16 || fieldKind == FK_INT32);
+    }
+    void store_field(VReg from, PReg base, int32_t offset) {
+        if(fieldKind == FK_CELL) m.v_store(from, base, offset);
+        else m.narrow_store(from, base, offset, field_size(fieldKind));
+    }
     void store_register(Int n, VReg from) { m.v_store(from, REGS, vm_register(n)); }
     void load_decimal(DReg to, Int n) { m.d_load(to, REGS, vm_register(n)); }
     void store_decimal(Int n, DReg from) { m.d_store(from, REGS, vm_register(n)); }

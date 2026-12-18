@@ -421,7 +421,7 @@ void main_vm_loop(sharp_function *frame)
                         #endif
 
                         task->ptrOwner = task->ptr->o;      // for the write barrier of POPOBJ
-                        task->ptr = task->ptrOwner->slot_address(raw_arg2);
+                        task->ptr = task->ptrOwner->byte_address(raw_arg2);    // the reference field at that byte offset
                 )
                 branch_for(2)
             SLEEP:
@@ -924,19 +924,19 @@ void main_vm_loop(sharp_function *frame)
                 regs[dual_arg1].i = decimal_to_integer(regs[dual_arg2].d);
                 branch
             // ---- number fields of the object in the object pointer --------------
-            // (see "THE SLOTS OF A CLASS INSTANCE" in memory/sharp_object.h)
-            // The whole cell is copied: the compiler knows whether the field is an
-            // integer or a decimal and uses the register accordingly.
+            // (see "THE FIELDS OF A CLASS INSTANCE" in memory/sharp_object.h)
+            // b is the field's byte offset * 8 + its kind: a whole number is widened going into the
+            // register and cut to the field's size coming out; an 8-byte cell is copied as it is.
             GETF:   // regs[a] = ptr->o.<number field b>
                 require_object_with_value(
-                    TC(TC_RT(dual_arg1) = TC_FIELD_KIND(dual_arg2);)
-                    regs[dual_arg1] = task->ptr->o->number_field(dual_arg2);
+                    TC(TC_RT(dual_arg1) = TC_FIELD_KIND(FIELD_OFFSET(dual_arg2));)
+                    regs[dual_arg1] = task->ptr->o->get_field(FIELD_OFFSET(dual_arg2), FIELD_KIND(dual_arg2));
                 )
                 branch
             PUTF:   // ptr->o.<number field b> = regs[a]
                 require_object_with_value(
-                    TC(TC_NEED(TC_RT(dual_arg1), TC_FIELD_KIND(dual_arg2), "register", dual_arg1))
-                    task->ptr->o->number_field(dual_arg2) = regs[dual_arg1];
+                    TC(TC_NEED(TC_RT(dual_arg1), TC_FIELD_KIND(FIELD_OFFSET(dual_arg2)), "register", dual_arg1))
+                    task->ptr->o->put_field(FIELD_OFFSET(dual_arg2), FIELD_KIND(dual_arg2), regs[dual_arg1]);
                 )
                 branch
             // ---- typed number array elements -----------------------------------
@@ -1138,17 +1138,17 @@ void main_vm_loop(sharp_function *frame)
                 slot_element(triple_arg1, triple_arg2, require_numeric_object_with_value,
                     task->ptr->o->element<int64_t>(data) = (int64_t)SLOT(triple_arg3).i;)
                 branch
-            GETF_S:     // fp[a] = (the object in fp[b]).<number field c>
-                task->ptr = &(task->fp + triple_arg2)->obj;
+            GETF_S:     // fp[a] = (the object in fp[b]).<number field c>   (c counted in the field's size; its kind in the sign bits)
+                task->ptr = &(task->fp + field_arg2)->obj;
                 require_object_with_value(
-                    TC(TC_ST(task->fp + triple_arg1) = TC_FIELD_KIND(triple_arg3);)
-                    SLOT(triple_arg1) = task->ptr->o->number_field(triple_arg3);
+                    TC(TC_ST(task->fp + field_arg1) = TC_FIELD_KIND(field_arg3 * field_size(field_kind_arg));)
+                    SLOT(field_arg1) = task->ptr->o->get_field(field_arg3 * field_size(field_kind_arg), field_kind_arg);
                 )
                 branch
             PUTF_S:     // (the object in fp[a]).<number field b> = fp[c]
-                task->ptr = &(task->fp + triple_arg1)->obj;
+                task->ptr = &(task->fp + field_arg1)->obj;
                 require_object_with_value(
-                    task->ptr->o->number_field(triple_arg2) = SLOT(triple_arg3);
+                    task->ptr->o->put_field(field_arg2 * field_size(field_kind_arg), field_kind_arg, SLOT(field_arg3));
                 )
                 branch
             SIZEOF_S:   // fp[a] = the length of the object in fp[b], 0 for null
@@ -1162,7 +1162,7 @@ void main_vm_loop(sharp_function *frame)
             GETOBJ_S:   // fp[a].obj = (the object in fp[b]).<reference field c>
                 task->ptr = &(task->fp + triple_arg2)->obj;
                 require_object_with_value(
-                    store_object(&(task->fp + triple_arg1)->obj, task->ptr->o->field_slot(triple_arg3));
+                    store_object(&(task->fp + triple_arg1)->obj, task->ptr->o->field_ref(triple_arg3 * 8));
                 )
                 branch
             // ---- the slot forms, second group (0xce .. 0xdf): jumps on a slot, null tests,
@@ -1241,7 +1241,7 @@ void main_vm_loop(sharp_function *frame)
                         sharp_object *owner = task->ptr->o;
                         sharp_object *stored = (task->fp + triple_arg3)->obj.o;
                         task->ptrOwner = owner;
-                        task->ptr = owner->field_slot(triple_arg2);
+                        task->ptr = owner->field_ref(triple_arg2 * 8);
                         task->ptr->o = stored;
                         write_barrier(owner, stored, task->ptr);    // memory/sharp_object.h
                     }

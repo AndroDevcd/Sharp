@@ -77,6 +77,16 @@
 #define triple_arg2 GET_Bb(*task->pc)
 #define triple_arg3 GET_Bc(*task->pc)
 #define raw_arg2 (int32_t)*(task->pc+1)
+// A NUMBER FIELD (memory/sharp_object.h, THE FIELDS OF A CLASS INSTANCE). GETF / PUTF carry the
+// field's byte offset and its kind (field_kind) as one operand, offset * 8 + kind; the slot forms
+// GETF_S / PUTF_S carry three operands that are never negative, the field counted in units of its
+// size, and the kind where the operands' signs would be.
+#define FIELD_OFFSET(op) ((op) >> 3)
+#define FIELD_KIND(op) ((op) & 7)
+#define field_kind_arg ((int)((*task->pc >> 8u) & 7u))
+#define field_arg1 ((int32_t)((*task->pc >> 11u) & BA_MAX))
+#define field_arg2 ((int32_t)((*task->pc >> 18u) & BA_MAX))
+#define field_arg3 ((int32_t)((*task->pc >> 25u) & BA_MAX))
 #define dual_raw_arg1 GET_Ca(*(task->pc+1))
 #define dual_raw_arg2 GET_Cb(*(task->pc+1))
 

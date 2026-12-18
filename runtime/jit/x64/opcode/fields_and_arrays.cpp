@@ -2,9 +2,12 @@
 // Number fields of a class instance (GETF / PUTF) and elements of number arrays
 // (ALOAD* / ASTORE*). The object is the one ptr points at.
 //
-//      getf ebx, slot 1           (null checks)  mov rax, [rbp]   ; the object
-//                                 mov rdx, [rax + 16 + 1*8]       ; slot 1: the data is right behind the 16-byte header
+//      getf ebx, field at 8, int  (null checks)  mov rax, [rbp]   ; the object
+//                                 movsxd rdx, dword [rax + 16 + 8]   ; the fields are right behind the 16-byte header
 //                                 mov rsi, rdx                    ; ebx lives in rsi
+//
+// The field's byte offset and kind are in the instruction (the compiler placed it): a constant
+// displacement, and a load or store of the field's own size.
 //
 // The array instruction says how wide an element is and whether it is signed
 // (see element_size() in memory/sharp_object.h). The index was checked by a
@@ -17,18 +20,39 @@ using namespace asmjit;
 
 namespace x64jit {
 
+void X64Generator::load_field(const x86::Gp &to, const x86::Gp &base, int32_t at, int kind) {
+    switch(kind) {
+        case FK_INT8:   a.movsx(to.r64(), x86::byte_ptr(base, at)); break;
+        case FK_UINT8:  a.movzx(to.r32(), x86::byte_ptr(base, at)); break;
+        case FK_INT16:  a.movsx(to.r64(), x86::word_ptr(base, at)); break;
+        case FK_UINT16: a.movzx(to.r32(), x86::word_ptr(base, at)); break;
+        case FK_INT32:  a.movsxd(to.r64(), x86::dword_ptr(base, at)); break;
+        case FK_UINT32: a.mov(to.r32(), x86::dword_ptr(base, at)); break;
+        default:        a.mov(to.r64(), x86::qword_ptr(base, at)); break;
+    }
+}
+
+void X64Generator::store_field(const x86::Gp &base, int32_t at, const x86::Gp &from, int kind) {
+    switch(field_size(kind)) {
+        case 1:  a.mov(x86::byte_ptr(base, at), from.r8()); break;
+        case 2:  a.mov(x86::word_ptr(base, at), from.r16()); break;
+        case 4:  a.mov(x86::dword_ptr(base, at), from.r32()); break;
+        default: a.mov(x86::qword_ptr(base, at), from.r64()); break;
+    }
+}
+
 emit_result X64Generator::emit_fields_and_arrays() {
     switch(op) {
-        // number fields of the object in ptr (the cell is copied whole)
-        case Opcode::GETF:      // regs[a] = ptr->o.<slot b>
+        // number fields of the object in ptr (a whole number widened coming in, cut going out)
+        case Opcode::GETF:      // regs[a] = ptr->o.<field b>
             load_object_or_throw();
-            a.mov(rdx, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + dual2 * 8)));
+            load_field(rdx, rax, (int32_t)(OBJECT_DATA_OFFSET + fieldOffset), fieldKind);
             store_vm_register(dual1, rdx);
             return emitted;
-        case Opcode::PUTF:      // ptr->o.<slot b> = regs[a]
+        case Opcode::PUTF:      // ptr->o.<field b> = regs[a]
             load_object_or_throw();
             load_vm_register(rdx, dual1);
-            a.mov(x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + dual2 * 8)), rdx);
+            store_field(rax, (int32_t)(OBJECT_DATA_OFFSET + fieldOffset), rdx, fieldKind);
             return emitted;
 
         // elements of the number array in ptr: regs[a] = array[regs[b]]

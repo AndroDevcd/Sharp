@@ -33,10 +33,14 @@ struct sharp_class {
     Int methodCount;
     Int interfaceCount;
 
-    // Which slots of an instance / of the static object hold a number instead
-    // of a reference (see "THE SLOTS OF A CLASS INSTANCE" in
-    // memory/sharp_object.h). One entry per slot, built by
-    // build_number_slot_maps() once the classes are loaded.
+    // How many 8-byte words an instance's fields and the static object's fields take (THE FIELDS OF
+    // A CLASS INSTANCE in memory/sharp_object.h): the end of the last field, worked out from the
+    // fields' offsets and kinds once the classes are loaded (build_number_slot_maps).
+    Int instanceWords;
+    Int staticWords;
+
+    // Which WORDS of an instance / of the static object hold numbers instead of a reference. One entry
+    // per word, built by build_number_slot_maps() once the classes are loaded.
     bool *instanceNumberSlots;
     bool *staticNumberSlots;
 

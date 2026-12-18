@@ -29,11 +29,11 @@ object* resolve_field(string name, sharp_object* o) {
             sharp_field &field = representedClass->fields[i];
             if(field.name == name) {
                 if(ignoreStaticResolution || isStatic == check_flag(field.flags, flag_static)) {
-                    // A number field has no object to hand out: its slot holds
+                    // A number field has no object to hand out: the object holds
                     // the number. Callers that want it use number_field().
                     if(field.type->type <= type_var && !field.isArray)
                         throw vm_exception("field `" + name + "` is a number: use number_field()");
-                    return o->field_slot(field.address);
+                    return o->field_ref(field.address);
                 }
                 else {
                     return nullptr;
@@ -165,15 +165,27 @@ static sharp_field* find_number_field(const string &name, sharp_object *o) {
 
 double number_field(sharp_object *instance, const string &name) {
     sharp_field *field = find_number_field(name, instance);
-    return field->type->type == type_var ? instance->decimal_field(field->address) : (double)instance->whole_field(field->address);
+    return field->type->type == type_var ? instance->decimal_field_at(field->address)
+                                         : (double)instance->whole_field_at(field->address, field->kind);
 }
 
 void set_number_field(sharp_object *instance, const string &name, double value) {
     sharp_field *field = find_number_field(name, instance);
     if(field->type->type == type_var)
-        instance->set_decimal_field(field->address, value);
+        instance->set_decimal_field_at(field->address, value);
     else
-        instance->set_whole_field(field->address, decimal_to_integer(value));
+        instance->set_whole_field_at(field->address, field->kind, decimal_to_integer(value));
+}
+
+const sharp_field& field_of_class(sharp_class *sc, const char *name, bool isStatic) {
+    if(sc != nullptr) {
+        for(Int i = 0; i < sc->totalFieldCount; i++) {
+            sharp_field &field = sc->fields[i];
+            if(field.name == name && isStatic == (i >= sc->instanceFields)) return field;
+        }
+    }
+    throw vm_exception(string("the class `") + (sc ? sc->fullName : string("?")) + "` has no field `" + name
+                       + "`, which the runtime reads");
 }
 
 /** set the `value` field of a number object (int, long, double ... - std/primitives/numbers.sharp) */

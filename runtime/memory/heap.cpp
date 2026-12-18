@@ -87,7 +87,8 @@ void work_out_object_sizes() {
                            + to_string((long long) OBJECT_CLASS_ID_MASK + 1));
     for(Int i = 0; i < vm.mf.classes; i++) {
         sharp_class *sc = vm.classes + i;
-        sc->object_bytes = (uint32_t)(sizeof(sharp_object) + sizeof(object) * (size_t)(sc->instanceFields > 0 ? sc->instanceFields : 0));
+        // (its fields' words: build_number_slot_maps worked them out from the fields' offsets just before)
+        sc->object_bytes = (uint32_t)(sizeof(sharp_object) + sizeof(object) * (size_t)(sc->instanceWords > 0 ? sc->instanceWords : 0));
         sc->size_class = size_class_of(sc->object_bytes);
     }
 }

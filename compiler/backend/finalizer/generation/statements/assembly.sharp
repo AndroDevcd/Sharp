@@ -101,8 +101,14 @@ def operand_number(g: generator, operand: bound_asm_operand, at: bound_asm_instr
     if(kind == ASM_TEXT) { return g.layout.strings.number_of(operand.text); }
     if(kind == ASM_LOCAL) { return g.slot_of(operand.variable!!, at.unit, at.node); }
     if(kind == ASM_FIELD) {
-        if(operand.field!!.address < 0) { g.stop("an asm operand naming a field that is not kept", at.unit, at.node); }
-        return operand.field!!.address;
+        field := operand.field!!;
+        if(field.address < 0) { g.stop("an asm operand naming a field that is not kept", at.unit, at.node); }
+        if(field.offset < 0) { return field.address; }          // a `localized` field: its fiber slot
+        // where the field is in its object (field_packing.sharp): getf / putf take its offset and kind,
+        // every other instruction (movn) the byte it starts at
+        mnemonic : string = lower_case(at.mnemonic);
+        if(mnemonic == "getf" || mnemonic == "putf") { return field.offset * 8 + field.field_kind; }
+        return field.offset;
     }
     if(kind == ASM_FUNCTION) {
         if(operand.function!!.address < 0) { g.stop("an asm operand naming a function that is not kept", at.unit, at.node); }

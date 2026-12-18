@@ -89,16 +89,16 @@ void X64Generator::element_ready(Int array, Int index) {
 
 /** getf_s  d, s, field:   fp[d] = fp[s].obj.field */
 void X64Generator::tracked_field_read() {
-    const Int to = triple1, object = triple2, field = triple3;
+    const Int to = triple1, object = triple2;
     x86::Gp fields = fields_of_slot(object);
 
-    if(decimal_home(to) >= 0) {                 // a decimal field, straight into the slot's decimal home
+    if(decimal_home(to) >= 0 && fieldKind == FK_CELL) {     // a decimal field, straight into the slot's decimal home
         x86::Xmm home = decimal_home_register(decimal_home(to));
-        a.movsd(home, x86::qword_ptr(fields, (int32_t)(field * 8)));
+        a.movsd(home, x86::qword_ptr(fields, (int32_t) fieldOffset));
         store_slot_decimal(to, home);
     } else {
         x86::Gp result = whole_result_register(to);
-        a.mov(result, x86::qword_ptr(fields, (int32_t)(field * 8)));
+        load_field(result, fields, (int32_t) fieldOffset, fieldKind);
         store_slot(to, result);
         if(result.id() == rax.id()) {           // the object that was in rax is gone
             known.objectInRax = -1;
@@ -110,12 +110,12 @@ void X64Generator::tracked_field_read() {
 
 /** putf_s  s, field, v:   fp[s].obj.field = fp[v] */
 void X64Generator::tracked_field_write() {
-    const Int object = triple1, field = triple2, value = triple3;
+    const Int object = triple1, value = triple3;
     x86::Gp fields = fields_of_slot(object);
 
     const bool valueGoesThroughRdx = whole_home(value) < 0;
     x86::Gp number = slot_in_register(value, rdx);
-    a.mov(x86::qword_ptr(fields, (int32_t)(field * 8)), number);
+    store_field(fields, (int32_t) fieldOffset, number, fieldKind);
 
     if(valueGoesThroughRdx) {                   // what rdx held is gone
         known.objectInRdx = -1;

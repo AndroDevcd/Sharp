@@ -175,6 +175,12 @@ class sharp_declaration {
                                         // MARK_... added up, -1 not looked at yet (backend/annotations/library_annotations.sharp)
     kept : long = 0;
     address : long = 0 - 1;
+    // a field's (or enum value's) place in its object - an instance, or its class's static object: the byte
+    // after the header it starts at, and its kind (FK_...: how many bytes, and whether a number is read with
+    // its sign). Set by code generation (backend/finalizer/layout/field_packing.sharp); `address` stays its
+    // place in its class's list of fields. -1 for what is in no object (a `localized` field: a fiber slot).
+    offset : long = 0 - 1;
+    field_kind : long = 7;
     optimizer_facts : long = 0;       // for a function, with -O: what a call of it can and cannot do (FACT_... of
                                         // backend/optimizer/analysis/instruction_facts.sharp); 0: nothing is known
     optimizer_kept_in : long = 0;     // for a function, with -O: bit k set = its argument k (`self` first) does not

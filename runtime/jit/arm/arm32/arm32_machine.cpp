@@ -661,6 +661,25 @@ void Arm32Machine::item_load(VReg to, PReg base, PReg index, int bytes, bool is_
     else data_constant(ALWAYS, O_MOV, false, hi(to), 0, 0);
 }
 
+void Arm32Machine::narrow_load(VReg to, PReg base, int32_t offset, int bytes, bool is_signed) {
+    if(bytes == 8) { v_load(to, base, offset); return; }
+    bool half = bytes == 2 || (bytes == 1 && is_signed);     // (ldrh / ldrsb / ldrsh reach 255 bytes, ldr / ldrb 4095)
+    int reg = base_for(base, offset, half ? 255 : 4095, false, T1);
+    if(bytes == 1) { if(is_signed) memory_half(true, 2, lo(to), reg, offset); else memory(true, true, lo(to), reg, offset); }
+    else if(bytes == 2) memory_half(true, is_signed ? 3 : 1, lo(to), reg, offset);
+    else memory(true, false, lo(to), reg, offset);
+    if(is_signed) data(ALWAYS, O_MOV, false, hi(to), 0, lo(to), ASR, 31);
+    else data_constant(ALWAYS, O_MOV, false, hi(to), 0, 0);
+}
+
+void Arm32Machine::narrow_store(VReg from, PReg base, int32_t offset, int bytes) {
+    if(bytes == 8) { v_store(from, base, offset); return; }
+    int reg = base_for(base, offset, bytes == 2 ? 255 : 4095, false, T1);
+    if(bytes == 1) memory(false, true, lo(from), reg, offset);
+    else if(bytes == 2) memory_half(false, 1, lo(from), reg, offset);
+    else memory(false, false, lo(from), reg, offset);
+}
+
 void Arm32Machine::item_store(VReg from, PReg base, PReg index, int bytes) {
     data(ALWAYS, O_ADD, false, T1, p(base), p(index), LSL, shift_of(bytes));
     if(bytes == 1) memory(false, true, lo(from), T1, 0);

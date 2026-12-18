@@ -542,6 +542,24 @@ void Arm64Machine::item_load(VReg to, PReg base, PReg index, int bytes, bool is_
     else a.ldr(x, item);
 }
 
+void Arm64Machine::narrow_load(VReg to, PReg base, int32_t offset, int bytes, bool is_signed) {
+    a64::Mem field = at(base, offset, bytes);
+    a64::Gp x = v(to), w = v(to).w();
+    if(bytes == 1) { if(is_signed) a.ldrsb(x, field); else a.ldrb(w, field); }
+    else if(bytes == 2) { if(is_signed) a.ldrsh(x, field); else a.ldrh(w, field); }
+    else if(bytes == 4) { if(is_signed) a.ldrsw(x, field); else a.ldr(w, field); }
+    else a.ldr(x, field);
+}
+
+void Arm64Machine::narrow_store(VReg from, PReg base, int32_t offset, int bytes) {
+    a64::Mem field = at(base, offset, bytes);
+    a64::Gp x = v(from), w = v(from).w();
+    if(bytes == 1) a.strb(w, field);
+    else if(bytes == 2) a.strh(w, field);
+    else if(bytes == 4) a.str(w, field);
+    else a.str(x, field);
+}
+
 void Arm64Machine::item_store(VReg from, PReg base, PReg index, int bytes) {
     a64::Mem item = bytes == 1 ? a64::ptr(p(base), p(index)) : a64::ptr(p(base), p(index), a64::lsl((uint32_t) shift_of(bytes)));
     a64::Gp x = v(from), w = v(from).w();

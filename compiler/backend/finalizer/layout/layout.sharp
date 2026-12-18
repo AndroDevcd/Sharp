@@ -131,6 +131,8 @@ def lay_out_program(analysed: analysed_program, eager: long, file_order: list<st
     lay_out_class_contents(layout);
     give_fiber_slots_to_localized_locals(layout, walk);
     per_class := functions_per_class(layout, walk, order, definitions);
+    // where every field is in its object: after step 4, which adds the static fields of component definitions
+    for(i : long = 0; i < layout.classes.size(); i++) { place_fields(layout.classes.at(i)); }
     number_the_functions(layout, per_class);
     note_what_the_file_names(layout);
 

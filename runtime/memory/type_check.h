@@ -92,7 +92,7 @@ void tc_forget_slots(unsigned char *first, unsigned char *last);
         ? (task->ptr->o->holds_decimals() ? tk_dec : tk_int) : tk_any)
 
 // what the number field in slot `index` of the object in task->ptr is
-#define TC_FIELD_KIND(index) tc_field_kind(task->ptr->o, (index))
+#define TC_FIELD_KIND(offset) tc_field_kind(task->ptr->o, (offset))
 int tc_field_kind(sharp_object *o, Int index);
 
 #else

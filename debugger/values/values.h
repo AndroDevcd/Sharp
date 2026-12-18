@@ -68,11 +68,14 @@ struct held_value {
     double decimal = 0;                 // VALUE_DECIMAL
     sharp_object *reference = nullptr;  // VALUE_OBJECT (null: the value is null)
 
-    // where it lives - one of the three:
-    vm_cell *cell = nullptr;            // a number in a frame slot or in a field
+    // where it lives - one of the four:
+    vm_cell *cell = nullptr;            // a number in a frame slot (or a `localized` field's)
     object *slot = nullptr;             // a reference in a frame slot, a field or an object array
     sharp_object *array = nullptr;      // a number array ...
     Int element = 0;                    // ... and which element of it
+    sharp_object *fieldOwner = nullptr; // a number field of an object: the object ...
+    Int fieldOffset = 0;                // ... the field's byte offset ...
+    int fieldKind = 7;                  // ... and its kind (field_kind: its size and sign, memory/sharp_object.h)
     sharp_object *owner = nullptr;      // the object `slot` is part of (null: a slot of a fiber's stack) - the collector
                                         // must be told when a reference is stored into an object
 

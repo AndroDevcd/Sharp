@@ -122,6 +122,18 @@ class code_emitter {
                   | (magnitude(b) << 18) | (magnitude(c) << 25));
     }
 
+    /**
+     * The slot form of a number field (GETF_S, PUTF_S): three operands of 0 .. 127 - none is ever
+     * negative - and the field's kind (FK_..., field_packing.sharp) in the three bits that are the
+     * operands' signs in class_b.
+     */
+    def class_b_field(opcode: long, a: long, b: long, c: long, kind: long) {
+        check(a, B_LIMIT, opcode);
+        check(b, B_LIMIT, opcode);
+        check(c, B_LIMIT, opcode);
+        words.add(opcode | ((kind & 7) << 8) | (a << 11) | (b << 18) | (c << 25));
+    }
+
     /** a raw second word: a signed 32-bit number */
     def raw(value: long) {
         if(value > 2147483647 || value < 0 - 2147483648) {

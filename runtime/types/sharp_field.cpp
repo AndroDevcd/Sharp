@@ -6,6 +6,7 @@
 
 CXX11_INLINE void init_struct(sharp_field *sf) {
     sf->address = 0;
+    sf->kind = 7;               // FK_CELL
     sf->guid = 0;
     new (&sf->name) string();
     new (&sf->fullName) string();

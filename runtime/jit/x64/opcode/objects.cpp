@@ -32,10 +32,10 @@ emit_result X64Generator::emit_objects() {
         case Opcode::MOVG:      // ptr = vm.staticHeap + a
             a.mov(PTR, (uint64_t)(vm.staticHeap + single));
             return emitted;
-        case Opcode::MOVN:      // ptr = ptr->o->slot_address(b)
+        case Opcode::MOVN:      // ptr = ptr->o->byte_address(b)
             load_object_or_throw();
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
-            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + raw * 8)));     // slot b: right behind the header
+            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + raw)));     // the reference field at byte b
             return emitted;
         case Opcode::MOVND:     // ptr = ptr->o->slot_address(regs[a])
             load_object_or_throw();

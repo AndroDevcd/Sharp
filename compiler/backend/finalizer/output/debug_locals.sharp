@@ -195,11 +195,11 @@ def entries_of(made: function_layout) : list<local_entry> {
         } else if(variable.is_captured == 1 && loop_record_slot(made, variable) >= 0) {
             // a lambda uses it and it is declared in a loop: in that loop's record (the current pass's)
             entry.slot = loop_record_slot(made, variable);
-            entry.field = variable.storage!!.address;
+            entry.field = variable.storage!!.offset;
         } else if(variable.is_captured == 1 && made.own_record_slot >= 0) {
             // a lambda uses it: it is in this function's own closure record
             entry.slot = made.own_record_slot;
-            entry.field = variable.storage!!.address;
+            entry.field = variable.storage!!.offset;
         } else if(variable.is_localized == 1) {
             // one per fiber: at the bottom of each fiber's stack
             entry.slot = variable.storage!!.address;
@@ -239,7 +239,7 @@ def add_outer_entries(made: function_layout, has_self: long, entries: list<local
             outer_self := new local_entry("self");
             outer_self.slot = made.record_parameter_slot;
             copy_steps(steps, outer_self.steps);
-            outer_self.field = current.self_field!!.address;
+            outer_self.field = current.self_field!!.offset;
             entries.add(outer_self);
             self_found = 1;
         }
@@ -249,11 +249,11 @@ def add_outer_entries(made: function_layout, has_self: long, entries: list<local
             entry := entry_for(variable);
             entry.slot = made.record_parameter_slot;
             copy_steps(steps, entry.steps);
-            entry.field = variable.storage!!.address;
+            entry.field = variable.storage!!.offset;
             entries.add(entry);
         }
         if(current.parent == null || current.parent_field == null) { return; }
-        steps.add(current.parent_field!!.address);
+        steps.add(current.parent_field!!.offset);
         record = current.parent;
     }
 }

@@ -404,13 +404,13 @@ static void pack(const std::deque<c_shape> &shapes, int index, sharp_object *o, 
         sharp_field *field = member_field(o, member);
         uint8_t *to = bytes + member.offset;
         if(member.inner >= 0) {
-            sharp_object *inner = o->object_field(field->address);
+            sharp_object *inner = o->ref_field(field->address);
             if(inner != nullptr) pack(shapes, member.inner, inner, to);     // (a struct that is not there: all zero)
             continue;
         }
         if(member.count > 0) {
             // an array member: as many items as the array has, up to the member's count (the rest stays zero)
-            sharp_object *items = o->object_field(field->address);
+            sharp_object *items = o->ref_field(field->address);
             if(items == nullptr || !items->holds_numbers()) continue;
             uint32_t have = items->length() < member.count ? (uint32_t) items->length() : member.count;
             for(uint32_t k = 0; k < have; k++) {
@@ -419,7 +419,7 @@ static void pack(const std::deque<c_shape> &shapes, int index, sharp_object *o, 
             }
             continue;
         }
-        vm_cell cell = o->number_field(field->address);
+        vm_cell cell = o->get_field(field->address, field->kind);
         bool decimal = field->type->type == type_var;
         int64_t whole = decimal ? (int64_t) cell.d : (int64_t) cell.i;
         double fraction = decimal ? cell.d : (double) cell.i;
@@ -443,7 +443,7 @@ static void unpack(const std::deque<c_shape> &shapes, int index, const uint8_t *
         sharp_field *field = member_field(o, member);
         const uint8_t *from = bytes + member.offset;
         if(member.inner >= 0) {
-            object *slot = o->field_slot(field->address);
+            object *slot = o->field_ref(field->address);
             if(slot->o == nullptr) {
                 if(field->type == nullptr || field->type->sc == nullptr) continue;
                 copy_object(slot, create_object(field->type->sc));
@@ -453,7 +453,7 @@ static void unpack(const std::deque<c_shape> &shapes, int index, const uint8_t *
         }
         if(member.count > 0) {
             // an array member: into the array the field has; one is made when it has none (an object C returned)
-            object *slot = o->field_slot(field->address);
+            object *slot = o->field_ref(field->address);
             if(slot->o == nullptr) {
                 if(field->type == nullptr) continue;
                 copy_object(slot, create_object((Int) member.count, (data_type) field->type->type));
@@ -487,8 +487,8 @@ static void unpack(const std::deque<c_shape> &shapes, int index, const uint8_t *
             case C_PTR: { uintptr_t v = 0; memcpy(&v, from, sizeof(v)); whole = (int64_t) v; break; }
             default: break;
         }
-        if(field->type->type == type_var) o->set_decimal_field(field->address, is_fraction ? fraction : (double) whole);
-        else o->set_whole_field(field->address, is_fraction ? (int64_t) fraction : whole);
+        if(field->type->type == type_var) o->set_decimal_field_at(field->address, is_fraction ? fraction : (double) whole);
+        else o->set_whole_field_at(field->address, field->kind, is_fraction ? (int64_t) fraction : whole);
     }
 }
 

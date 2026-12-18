@@ -77,6 +77,8 @@ public:
 
     void item_load(VReg to, PReg base, PReg index, int bytes, bool is_signed) override;
     void item_store(VReg from, PReg base, PReg index, int bytes) override;
+    void narrow_load(VReg to, PReg base, int32_t offset, int bytes, bool is_signed) override;
+    void narrow_store(VReg from, PReg base, int32_t offset, int bytes) override;
 
     void call(void *function, const std::vector<Arg> &arguments) override;
     void result_to_value(VReg to) override;

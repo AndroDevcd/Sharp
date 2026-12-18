@@ -58,7 +58,7 @@ const EXE_EXTERNS        : long = 0x3d;   // the section after the meta section:
 const EXE_EXTERN         : long = 0x3f;
 const EXE_EXTERN_PLACE   : long = 0x3e;   // where the project says a C library is, on one system
 const EXE_EXTERN_PROJECT : long = 0x3c;   // the project's folder
-const EXE_FILE_VERSION   : long = 8;      // the loader takes this version only (min_file_vers = file_vers)
+const EXE_FILE_VERSION   : long = 9;      // the loader takes this version only (min_file_vers = file_vers)
 
 /** what the manifest says about the program (options of the command line) */
 class executable_options {
@@ -222,7 +222,11 @@ def write_field(out: byte_buffer, declared: sharp_declaration, layout: program_l
     }
     out.text(name);
     out.text(holder.full_name + "." + name);
-    out.int32(declared.address);
+    // where it is: the byte after its object's header it starts at, and its kind (field_packing.sharp);
+    // a `localized` field is in no object - its fiber slot, and the kind of an 8-byte cell
+    if(declared.offset >= 0) { out.int32(declared.offset); }
+    else { out.int32(declared.address); }
+    out.int8(declared.field_kind);
     out.int32(field_guid.value);
     field_guid.value++;
     if(declared.kind == D_ENUM_VALUE) {

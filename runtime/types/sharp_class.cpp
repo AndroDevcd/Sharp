@@ -28,37 +28,51 @@ CXX11_INLINE void init_struct(sharp_class *sc) {
     sc->methodCount = 0;
     sc->interfaceCount = 0;
     sc->hash = 0;
+    sc->instanceWords = 0;
+    sc->staticWords = 0;
     sc->instanceNumberSlots = nullptr;
     sc->staticNumberSlots = nullptr;
     sc->object_bytes = 0;
     sc->size_class = -1;        // (NOT_A_SIZE_CLASS: worked out when the program is loaded)
 }
 
-/** a field whose slot holds the number itself: a number that is not an array */
+/** a field that holds the number itself: a number that is not an array */
 static bool is_number_field(const sharp_field &field) {
     return field.type != nullptr && field.type->type <= type_var && !field.isArray;
+}
+
+/**
+ * The words `count` fields take (from `first` in the class's list) and which of those words hold
+ * numbers: every word does that no reference starts at - a reference fills its own aligned word,
+ * numbers of 1 to 8 bytes share the rest, and the gaps between fields hold nothing to follow.
+ */
+static bool* lay_out_words(const sharp_field *fields, Int first, Int count, Int &words) {
+    words = 0;
+    for(Int n = first; n < first + count; n++) {
+        const sharp_field &field = fields[n];
+        if(field.threadLocal) continue;                     // `localized`: in a fiber, not in the object
+        Int end = (field.address + field_size(field.kind) + 7) >> 3;
+        if(end > words) words = end;
+    }
+    if(words == 0) return nullptr;
+    bool *numbers = (bool*) calloc(words, sizeof(bool));
+    for(Int w = 0; w < words; w++) numbers[w] = true;
+    for(Int n = first; n < first + count; n++) {
+        const sharp_field &field = fields[n];
+        if(field.threadLocal || is_number_field(field)) continue;
+        numbers[field.address >> 3] = false;
+    }
+    return numbers;
 }
 
 void build_number_slot_maps() {
     for(Int i = 0; i < vm.mf.classes; i++) {
         sharp_class *sc = vm.classes + i;
 
-        // The fields of a class are stored instance fields first, then static
-        // fields, each group in slot order: fields[n] describes instance slot
-        // n, fields[instanceFields + n] describes static slot n.
-        if(sc->instanceFields > 0) {
-            sc->instanceNumberSlots = (bool*)calloc(sc->instanceFields, sizeof(bool));
-            for(Int slot = 0; slot < sc->instanceFields; slot++)
-                sc->instanceNumberSlots[slot] = is_number_field(sc->fields[slot]);
-        }
-
-        if(sc->staticFields > 0) {
-            sc->staticNumberSlots = (bool*)calloc(sc->staticFields, sizeof(bool));
-            for(Int slot = 0; slot < sc->staticFields; slot++) {
-                const sharp_field &field = sc->fields[sc->instanceFields + slot];
-                sc->staticNumberSlots[slot] = is_number_field(field) && check_flag(field.flags, flag_static);
-            }
-        }
+        // The fields of a class are stored instance fields first (its bases' included), then
+        // static fields: fields[0 .. instanceFields) are in an instance, the rest in the static object.
+        sc->instanceNumberSlots = lay_out_words(sc->fields, 0, sc->instanceFields, sc->instanceWords);
+        sc->staticNumberSlots = lay_out_words(sc->fields, sc->instanceFields, sc->staticFields, sc->staticWords);
     }
 }
 

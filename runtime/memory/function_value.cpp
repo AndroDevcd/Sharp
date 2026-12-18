@@ -15,31 +15,28 @@
 #include "../types/sharp_field.h"
 #include "../reflect/reflect_helpers.h"
 
-// The slots of platform.kernel#function_value, found by name at startup so the
-// library class can be reordered without touching this file.
+// Where the fields of platform.kernel#function_value are (their byte offsets), found by name at
+// startup: the compiler puts fields where they pack best. Both take a whole word: `address` is a
+// long, `captured` a reference.
 static sharp_class *functionValueClass = nullptr;
-static Int addressSlot = 0;
-static Int capturedSlot = 1;
+static Int addressOffset = 0;
+static Int capturedOffset = 8;
 
 void setup_function_values() {
     functionValueClass = locate_class("platform.kernel#function_value");
     if(functionValueClass == nullptr) return;
-
-    for(Int slot = 0; slot < functionValueClass->instanceFields; slot++) {
-        const sharp_field &field = functionValueClass->fields[slot];
-        if(field.name == "address") addressSlot = slot;
-        else if(field.name == "captured") capturedSlot = slot;
-    }
+    addressOffset = field_of_class(functionValueClass, "address").address;
+    capturedOffset = field_of_class(functionValueClass, "captured").address;
 }
 
-Int function_value_address_slot() { return addressSlot; }
-Int function_value_captured_slot() { return capturedSlot; }
+Int function_value_address_offset() { return addressOffset; }
+Int function_value_captured_offset() { return capturedOffset; }
 
 Int function_value_address(sharp_object *functionValue) {
     if(functionValue == nullptr)
         throw vm_exception(vm.nullptr_except, "attempting to call a function value that is null");
 
-    Int address = functionValue->whole_field(addressSlot);
+    Int address = functionValue->cell_field(addressOffset).i;
     if(address <= 0 || address >= vm.mf.methods) {
         stringstream ss;
         ss << "invalid call to method (@" << address << ") out of range!";
@@ -54,7 +51,7 @@ void call_function_value(Int argumentCount) {
     sharp_object *functionValue = slot->obj.o;
 
     Int address = function_value_address(functionValue);
-    sharp_object *captured = functionValue->object_field(capturedSlot);
+    sharp_object *captured = functionValue->ref_field(capturedOffset);
 
     // the arguments close the gap the function value leaves
     for(Int i = 0; i < argumentCount; i++) {

@@ -153,6 +153,10 @@ public:
     // ---- the items of a number array: base + index * bytes
     virtual void item_load(VReg to, PReg base, PReg index, int bytes, bool is_signed) = 0;
     virtual void item_store(VReg from, PReg base, PReg index, int bytes) = 0;
+    // a field of an object of 1, 2 or 4 bytes at base+offset (8: v_load / v_store): widened with or
+    // without its sign coming in, its low bytes going out
+    virtual void narrow_load(VReg to, PReg base, int32_t offset, int bytes, bool is_signed) = 0;
+    virtual void narrow_store(VReg from, PReg base, int32_t offset, int bytes) = 0;
 
     // ---- C++
     // The arguments are put where the calling convention wants them, in order. A VALUE or CONSTANT

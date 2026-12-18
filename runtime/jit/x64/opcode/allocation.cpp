@@ -52,9 +52,9 @@ bool X64Generator::emit_new_class_inline(Int classAddress, Label slow, Label don
     if(tgc_stress_is_on() || classAddress < 0 || classAddress >= (Int) vm.mf.classes) return false;
     sharp_class *sc = vm.classes + classAddress;
     int c = sc->size_class;
-    // (a class of many fields: one store each would make a lot of code for one `new`)
-    if(sc->instanceFields < 0 || sc->instanceFields > INLINE_NEW_MOST_FIELDS || c == NOT_A_SIZE_CLASS) return false;
-    size_t fields = (size_t) sc->instanceFields;
+    // (a class of many words of fields: one store each would make a lot of code for one `new`)
+    if(sc->instanceWords < 0 || sc->instanceWords > INLINE_NEW_MOST_FIELDS || c == NOT_A_SIZE_CLASS) return false;
+    size_t fields = (size_t) sc->instanceWords;     // (the words the fields are packed into)
 
     // the header as create_object() leaves it: the first word (class, element type, kind, young)
     // and the second (the length, and an identity hash not made yet: 0)
@@ -62,7 +62,7 @@ bool X64Generator::emit_new_class_inline(Int classAddress, Label slow, Label don
                   "the inline newclass writes the header as two words - and a free block's first word is "
                   "the link to the next one (memory/object_heap.h)");
     uint64_t firstWord = object_heap::header_bits(object_kind::instance, type_class, (uint32_t) sc->address);
-    uint64_t secondWord = (uint64_t) fields;        // count = the fields, hash_value = 0
+    uint64_t secondWord = (uint64_t) fields;        // count = the words of fields, hash_value = 0
 
     x86::Mem list = x86::qword_ptr(THREAD, (int32_t)(offsetof(sharp_thread, heap) + offsetof(heap_cache, free_blocks) + sizeof(void*) * c));
 

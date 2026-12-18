@@ -129,6 +129,11 @@ def instruction_text_at(words: number_list, pc: long) : string {
     else if(form == 'C') {
         text.append("" + signed_field(word, 10, 0xf, 8) + ", " + signed_field(word, 14, 0x3ffff, 9));
     }
+    else if(opcode == OP_GETF_S || opcode == OP_PUTF_S) {
+        // the slot form of a number field: three operands of 0 .. 127, and the field's kind where signs would be
+        text.append("" + ((word >> 11) & 0x7f) + ", " + ((word >> 18) & 0x7f) + " -> " + ((word >> 25) & 0x7f)
+                    + "  (kind " + ((word >> 8) & 7) + ")");
+    }
     else if(form == 'B') {
         text.append("" + signed_field(word, 11, 0x7f, 8) + ", " + signed_field(word, 18, 0x7f, 9) + " -> "
                     + signed_field(word, 25, 0x7f, 10));
