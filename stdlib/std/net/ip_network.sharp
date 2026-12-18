@@ -46,7 +46,7 @@ class ip_network {
 
     /** `text` as a range (see the top of this class); throws parse_exception */
     static def parse(text: string) : ip_network {
-        slash : long = io_strings.index_of(text, '/') as long;
+        slash : long = io_strings.index_of(text, '/');
         if(slash < 0) {
             just_one : ip_address = ip_address.parse(text);
             return new ip_network(just_one.without_zone(), just_one.size() * 8);
@@ -78,7 +78,7 @@ class ip_network {
     /** like parse, but the host bits must be zero ("192.168.1.0/24" yes, "192.168.1.5/24" parse_exception) */
     static def parse_strict(text: string) : ip_network {
         made : ip_network = parse(text);
-        slash : long = io_strings.index_of(text, '/') as long;
+        slash : long = io_strings.index_of(text, '/');
         given : ip_address = ip_address.parse(slash < 0 ? text : io_strings.slice(text, 0, slash));
         if(!given.without_zone().equals(made.base_address)) {
             throw new parse_exception("`" + text + "` has bits set after the length (the range is " + made.to_string()!! + ")");
@@ -92,7 +92,7 @@ class ip_network {
             keep : long = length - 8 * i;
             if(keep >= 8) { continue; }
             if(keep <= 0) { bytes[i] = 0; }
-            else { bytes[i] = (bytes[i] & 0xFF) & ((0xFF << (8 - keep)) & 0xFF); }
+            else { bytes[i] = ((bytes[i] & 0xFF) & ((0xFF << (8 - keep)) & 0xFF)) as char; }
         }
         return ip_address.of_bytes(bytes);
     }
@@ -106,8 +106,8 @@ class ip_network {
         for(i : long = 0; i < sizeof(bytes); i++) {
             keep : long = bits - 8 * i;
             if(keep >= 8) { continue; }
-            if(keep <= 0) { bytes[i] = 0xFF; }
-            else { bytes[i] = (bytes[i] & 0xFF) | (0xFF >> keep); }
+            if(keep <= 0) { bytes[i] = 0xFF as char; }
+            else { bytes[i] = ((bytes[i] & 0xFF) | (0xFF >> keep)) as char; }
         }
         return ip_address.of_bytes(bytes);
     }
@@ -122,7 +122,7 @@ class ip_network {
         bytes := new char[base_address.size()];
         for(i : long = 0; i < sizeof(bytes); i++) {
             keep : long = bits - 8 * i;
-            if(keep >= 8) { bytes[i] = 0xFF; }
+            if(keep >= 8) { bytes[i] = 0xFF as char; }
             else if(keep <= 0) { bytes[i] = 0; }
             else { bytes[i] = (0xFF << (8 - keep)) & 0xFF; }
         }

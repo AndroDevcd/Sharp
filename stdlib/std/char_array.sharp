@@ -55,7 +55,7 @@ class char_array : loopable<char> {
     char_array(data: short[]?) {
         self->data = new char[sizeof(data)];
         for(i : int = 0; i < sizeof(data); i++) {
-            self->data[i] = data[i];
+            self->data[i] = data[i] as char;
         }
     }
 
@@ -109,7 +109,7 @@ class char_array : loopable<char> {
      * The character at `index` (0 = first) as a native number.
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
-    def at(index: int): long {
+    def at(index: long): long {
         i : long = index;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("at", i);
         return data[i];
@@ -119,7 +119,7 @@ class char_array : loopable<char> {
      * Overwrites the character at `index` with `c`. Returns this array.
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
-    def put(index: int, c: char): char_array {
+    def put(index: long, c: char): char_array {
         i : long = index;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("put", i);
         data[i] = c;
@@ -131,7 +131,7 @@ class char_array : loopable<char> {
         n : long = sizeof(data);
         v : long = c;
         for(i : long = 0; i < n; i++) {
-            data[i] = v;
+            data[i] = v as char;
         }
         return self;
     }
@@ -146,7 +146,7 @@ class char_array : loopable<char> {
         if(b < 0 || b >= n) throw bounds_error("swap", b);
         tmp : long = data[a];
         data[a] = data[b];
-        data[b] = tmp;
+        data[b] = tmp as char;
         return self;
     }
 
@@ -192,7 +192,7 @@ class char_array : loopable<char> {
         while(i < j) {
             tmp : long = data[i];
             data[i] = data[j];
-            data[j] = tmp;
+            data[j] = tmp as char;
             i++;
             j--;
         }
@@ -218,7 +218,7 @@ class char_array : loopable<char> {
                     data[j] = data[j - gap];
                     j -= gap;
                 }
-                data[j] = moving;
+                data[j] = moving as char;
             }
             gap = (gap - 1) / 3;
         }
@@ -230,7 +230,7 @@ class char_array : loopable<char> {
         n : long = sizeof(data);
         for(i : long = 0; i < n; i++) {
             c : long = data[i];
-            if(c >= 'a' && c <= 'z') data[i] = c - 32;
+            if(c >= 'a' && c <= 'z') data[i] = (c - 32) as char;
         }
         return self;
     }
@@ -240,7 +240,7 @@ class char_array : loopable<char> {
         n : long = sizeof(data);
         for(i : long = 0; i < n; i++) {
             c : long = data[i];
-            if(c >= 'A' && c <= 'Z') data[i] = c + 32;
+            if(c >= 'A' && c <= 'Z') data[i] = (c + 32) as char;
         }
         return self;
     }

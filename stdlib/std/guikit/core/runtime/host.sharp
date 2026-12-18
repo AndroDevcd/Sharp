@@ -461,8 +461,8 @@ stable class ui_host {
         }
         gone : double = age / 0.45;
         solid : long = 230 * (1 - gone);
-        p.circle(touch_x, touch_y, 7, look.primary.with_alpha(solid));
-        p.ring(touch_x, touch_y, 10 + gone * 18, 3, look.primary.with_alpha(solid));
+        p.circle(touch_x, touch_y, 7, look.primary.with_alpha(solid as int));
+        p.ring(touch_x, touch_y, 10 + gone * 18, 3, look.primary.with_alpha(solid as int));
         frame_wanted = 1;
     }
 
@@ -1234,11 +1234,11 @@ stable class ui_host {
         box_h : double = f.line_height + 10;
 
         left : double = num.between(mouse_x + 12, 4, num.larger(4, width - box_w - 4));
-        top : double = mouse_y + 20;
-        if(top + box_h > height - 4) { top = mouse_y - box_h - 8; }
+        box_top : double = mouse_y + 20;
+        if(box_top + box_h > height - 4) { box_top = mouse_y - box_h - 8; }
 
-        p.rect(left, top, box_w, box_h, 6, look.text);
-        p.text(words, left + 8, top + 5, f, look.background);
+        p.rect(left, box_top, box_w, box_h, 6, look.text);
+        p.text(words, left + 8, box_top + 5, f, look.background);
     }
 
     // ------------------------------------------------------------ toasts
@@ -1266,7 +1266,7 @@ stable class ui_host {
             box_w : double = f.width_of(note.words) + 32;
             box_h : double = f.line_height + 18;
             left : double = (width - box_w) / 2;
-            top : double = bottom - box_h;
+            box_top : double = bottom - box_h;
 
             // fading out: the last TOAST_FADE seconds
             remaining : double = note.until - win.time();
@@ -1280,11 +1280,11 @@ stable class ui_host {
                 wake_in(remaining - TOAST_FADE);
             }
 
-            p.rect(left, top, box_w, box_h, box_h / 2, look.text);
-            p.text(note.words, left + 16, top + 9, f, look.background);
+            p.rect(left, box_top, box_w, box_h, box_h / 2, look.text);
+            p.text(note.words, left + 16, box_top + 9, f, look.background);
 
             if(fading == 1) { p.unfade(before); }
-            bottom = top - 8;
+            bottom = box_top - 8;
         }
     }
 

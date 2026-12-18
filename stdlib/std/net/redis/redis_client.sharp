@@ -107,7 +107,7 @@ class redis_client {
         else if(address.starts_with("redis://")) { rest = address.substring(8, address.size()); }
         else { throw new illegal_argument_exception("a Redis address begins with redis:// or rediss://, not `" + address + "`"); }
         database : long = 0;
-        slash : long = io_strings.index_of(rest, '/') as long;
+        slash : long = io_strings.index_of(rest, '/');
         if(slash >= 0) {
             tail : string = io_strings.slice_from(rest, slash + 1);
             if(sizeof(tail.data) > 0) { database = io_strings.parse_int(tail); }
@@ -115,17 +115,17 @@ class redis_client {
         }
         user : string = "";
         password : string = "";
-        at : long = io_strings.last_index_of(rest, '@') as long;
+        at : long = io_strings.last_index_of(rest, '@');
         if(at >= 0) {
             login : string = io_strings.slice(rest, 0, at);
             rest = io_strings.slice_from(rest, at + 1);
-            colon : long = io_strings.index_of(login, ':') as long;
+            colon : long = io_strings.index_of(login, ':');
             if(colon >= 0) { user = io_strings.slice(login, 0, colon); password = io_strings.slice_from(login, colon + 1); }
             else { user = login; }
         }
         port : long = 6379;
         host : string = rest;
-        colon : long = io_strings.last_index_of(rest, ':') as long;
+        colon : long = io_strings.last_index_of(rest, ':');
         if(colon >= 0) { host = io_strings.slice(rest, 0, colon); port = io_strings.parse_int(io_strings.slice_from(rest, colon + 1)); }
         return open(host, port, user, password, database, tls);
     }

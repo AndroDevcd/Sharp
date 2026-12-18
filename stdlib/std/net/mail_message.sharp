@@ -32,7 +32,7 @@ class mail_address {
     static def check(text: string) {
         n : long = sizeof(text.data);
         if(n < 3 || n > 254) { throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: it is " + (n < 3 ? "too short" : "longer than 254 characters")); }
-        at : long = io_strings.index_of(text, '@') as long;
+        at : long = io_strings.index_of(text, '@');
         if(at < 1 || at != io_strings.last_index_of(text, '@')) { throw new illegal_argument_exception("`" + shown(text) + "` is not a mail address: it needs exactly one @ with something before it"); }
         mailbox : string = io_strings.slice(text, 0, at);
         domain : string = io_strings.slice_from(text, at + 1);
@@ -72,7 +72,7 @@ class mail_address {
     static def parse(text: string) : mail_address {
         mail_mime.check_value(text, "an address");
         trimmed : string = io_strings.trim(text);
-        open : long = io_strings.last_index_of(trimmed, '<') as long;
+        open : long = io_strings.last_index_of(trimmed, '<');
         if(open < 0) { return new mail_address(trimmed, ""); }
         if(trimmed.data!![sizeof(trimmed.data) - 1] != '>') { throw new illegal_argument_exception("`" + shown(text) + "` is not an address: a < without the > at the end"); }
         name : string = io_strings.trim(io_strings.slice(trimmed, 0, open));
@@ -226,7 +226,7 @@ class mail_message {
     }
 
     private static def media_type(type: string) : string {
-        semicolon : long = io_strings.index_of(type, ';') as long;
+        semicolon : long = io_strings.index_of(type, ';');
         plain : string = io_strings.trim(semicolon >= 0 ? io_strings.slice(type, 0, semicolon) : type);
         mail_mime.check_value(plain, "a media type");
         if(io_strings.index_of(plain, '/') < 1 || io_strings.contains(plain, " ")) { throw new illegal_argument_exception("`" + plain + "` is not a media type like text/plain"); }

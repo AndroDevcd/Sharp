@@ -163,7 +163,7 @@ class string_builder : loopable<char> {
         if(data == null || cursor >= sizeof(data))
             reserve(1);
 
-        data[cursor++] = ch;
+        data[cursor++] = ch as char;
         return self;
     }
 
@@ -402,7 +402,7 @@ class string_builder : loopable<char> {
      * Throws out_of_bounds_exception if start_pos is not inside the text or end_pos is beyond it,
      * illegal_argument_exception if end_pos is less than start_pos.
      */
-    public def substring(start_pos: int, end_pos: int) : string_builder {
+    public def substring(start_pos: long, end_pos: long) : string_builder {
         if((start_pos >= cursor) || (start_pos < 0))
             throw bounds_error(start_pos);
         if(end_pos < start_pos)
@@ -432,8 +432,8 @@ class string_builder : loopable<char> {
         hash_value : int = 0;
         p_pow : long = 1;
         for(i : long = 0; i < cursor; i++) {
-            sum : int = hash_value + (data[i] - 'a' + 1) * p_pow;     // cut to 32 bits before the remainder, as string's
-            hash_value = sum % m;
+            sum : int = (hash_value + (data[i] - 'a' + 1) * p_pow) as int;     // cut to 32 bits before the remainder, as string's
+            hash_value = (sum % m) as int;
             p_pow = (p_pow * p) % m;
         }
 

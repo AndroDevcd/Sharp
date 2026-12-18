@@ -65,13 +65,13 @@ class http_client : http_engine {
         limit : long = asked.most_redirects;
         if(limit < 0) { limit = most_redirects; }
 
-        started : long = nano_time() as long;
+        started : long = nano_time();
         hops : long = 0;
         while(true) {
             // (the time limit is for the whole request, its redirects included)
             left : long = 0;
             if(asked.time_limit > 0) {
-                left = asked.time_limit - (nano_time() as long - started) / 1000000;
+                left = asked.time_limit - (nano_time() - started) / 1000000;
                 if(left <= 0) { throw new http_timeout("" + asked.method + " " + where.to_string()!! + ": no whole answer within " + asked.time_limit + " ms"); }
             }
             answer : http_response = exchange(where, method, headers, body, patience, left);
@@ -257,7 +257,7 @@ class http_client : http_engine {
                 throw new http_exception("what the server sent is not HTTP: `" + http_line.shown(text) + "`");
             }
             version_one_zero = io_strings.starts_with(text, "HTTP/1.0");
-            space : long = io_strings.index_of(text, ' ') as long;
+            space : long = io_strings.index_of(text, ' ');
             number : string = io_strings.slice(text, space + 1, space + 4);
             if(space < 0 || !io_strings.is_int(number)) {
                 throw new http_exception("what the server sent is not HTTP: `" + http_line.shown(text) + "`");
@@ -273,7 +273,7 @@ class http_client : http_engine {
                 if(sizeof(one!!.data) == 0) { break; }
                 lines++;
                 if(lines > 500) { throw new http_exception("the server sent more than 500 headers"); }
-                colon : long = io_strings.index_of(one!!, ':') as long;
+                colon : long = io_strings.index_of(one!!, ':');
                 if(colon <= 0) { continue; }
                 answer!!.headers.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1)));
             }
@@ -398,7 +398,7 @@ class http_line {
      */
     def set_deadline(milliseconds: long) {
         if(milliseconds <= 0) { deadline = 0; return; }
-        deadline = nano_time() as long + milliseconds * 1000000;
+        deadline = nano_time() + milliseconds * 1000000;
     }
 
     /** the most characters a line may have before read_line throws http_exception (65536 unless said) */
@@ -459,7 +459,7 @@ class http_line {
     private def more() : bool {
         flush();
         if(deadline != 0) {
-            left : long = (deadline - nano_time() as long) / 1000000;
+            left : long = (deadline - nano_time()) / 1000000;
             if(left <= 0) { throw new socket_timeout("the peer did not send what was expected in time"); }
             apply_timeout(patience > 0 && patience < left ? patience : left);
         }

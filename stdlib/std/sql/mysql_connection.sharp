@@ -296,7 +296,6 @@ class mysql_connection : db_connection {
             closed = true;
             throw problem;
         }
-        throw bad("unreachable");
     }
 
     /** send a payload as one packet or several (a payload of exactly 0xFFFFFF bytes is followed by an empty packet) */
@@ -431,7 +430,7 @@ class mysql_connection : db_connection {
         if(count > 0) {
             bitmap := new char[(count + 7) / 8];
             for(i : long = 0; i < count; i++) {
-                if(args[i].is_null()) { bitmap[i / 8] = (bitmap[i / 8] & 0xFF) | (1 << (i % 8)); }
+                if(args[i].is_null()) { bitmap[i / 8] = ((bitmap[i / 8] & 0xFF) | (1 << (i % 8))) as char; }
             }
             body.put_bytes(bitmap);
             body.put_int8(1);                   // the types follow

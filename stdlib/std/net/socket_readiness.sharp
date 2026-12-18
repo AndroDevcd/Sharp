@@ -50,6 +50,7 @@ class socket_readiness {
     }
 
     /** how many sockets are being asked about */
+    @suppress("W1001")
     def size() : long {
         return count;
     }
@@ -85,8 +86,8 @@ class socket_readiness {
             if(milliseconds > 0) { thread.sleep_real(milliseconds); }
             return 0;
         }
-        if(socket_system.is_windows()) { return windows_sockets.WSAPoll(records, count, milliseconds); }
-        return posix_sockets.poll(records, count, milliseconds);
+        if(socket_system.is_windows()) { return windows_sockets.WSAPoll(records, count as uint, milliseconds as int); }
+        return posix_sockets.poll(records, count, milliseconds as int);
     }
 
     /** after wait(): is the socket at this place ready (something to read, closed, or broken)? */

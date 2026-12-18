@@ -144,10 +144,10 @@ mutate string {
      * ("held".insert(3, "lo wor") is "hello word"). position == length appends.
      * Throws out_of_bounds_exception if position is negative or > length.
      */
-    def insert(position: int, text: string): string {
+    def insert(position: long, text: string): string {
         if(position < 0 || position > sizeof(data))
             throw new out_of_bounds_exception("insert: position $position is outside of a string of ${size()} characters");
-        return replace_range(position, position, text);
+        return replace_range(position as int, position as int, text);
     }
 
     /**

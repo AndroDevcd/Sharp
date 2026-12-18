@@ -106,7 +106,7 @@ class ipc_system {
         handle : long = open_socket_handle();
         result : long = 0;
         if(socket_system.is_windows()) { result = ipc_windows.connect(handle, address, 110); }
-        else { result = ipc_posix.connect(handle, address, 110); }
+        else { result = ipc_posix.connect(handle as int, address, 110); }
         if(result != 0) {
             socket_system.close(handle);
             return null;
@@ -121,7 +121,7 @@ class ipc_system {
         handle : long = open_socket_handle();
         result : long = 0;
         if(socket_system.is_windows()) { result = ipc_windows.bind(handle, address, 110); if(result == 0) { result = ipc_windows.listen(handle, 128); } }
-        else { result = ipc_posix.bind(handle, address, 110); if(result == 0) { result = ipc_posix.listen(handle, 128); } }
+        else { result = ipc_posix.bind(handle as int, address, 110); if(result == 0) { result = ipc_posix.listen(handle as int, 128); } }
         if(result != 0) {
             why : string = socket_system.last_error();
             socket_system.close(handle);
@@ -133,7 +133,7 @@ class ipc_system {
     static def accept_from(listener: long) : tcp_socket? {
         came : long = 0 - 1;
         if(socket_system.is_windows()) { came = ipc_windows.accept(listener, 0, 0); }
-        else { came = ipc_posix.accept(listener, 0, 0); }
+        else { came = ipc_posix.accept(listener as int, 0, 0); }
         if(came < 0) { return null; }
         return tcp_socket.of_accepted(came, "local", 0);
     }
@@ -152,13 +152,13 @@ class ipc_system {
         }
         file : long = ipc_posix.open(lock_file, 66, 384);                       // O_RDWR | O_CREAT, 0600
         if(file < 0) { return 0 - 1; }
-        if(ipc_posix.flock(file, 6) != 0) { ipc_posix.close(file); return 0 - 1; }          // LOCK_EX | LOCK_NB
+        if(ipc_posix.flock(file as int, 6) != 0) { ipc_posix.close(file as int); return 0 - 1; }          // LOCK_EX | LOCK_NB
         return file;
     }
 
     static def release(claimed: long) {
         if(claimed < 0) { return; }
-        if(socket_system.is_windows()) { ipc_windows.CloseHandle(claimed); } else { ipc_posix.close(claimed); }
+        if(socket_system.is_windows()) { ipc_windows.CloseHandle(claimed); } else { ipc_posix.close(claimed as int); }
     }
 
     /** the process at the other end; -1 when the system does not say */
@@ -170,7 +170,7 @@ class ipc_system {
             return value[0];
         }
         length[0] = 12;
-        if(ipc_posix.getsockopt(line.system_handle(), 1, 17, value, length) != 0) { return 0 - 1; }      // SO_PEERCRED
+        if(ipc_posix.getsockopt(line.system_handle() as int, 1, 17, value, length) != 0) { return 0 - 1; }      // SO_PEERCRED
         return value[0];
     }
 
@@ -183,7 +183,7 @@ class ipc_system {
     /** what process `process_id` needs to open `connection`, as text to send it; null when it cannot be done */
     static def hand_over(connection: long, process_id: long) : string? {
         info := new char[512];
-        if(windows_sockets.WSADuplicateSocketA(connection, process_id, info) != 0) { return null; }
+        if(windows_sockets.WSADuplicateSocketA(connection, process_id as uint, info) != 0) { return null; }
         digits : char[] = "0123456789abcdef".data!!;
         out := new char[PROTOCOL_INFO * 2];
         for(i : long = 0; i < PROTOCOL_INFO; i++) {
@@ -201,7 +201,7 @@ class ipc_system {
         for(i : long = 0; i < PROTOCOL_INFO; i++) {
             high : long = text.data!![i * 2];
             low : long = text.data!![i * 2 + 1];
-            info[i] = ((high > '9' ? high - 'a' + 10 : high - '0') << 4) | (low > '9' ? low - 'a' + 10 : low - '0');
+            info[i] = (((high > '9' ? high - 'a' + 10 : high - '0') << 4) | (low > '9' ? low - 'a' + 10 : low - '0')) as char;
         }
         handle : long = windows_sockets.WSASocketA(0 - 1, 0 - 1, 0 - 1, info, 0, 1);      // -1: as the information says
         return handle == socket_system.NONE || handle < 0 ? 0 - 1 : handle;

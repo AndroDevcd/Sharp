@@ -126,7 +126,7 @@ class dns_resolver {
             line : string = io_strings.trim(lines.at(i));
             if(!io_strings.starts_with(line, "nameserver")) { continue; }
             rest : string = io_strings.trim(io_strings.slice_from(line, 10));
-            space : long = io_strings.index_of(rest, ' ') as long;
+            space : long = io_strings.index_of(rest, ' ');
             if(space > 0) { rest = io_strings.slice(rest, 0, space); }
             add_server(into, rest);
         }
@@ -137,7 +137,7 @@ class dns_resolver {
         inside : bool = false;
         for(i : long = 0; i < lines.size(); i++) {
             line : string = lines.at(i);
-            colon : long = io_strings.index_of(line, ':') as long;
+            colon : long = io_strings.index_of(line, ':');
             trimmed : string = io_strings.trim(line);
             if(sizeof(trimmed.data) == 0) { inside = false; continue; }
             if(colon >= 0 && io_strings.contains(io_strings.to_upper(io_strings.slice(line, 0, colon)), "DNS")) {

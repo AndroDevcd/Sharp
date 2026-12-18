@@ -40,11 +40,11 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { return items.sub_list(0, items.size()); }
     }
 
-    def operator[](index: int): T {
+    def operator[](index: long): T {
         lock(self) { return items.at(index); }
     }
 
-    def at(index: int): T {
+    def at(index: long): T {
         lock(self) { return items.at(index); }
     }
 
@@ -57,7 +57,7 @@ class synced_list<T base _object_> : loopable<T> {
     }
 
     /** Replace the element at a position; returns the element that was there. */
-    def put(index: int, element: T) : T {
+    def put(index: long, element: T) : T {
         lock(self) { return items.put(index, element); }
     }
 
@@ -70,7 +70,7 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { items.add_all(lst); }
     }
 
-    def insert(index: int, element: T) {
+    def insert(index: long, element: T) {
         lock(self) { items.insert(index, element); }
     }
 
@@ -103,7 +103,7 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { items.remove(val, compare_fun); }
     }
 
-    def remove_at(index: int) {
+    def remove_at(index: long) {
         lock(self) { items.remove_at(index); }
     }
 
@@ -170,7 +170,7 @@ class synced_list<T base _object_> : loopable<T> {
             sum : int = hash_value + elements[i].hash_code();
             sum = sum + multiplier;
             hash_value = sum % m;
-            multiplier = (i + 1) * ((i + 1) % 10);
+            multiplier = ((i + 1) * ((i + 1) % 10)) as int;
         }
 
         return hash_value;

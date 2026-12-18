@@ -39,7 +39,7 @@ class gzip {
         body : char[] = deflate.compress(data);
         made := new char[sizeof(body) + 18];
         // the header: "this is gzip", "deflate", no extras, no time, no hints, a system that is not named
-        made[0] = 0x1f; made[1] = 0x8b; made[2] = 8; made[9] = 255;
+        made[0] = 0x1f; made[1] = 0x8b as char; made[2] = 8; made[9] = 255 as char;
         memcopy(body, made, 10, 0, sizeof(body));
         at : long = 10 + sizeof(body);
         checksums.put32(made, at, hashing.crc32(data));
@@ -126,7 +126,7 @@ class zlib {
     static def compress(data: char[]?) : char[] {
         body : char[] = deflate.compress(data);
         made := new char[sizeof(body) + 6];
-        made[0] = 0x78; made[1] = 0x9c;                     // deflate, a window of 32768, and 2 bytes that divide by 31
+        made[0] = 0x78; made[1] = 0x9c as char;                     // deflate, a window of 32768, and 2 bytes that divide by 31
         memcopy(body, made, 2, 0, sizeof(body));
         sum : long = hashing.adler32(data);
         at : long = 2 + sizeof(body);

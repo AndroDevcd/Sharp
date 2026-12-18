@@ -41,7 +41,7 @@ class secure_random {
         if(native_library.is_used() && native_door.random_bytes(made) == 1) { return made; }
         if(build.is_windows()) {
             // 2: the system's preferred generator
-            status : long = BCryptGenRandom(0, made, count, 2);
+            status : long = BCryptGenRandom(0, made, count as uint, 2);
             if(status != 0) { throw new illegal_state_exception("the system gave no random numbers (BCryptGenRandom said " + status + ")"); }
             return made;
         }
@@ -90,8 +90,8 @@ class secure_random {
     /** a random id in the usual form: xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx (a version 4 UUID) */
     static def uuid() : string {
         raw : char[] = bytes(16);
-        raw[6] = (raw[6] & 0x0F) | 0x40;
-        raw[8] = (raw[8] & 0x3F) | 0x80;
+        raw[6] = ((raw[6] & 0x0F) | 0x40) as char;
+        raw[8] = ((raw[8] & 0x3F) | 0x80) as char;
         text : string = crypto.hex(raw);
         return io_strings.slice(text, 0, 8) + "-" + io_strings.slice(text, 8, 12) + "-" + io_strings.slice(text, 12, 16) + "-"
              + io_strings.slice(text, 16, 20) + "-" + io_strings.slice(text, 20, 32);

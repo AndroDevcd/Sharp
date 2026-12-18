@@ -300,7 +300,7 @@ class subprocess {
             close(to_child[1]);
             close(from_child[0]);
             if(!merged) { close(errors_from_child[0]); }
-            throw new io_exception("subprocess: could not start `" + command_line + "`: " + strerror(result));
+            throw new io_exception("subprocess: could not start `" + command_line + "`: " + strerror(result as int));
         }
         process_id = id[0];
         input = to_child[1];
@@ -411,10 +411,10 @@ class subprocess {
             if(sent > 0) { rest = copy(data, sent, count)!!; }
             took : long = 0;
             if(build.is_windows()) {
-                if(WriteFile(input, rest, count - sent, wrote, 0) == 0) { took = 0 - 1; }
+                if(WriteFile(input, rest, (count - sent) as uint, wrote, 0) == 0) { took = 0 - 1; }
                 else { took = wrote[0]; }
             } else {
-                took = write(input, rest, count - sent);
+                took = write(input as int, rest, count - sent);
             }
             if(took <= 0) { throw new io_exception("subprocess: the program no longer takes input: " + command_line); }
             sent = sent + took;
@@ -442,12 +442,12 @@ class subprocess {
         if(build.is_windows()) {
             got := new int[1];
             while(true) {
-                if(ReadFile(stream, into, most, got, 0) == 0) { return 0; }     // the program closed that end (or is gone)
+                if(ReadFile(stream, into, most as uint, got, 0) == 0) { return 0; }     // the program closed that end (or is gone)
                 // (a program that writes "nothing" - Windows programs do - is read as 0 bytes: that is not the end)
                 if(got[0] > 0) { return got[0]; }
             }
         }
-        got : long = read(stream, into, most);
+        got : long = read(stream as int, into, most);
         if(got < 0) { return 0; }
         return got;
     }
@@ -543,7 +543,7 @@ class subprocess {
             return true;
         }
         status := new int[1];
-        if(waitpid(process_id, status, 1) == process_id) {      // 1: do not wait
+        if(waitpid(process_id as int, status, 1) == process_id) {      // 1: do not wait
             ended = true;
             code = decode(status[0]);
         }
@@ -576,7 +576,7 @@ class subprocess {
         }
         status := new int[1];
         while(!ended) {
-            if(waitpid(process_id, status, 0) == process_id) {
+            if(waitpid(process_id as int, status, 0) == process_id) {
                 ended = true;
                 code = decode(status[0]);
             } else {
@@ -591,7 +591,7 @@ class subprocess {
     def wait_for(milliseconds: long) : bool {
         if(ended) { return true; }
         if(build.is_windows()) {
-            if(WaitForSingleObject(process_handle, milliseconds) != 0) { return false; }
+            if(WaitForSingleObject(process_handle, milliseconds as uint) != 0) { return false; }
             ended_on_windows();
             return true;
         }
@@ -620,12 +620,12 @@ class subprocess {
     def kill() {
         if(look()) { return; }
         if(build.is_windows()) { TerminateProcess(process_handle, 1); }
-        else { kill(process_id, 9); }
+        else { kill(process_id as int, 9); }
     }
 
     private def close_end(end: long) {
         if(build.is_windows()) { CloseHandle(end); }
-        else { close(end); }
+        else { close(end as int); }
     }
 
     /**

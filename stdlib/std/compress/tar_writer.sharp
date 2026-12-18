@@ -176,7 +176,7 @@ class tar_writer {
         put_octal(block, 116, 8, pax_gid ? 0 : e.gid);
         put_octal(block, 124, 12, (pax_size || e.kind != tar_entry.FILE) ? 0 : e.size);
         put_octal(block, 136, 12, pax_time ? 0 : e.mtime);
-        block[156] = type_char(e.kind);
+        block[156] = type_char(e.kind) as char;
         put_text(block, 157, 100, long_link ? compress_bytes.slice(link_bytes, 0, 100) : link_bytes);
         put_text(block, 257, 6, "ustar".data!!);
         block[263] = 48;
@@ -225,7 +225,7 @@ class tar_writer {
         digits : long = length - 1;
         v : long = value;
         for(i : long = digits - 1; i >= 0; i--) {
-            block[from + i] = 48 + (v & 7);
+            block[from + i] = (48 + (v & 7)) as char;
             v = v >> 3;
         }
         if(v != 0) { throw new illegal_argument_exception("a number does not fit a tar header: " + value); }
@@ -238,7 +238,7 @@ class tar_writer {
         sum : long = 0;
         for(i : long = 0; i < 512; i++) { sum = sum + (block[i] & 0xFF); }
         for(i : long = 5; i >= 0; i--) {
-            block[148 + i] = 48 + (sum & 7);
+            block[148 + i] = (48 + (sum & 7)) as char;
             sum = sum >> 3;
         }
         block[154] = 0;
@@ -272,7 +272,7 @@ class tar_writer {
         put_octal(head, 116, 8, 0);
         put_octal(head, 124, 12, sizeof(text) + 1);
         put_octal(head, 136, 12, 0);
-        head[156] = type_character;
+        head[156] = type_character as char;
         put_text(head, 257, 8, "ustar  ".data!!);
         seal(head);
         body := new char[sizeof(text) + 1];

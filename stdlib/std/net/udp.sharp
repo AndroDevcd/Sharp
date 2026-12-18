@@ -268,7 +268,7 @@ class datagram_hal : open_datagrams {
         address := socket_system.address(host_address, port);
         result : long = 0;
         if(socket_system.is_windows()) { result = windows_sockets.bind(handle, address, 16); }
-        else { result = posix_sockets.bind(handle, address, 16); }
+        else { result = posix_sockets.bind(handle as int, address, 16); }
         if(result != 0) {
             why : string = socket_system.last_error();
             socket_system.close(handle);
@@ -278,7 +278,7 @@ class datagram_hal : open_datagrams {
         length := new int[1];
         length[0] = 16;
         if(socket_system.is_windows()) { windows_sockets.getsockname(handle, bound, length); }
-        else { posix_sockets.getsockname(handle, bound, length); }
+        else { posix_sockets.getsockname(handle as int, bound, length); }
         bound_port = socket_system.network_port(bound.port);
         live = true;
     }
@@ -288,13 +288,13 @@ class datagram_hal : open_datagrams {
     override def set_timeout(milliseconds: long) {
         if(socket_system.is_windows()) {
             value := new int[1];
-            value[0] = milliseconds;
+            value[0] = milliseconds as int;
             windows_sockets.setsockopt(handle, 0xFFFF, 0x1006, value, 4);
         } else {
             time := new socket_time();
             time.seconds = milliseconds / 1000;
             time.microseconds = (milliseconds % 1000) * 1000;
-            posix_sockets.setsockopt(handle, 1, 20, time, 2 * c_memory.pointer_size());
+            posix_sockets.setsockopt(handle as int, 1, 20, time, (2 * c_memory.pointer_size()) as uint);
         }
     }
 
@@ -302,7 +302,7 @@ class datagram_hal : open_datagrams {
         yes := new int[1];
         yes[0] = 1;
         if(socket_system.is_windows()) { windows_sockets.setsockopt(handle, 0xFFFF, 0x0020, yes, 4); }
-        else { posix_sockets.setsockopt(handle, 1, 6, yes, 4); }
+        else { posix_sockets.setsockopt(handle as int, 1, 6, yes, 4); }
     }
 
     override def allow_reuse_address() { set_reuse_address(); }
@@ -323,10 +323,10 @@ class datagram_hal : open_datagrams {
         result : long = 0;
         if(socket_system.is_windows()) { result = windows_sockets.setsockopt(handle, 0xFFFF, 4, yes, 4); }
         else if(is_mac()) {
-            result = posix_sockets.setsockopt(handle, 0xFFFF, 4, yes, 4);
-            posix_sockets.setsockopt(handle, 0xFFFF, 0x0200, yes, 4);           // SO_REUSEPORT: macOS wants it too for two binders
+            result = posix_sockets.setsockopt(handle as int, 0xFFFF, 4, yes, 4);
+            posix_sockets.setsockopt(handle as int, 0xFFFF, 0x0200, yes, 4);           // SO_REUSEPORT: macOS wants it too for two binders
         }
-        else { result = posix_sockets.setsockopt(handle, 1, 2, yes, 4); }
+        else { result = posix_sockets.setsockopt(handle as int, 1, 2, yes, 4); }
         if(result != 0) { throw new socket_exception("the socket could not be made shareable: " + socket_system.last_error()); }
     }
 
@@ -339,8 +339,8 @@ class datagram_hal : open_datagrams {
         if(!add) { name = 36; }
         if(socket_system.is_windows() || is_mac()) { name = add ? 12 : 13; }
         result : long = 0;
-        if(socket_system.is_windows()) { result = udp_windows.setsockopt(handle, 0, name, request, 8); }
-        else { result = udp_posix.setsockopt(handle, 0, name, request, 8); }
+        if(socket_system.is_windows()) { result = udp_windows.setsockopt(handle, 0, name as int, request, 8); }
+        else { result = udp_posix.setsockopt(handle as int, 0, name as int, request, 8); }
         if(result != 0) {
             doing : string = "joining";
             if(!add) { doing = "leaving"; }
@@ -353,18 +353,18 @@ class datagram_hal : open_datagrams {
 
     private def ip_option(name_windows: long, name_linux: long, value: long, what: string) {
         number := new int[1];
-        number[0] = value;
+        number[0] = value as int;
         name : long = name_linux;
         if(socket_system.is_windows() || is_mac()) { name = name_windows; }
         result : long = 0;
-        if(socket_system.is_windows()) { result = windows_sockets.setsockopt(handle, 0, name, number, 4); }
+        if(socket_system.is_windows()) { result = windows_sockets.setsockopt(handle, 0, name as int, number, 4); }
         else if(is_mac()) {
             // (macOS takes these two as one byte)
             one := new char[1];
-            one[0] = value;
-            result = udp_posix.setsockopt(handle, 0, name, one, 1);
+            one[0] = value as char;
+            result = udp_posix.setsockopt(handle as int, 0, name as int, one, 1);
         }
-        else { result = posix_sockets.setsockopt(handle, 0, name, number, 4); }
+        else { result = posix_sockets.setsockopt(handle as int, 0, name as int, number, 4); }
         if(result != 0) { throw new socket_exception(what + " was refused: " + socket_system.last_error()); }
     }
 
@@ -376,7 +376,7 @@ class datagram_hal : open_datagrams {
         bytes : char[] = data ?: new char[1];
         sent : long = 0;
         if(socket_system.is_windows()) { sent = udp_windows.sendto(handle, bytes, sizeof(data), 0, to, 16); }
-        else { sent = udp_posix.sendto(handle, bytes, sizeof(data), 0, to, 16); }
+        else { sent = udp_posix.sendto(handle as int, bytes, sizeof(data), 0, to, 16); }
         if(sent < 0) { throw new socket_exception("the datagram to " + host + ":" + port + " was not sent: " + socket_system.last_error()); }
         return sent;
     }
@@ -387,7 +387,7 @@ class datagram_hal : open_datagrams {
         length[0] = 16;
         got : long = 0;
         if(socket_system.is_windows()) { got = udp_windows.recvfrom(handle, chunk, sizeof(chunk), 0, from, length); }
-        else { got = udp_posix.recvfrom(handle, chunk, sizeof(chunk), 0, from, length); }
+        else { got = udp_posix.recvfrom(handle as int, chunk, sizeof(chunk), 0, from, length); }
         if(got < 0) {
             code : long = socket_system.last_code();
             if(socket_system.timed_out(code)) { throw new socket_timeout("no datagram came within the socket's timeout"); }

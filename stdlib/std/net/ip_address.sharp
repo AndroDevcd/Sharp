@@ -59,7 +59,7 @@ class ip_address {
             throw new illegal_argument_exception("ip_address.v4: every part is 0 to 255");
         }
         bytes := new char[4];
-        bytes[0] = a; bytes[1] = b; bytes[2] = c; bytes[3] = d;
+        bytes[0] = a as char; bytes[1] = b as char; bytes[2] = c as char; bytes[3] = d as char;
         return new ip_address(bytes, "");
     }
 
@@ -161,7 +161,7 @@ class ip_address {
         body : string = text;
         if(io_strings.index_of(text, '%') >= 0) {
             if(!allow_zone) { return "a zone (%...) is not accepted here"; }
-            at : long = io_strings.index_of(text, '%') as long;
+            at : long = io_strings.index_of(text, '%');
             zone : string = io_strings.slice_from(text, at + 1);
             if(sizeof(zone.data) == 0) { return "the zone after % is empty"; }
             if(sizeof(zone.data) > 32) { return "the zone is too long"; }
@@ -252,7 +252,7 @@ class ip_address {
         }
         zone : string = "";
         body : string = text;
-        at : long = io_strings.index_of(text, '%') as long;
+        at : long = io_strings.index_of(text, '%');
         if(at >= 0) {
             zone = io_strings.slice_from(text, at + 1);
             body = io_strings.slice(text, 0, at);
@@ -344,7 +344,7 @@ class ip_address {
     def map() : ip_address {
         if(is_v6()) { return self; }
         bytes := new char[16];
-        bytes[10] = 0xFF; bytes[11] = 0xFF;
+        bytes[10] = 0xFF as char; bytes[11] = 0xFF as char;
         for(i : long = 0; i < 4; i++) { bytes[12 + i] = raw[i]; }
         return new ip_address(bytes, "");
     }
@@ -444,7 +444,7 @@ class ip_address {
         bytes := copy_of(raw);
         i : long = sizeof(bytes) - 1;
         while(i >= 0) {
-            if((bytes[i] & 0xFF) != 0xFF) { bytes[i] = (bytes[i] & 0xFF) + 1; return new ip_address(bytes, ""); }
+            if((bytes[i] & 0xFF) != 0xFF) { bytes[i] = ((bytes[i] & 0xFF) + 1) as char; return new ip_address(bytes, ""); }
             bytes[i] = 0;
             i--;
         }
@@ -456,8 +456,8 @@ class ip_address {
         bytes := copy_of(raw);
         i : long = sizeof(bytes) - 1;
         while(i >= 0) {
-            if(bytes[i] != 0) { bytes[i] = (bytes[i] & 0xFF) - 1; return new ip_address(bytes, ""); }
-            bytes[i] = 0xFF;
+            if(bytes[i] != 0) { bytes[i] = ((bytes[i] & 0xFF) - 1) as char; return new ip_address(bytes, ""); }
+            bytes[i] = 0xFF as char;
             i--;
         }
         return null;

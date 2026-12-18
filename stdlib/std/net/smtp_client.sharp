@@ -235,7 +235,7 @@ class smtp_client {
     private static def expect_code(answer: smtp_reply, first: long, last: long, what: string) : smtp_reply {
         if(answer.code < first || answer.code > last) {
             name : string = what;
-            space : long = io_strings.index_of(what, ' ') as long;
+            space : long = io_strings.index_of(what, ' ');
             if(space > 0) { name = io_strings.slice(what, 0, space); }
             if(io_strings.starts_with(what, "AUTH")) { name = "AUTH"; }
             throw new smtp_exception(answer.code, name + " was answered " + answer.code + " " + shown(answer.text()));

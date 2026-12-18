@@ -115,7 +115,7 @@ class bit_set {
     def set_range(from: int, to: int) {
         check_range(from, to);
         for(i : long = from; i < to; i++)
-            set_bit(i);
+            set_bit(i as int);
     }
 
     /**
@@ -126,7 +126,7 @@ class bit_set {
     def clear_range(from: int, to: int) {
         check_range(from, to);
         for(i : long = from; i < to; i++)
-            clear_bit(i);
+            clear_bit(i as int);
     }
 
     /** Turn every bit off. O(n). */
@@ -180,7 +180,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative
      */
-    def next_set_bit(from: int) : long {
+    def next_set_bit(from: long) : long {
         check_index(from);
         limit : long = sizeof(words) * bits_per_word;
         i : long = from;

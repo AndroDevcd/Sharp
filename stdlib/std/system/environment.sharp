@@ -117,7 +117,7 @@ class environment_hal : system_environment {
         room : long = 512;
         while(true) {
             into := new char[room];
-            length : long = GetEnvironmentVariableA(name, into, room);
+            length : long = GetEnvironmentVariableA(name, into, room as uint);
             if(length == 0) { return null; }
             if(length < room) { return new string(into, 0, length); }
             room = length + 1;

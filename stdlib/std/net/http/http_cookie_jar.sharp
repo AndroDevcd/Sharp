@@ -106,7 +106,7 @@ class cookie_jar {
     /** RFC 6265 5.1.4: the directory of a request path ("/a/b" is "/a", "/a" and "/" are "/") */
     static def default_path(request_path: string) : string {
         if(sizeof(request_path.data) == 0 || request_path.data!![0] != '/') { return "/"; }
-        last : long = io_strings.last_index_of(request_path, '/') as long;
+        last : long = io_strings.last_index_of(request_path, '/');
         if(last == 0) { return "/"; }
         return io_strings.slice(request_path, 0, last);
     }

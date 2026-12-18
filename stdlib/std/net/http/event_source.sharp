@@ -292,7 +292,7 @@ class event_source {
     /** is a Content-Type that of an event stream? "text/event-stream", in any case, with or without parameters after a `;` */
     static def is_event_stream(content_type: string) : bool {
         essence : string = content_type;
-        semicolon : long = io_strings.index_of(essence, ';') as long;
+        semicolon : long = io_strings.index_of(essence, ';');
         if(semicolon >= 0) { essence = io_strings.slice(essence, 0, semicolon); }
         return io_strings.to_lower(io_strings.trim(essence)) == "text/event-stream";
     }
@@ -321,7 +321,7 @@ class event_source {
             first : string? = from.read_line();
             if(first == null) { throw new http_exception("the server closed the connection without answering"); }
             text : string = first!!;
-            space : long = io_strings.index_of(text, ' ') as long;
+            space : long = io_strings.index_of(text, ' ');
             if(!io_strings.starts_with(text, "HTTP/") || space < 0 || sizeof(text.data) < space + 4 || !io_strings.is_int(io_strings.slice(text, space + 1, space + 4))) {
                 throw new http_exception("what the server sent is not HTTP: `" + http_line.shown(text) + "`");
             }
@@ -330,7 +330,7 @@ class event_source {
                 one : string? = from.read_line();
                 if(one == null) { throw new http_exception("the server closed the connection in the middle of its headers"); }
                 if(sizeof(one!!.data) == 0) { break; }
-                colon : long = io_strings.index_of(one!!, ':') as long;
+                colon : long = io_strings.index_of(one!!, ':');
                 if(colon > 0) { into.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1))); }
             }
             if(status >= 100 && status < 200) { continue; }       // "go on": the real answer follows

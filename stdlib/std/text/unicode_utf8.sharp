@@ -134,22 +134,22 @@ class utf8 {
             p : long = points[i];
             if(p < 0 || p > 1114111 || (p >= 55296 && p <= 57343)) { p = 65533; }
             if(p < 128) {
-                out[at] = p;
+                out[at] = p as char;
                 at++;
             } else if(p < 2048) {
-                out[at] = signed(192 | (p >> 6));
-                out[at + 1] = signed(128 | (p & 63));
+                out[at] = (signed(192 | (p >> 6))) as char;
+                out[at + 1] = (signed(128 | (p & 63))) as char;
                 at += 2;
             } else if(p < 65536) {
-                out[at] = signed(224 | (p >> 12));
-                out[at + 1] = signed(128 | ((p >> 6) & 63));
-                out[at + 2] = signed(128 | (p & 63));
+                out[at] = (signed(224 | (p >> 12))) as char;
+                out[at + 1] = (signed(128 | ((p >> 6) & 63))) as char;
+                out[at + 2] = (signed(128 | (p & 63))) as char;
                 at += 3;
             } else {
-                out[at] = signed(240 | (p >> 18));
-                out[at + 1] = signed(128 | ((p >> 12) & 63));
-                out[at + 2] = signed(128 | ((p >> 6) & 63));
-                out[at + 3] = signed(128 | (p & 63));
+                out[at] = (signed(240 | (p >> 18))) as char;
+                out[at + 1] = (signed(128 | ((p >> 12) & 63))) as char;
+                out[at + 2] = (signed(128 | ((p >> 6) & 63))) as char;
+                out[at + 3] = (signed(128 | (p & 63))) as char;
                 at += 4;
             }
         }
@@ -365,11 +365,11 @@ class utf8 {
             high : long = (units[i] >> 8) & 255;
             low : long = units[i] & 255;
             if(big_endian) {
-                out[i * 2] = signed(high);
-                out[i * 2 + 1] = signed(low);
+                out[i * 2] = signed(high) as char;
+                out[i * 2 + 1] = signed(low) as char;
             } else {
-                out[i * 2] = signed(low);
-                out[i * 2 + 1] = signed(high);
+                out[i * 2] = signed(low) as char;
+                out[i * 2 + 1] = signed(high) as char;
             }
         }
         return out;
@@ -414,8 +414,8 @@ class utf8 {
             p : long = points[i];
             for(k : long = 0; k < 4; k++) {
                 shift : long = k * 8;
-                if(!big_endian) { out[i * 4 + k] = signed((p >> shift) & 255); }
-                else { out[i * 4 + 3 - k] = signed((p >> shift) & 255); }
+                if(!big_endian) { out[i * 4 + k] = (signed((p >> shift) & 255)) as char; }
+                else { out[i * 4 + 3 - k] = (signed((p >> shift) & 255)) as char; }
             }
         }
         return out;

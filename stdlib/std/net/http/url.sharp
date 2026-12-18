@@ -34,7 +34,7 @@ class url {
     static def parse(text: string) : url {
         made := new url();
         whole : string = io_strings.trim(text);
-        cut : long = io_strings.index_of_text(whole, "://", 0) as long;
+        cut : long = io_strings.index_of_text(whole, "://", 0);
         if(cut <= 0) { throw new illegal_argument_exception("`" + text + "` is not a web address: it has to start with http:// or https://"); }
         made.scheme = io_strings.to_lower(io_strings.slice(whole, 0, cut));
         if(made.scheme != "http" && made.scheme != "https") {
@@ -53,9 +53,9 @@ class url {
             end++;
         }
         where : string = io_strings.slice(whole, start, end);
-        at : long = io_strings.last_index_of(where, '@') as long;       // "user:password@host": the host is what follows
+        at : long = io_strings.last_index_of(where, '@');       // "user:password@host": the host is what follows
         if(at >= 0) { where = io_strings.slice_from(where, at + 1); }
-        colon : long = io_strings.last_index_of(where, ':') as long;
+        colon : long = io_strings.last_index_of(where, ':');
         if(colon >= 0) {
             number : string = io_strings.slice_from(where, colon + 1);
             if(!io_strings.is_int(number)) { throw new illegal_argument_exception("`" + text + "` is not a web address: `" + number + "` is not a port"); }
@@ -71,9 +71,9 @@ class url {
 
     /** "/a/b?x=1#frag": the path, the query; the fragment is dropped */
     private def take_path_and_query(rest: string) {
-        hash : long = io_strings.index_of(rest, '#') as long;
+        hash : long = io_strings.index_of(rest, '#');
         if(hash >= 0) { rest = io_strings.slice(rest, 0, hash); }
-        mark : long = io_strings.index_of(rest, '?') as long;
+        mark : long = io_strings.index_of(rest, '?');
         if(mark >= 0) {
             query = io_strings.slice_from(rest, mark + 1);
             rest = io_strings.slice(rest, 0, mark);
@@ -147,7 +147,7 @@ class url {
         } else if(first == '?' || first == '#') {
             made.take_path_and_query(path + link);
         } else {
-            slash : long = io_strings.last_index_of(path, '/') as long;
+            slash : long = io_strings.last_index_of(path, '/');
             made.take_path_and_query(io_strings.slice(path, 0, slash + 1) + link);
         }
         made.path = remove_dot_segments(made.path);

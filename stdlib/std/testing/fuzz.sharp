@@ -116,7 +116,7 @@ class fuzz_data {
     def consume_text(most: long) : string {
         raw : char[] = consume_bytes(most);
         result := new char[sizeof(raw)];
-        for(i : long = 0; i < sizeof(raw); i++) { result[i] = 32 + (raw[i] & 255) % 95; }
+        for(i : long = 0; i < sizeof(raw); i++) { result[i] = (32 + (raw[i] & 255) % 95) as char; }
         if(sizeof(result) == 0) { return ""; }
         return new string(result, 0, sizeof(result));
     }
@@ -322,7 +322,7 @@ class fuzzer {
     static def from_hex(text: string) : char[] {
         result := new char[text.size() / 2];
         for(i : long = 0; i + 1 < text.size(); i = i + 2) {
-            result[i / 2] = digit(text.at(i)) * 16 + digit(text.at(i + 1));
+            result[i / 2] = (digit(text.at(i)) * 16 + digit(text.at(i + 1))) as char;
         }
         return result;
     }
@@ -415,9 +415,9 @@ class fuzzer {
             fresh := new char[length];
             style : long = random.below(3);
             for(i : long = 0; i < length; i++) {
-                if(style == 0) { fresh[i] = random.any_byte(); }
-                else if(style == 1) { fresh[i] = 32 + random.below(95); }
-                else { fresh[i] = interesting(random); }
+                if(style == 0) { fresh[i] = random.any_byte() as char; }
+                else if(style == 1) { fresh[i] = (32 + random.below(95)) as char; }
+                else { fresh[i] = interesting(random) as char; }
             }
             return fresh;
         }
@@ -461,19 +461,19 @@ class fuzzer {
         if(kind == 0) {                                                  // flip a bit
             copy : char[] = cut(bytes, 0, size);
             at : long = random.below(size);
-            copy[at] = copy[at] ^ (1 << random.below(8));
+            copy[at] = (copy[at] ^ (1 << random.below(8))) as char;
             return copy;
         }
         if(kind == 1) {                                                  // set a byte
             copy : char[] = cut(bytes, 0, size);
-            if(random.chance(50)) { copy[random.below(size)] = interesting(random); } else { copy[random.below(size)] = random.any_byte(); }
+            if(random.chance(50)) { copy[random.below(size)] = interesting(random) as char; } else { copy[random.below(size)] = random.any_byte() as char; }
             return copy;
         }
         if(kind == 2) {                                                  // insert a byte
             at : long = random.below(size + 1);
             result := new char[size + 1];
             for(i : long = 0; i < at; i++) { result[i] = bytes[i]; }
-            result[at] = interesting(random);
+            result[at] = interesting(random) as char;
             for(i : long = at; i < size; i++) { result[i + 1] = bytes[i]; }
             return result;
         }
@@ -504,13 +504,13 @@ class fuzzer {
             b : long = random.below(size);
             held : long = copy[a];
             copy[a] = copy[b];
-            copy[b] = held;
+            copy[b] = held as char;
             return copy;
         }
         if(kind == 7) {                                                  // add to a byte
             copy : char[] = cut(bytes, 0, size);
             at : long = random.below(size);
-            copy[at] = copy[at] + 1 - random.below(3) * 1;
+            copy[at] = (copy[at] + 1 - random.below(3) * 1) as char;
             return copy;
         }
         // 8: splice in a piece of another input
@@ -566,7 +566,7 @@ class fuzzer {
             while(value > 1 && calls < shrink_calls) {
                 value = value / 2;
                 trial = cut(best, 0, sizeof(best));
-                trial[i] = value;
+                trial[i] = value as char;
                 calls++;
                 if(still_fails(trial, failure)) { best = trial; } else { break; }
             }

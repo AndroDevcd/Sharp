@@ -340,7 +340,7 @@ class sessions {
 
     /** the id in a cookie value `<id>.<signature>`; null when it is not signed by one of the secrets */
     def id_from_cookie(value: string) : string? {
-        dot : long = io_strings.index_of(value, '.') as long;
+        dot : long = io_strings.index_of(value, '.');
         if(dot != 32) { return null; }
         id : string = io_strings.slice(value, 0, dot);
         for(i : long = 0; i < 32; i++) { if(character.digit_value(id.data!![i], 16) < 0) { return null; } }
@@ -492,7 +492,7 @@ class csrf_protection {
 
     /** is `given` a token of the session of this request? */
     def valid(call: http_exchange, given: string) : bool {
-        dot : long = io_strings.index_of(given, '.') as long;
+        dot : long = io_strings.index_of(given, '.');
         if(dot <= 0 || dot == sizeof(given.data) - 1 || sizeof(given.data) > 200) { return false; }
         s : session = login.of(call);
         return login.verify("csrf", s.id() + ":" + io_strings.slice(given, 0, dot), io_strings.slice_from(given, dot + 1));
@@ -505,7 +505,7 @@ class csrf_protection {
         lowered : string = io_strings.to_lower(origin!!);
         for(i : long = 0; i < trusted.size(); i++) { if(trusted.at(i) == lowered) { return true; } }
         if(lowered == "null") { return false; }
-        marker : long = io_strings.index_of_text(lowered, "://", 0) as long;
+        marker : long = io_strings.index_of_text(lowered, "://", 0);
         if(marker < 0) { return false; }
         host : string? = call.header("Host");
         return host != null && io_strings.slice_from(lowered, marker + 3) == io_strings.to_lower(host!!);

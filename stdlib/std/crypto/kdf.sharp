@@ -16,6 +16,7 @@ import ( std.io, std.data, platform.kernel )
  */
 class mac {
     /** the HMAC of `message` under `key` with the hash `kind` (hash_kind.SHA256 and its siblings) */
+    @suppress("W1001")
     static def hmac(kind: long, key: char[]?, message: char[]?) : char[] {
         hash_kind.size_of(kind);
         return native_crypto.bytes_of(native_crypto.call(105, key, message, null, null, kind, 0));
@@ -53,10 +54,12 @@ class hkdf {
         return expand(kind, extract(kind, salt, secret), info, length);
     }
 
+    @suppress("W1001")
     static def sha256(secret: char[]?, salt: char[]?, info: char[]?, length: long) : char[] {
         return derive(hash_kind.SHA256, secret, salt, info, length);
     }
 
+    @suppress("W1001")
     static def sha512(secret: char[]?, salt: char[]?, info: char[]?, length: long) : char[] {
         return derive(hash_kind.SHA512, secret, salt, info, length);
     }
@@ -83,7 +86,7 @@ class hkdf {
             input := new char[sizeof(previous) + ni + 1];
             for(i : long = 0; i < sizeof(previous); i++) { input[i] = previous[i]; }
             for(i : long = 0; i < ni; i++) { input[sizeof(previous) + i] = info!![i]; }
-            input[sizeof(previous) + ni] = counter;
+            input[sizeof(previous) + ni] = counter as char;
             previous = mac.hmac(kind, prk, input);
             take : long = size;
             if(length - have < take) { take = length - have; }

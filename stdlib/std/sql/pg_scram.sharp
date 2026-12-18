@@ -85,7 +85,7 @@ class pg_scram {
         message = first_bare + "," + server_first + "," + without_proof;
         signature : char[] = hmac.sha256(stored_key, message.data);
         proof := new char[32];
-        for(i : long = 0; i < 32; i++) { proof[i] = client_key[i] ^ signature[i]; }
+        for(i : long = 0; i < 32; i++) { proof[i] = (client_key[i] ^ signature[i]) as char; }
         server_key : char[] = hmac.sha256(salted, "Server Key".data);
         expected = base64.encode_bytes(hmac.sha256(server_key, message.data));
         return without_proof + ",p=" + base64.encode_bytes(proof);

@@ -164,7 +164,7 @@ class inflater {
 
     private def put(value: long) {
         if(made >= sizeof(out)) { grow(made + 1); }
-        out[made] = value;
+        out[made] = value as char;
         made++;
     }
 
@@ -311,7 +311,7 @@ class inflater {
             found : long = decode(literals);
             if(found < 256) {
                 if(made >= sizeof(out)) { grow(made + 1); }
-                out[made] = found;
+                out[made] = found as char;
                 made++;
             } else if(found == 256) {
                 return;
@@ -438,7 +438,7 @@ class deflater {
                     tries++;
                 }
                 earlier[at] = head[key];
-                head[key] = at + 1;
+                head[key] = (at + 1) as int;
             }
             if(best >= 3) {
                 repeat(best, best_back);
@@ -449,7 +449,7 @@ class deflater {
                     if(at + 3 <= size) {
                         key : long = (((data[at] & 0xFF) << 10) ^ ((data[at + 1] & 0xFF) << 5) ^ (data[at + 2] & 0xFF)) & (TABLE - 1);
                         earlier[at] = head[key];
-                        head[key] = at + 1;
+                        head[key] = (at + 1) as int;
                     }
                     at++;
                 }

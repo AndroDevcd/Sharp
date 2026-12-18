@@ -88,7 +88,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def operator[](index: int): T {
+    def operator[](index: long): T {
         if(index >= n_elements || index < 0)
             fail_out_of_bounds(index);
         return data[index];
@@ -96,20 +96,6 @@ class list<T> : loopable<T> {
 
     /**
      * The element at a position (0 = first). O(1).
-     *
-     * @throws out_of_bounds_exception when index < 0 or index >= size()
-     */
-    def at(index: int): T {
-        if(index >= n_elements || index < 0)
-            fail_out_of_bounds(index);
-        return data[index];
-    }
-
-    /**
-     * The same, for an index that is a plain number (a loop counter, a
-     * literal). The compiler picks this version whenever the index is not an
-     * `int_ref` object, and no object is created for the call - which is what
-     * makes a loop over a list cheap:
      *
      *     for(i : long = 0; i < count; i++) { total += items.at(i).value; }
      *
@@ -145,7 +131,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int, element: T) : T {
+    def put(index: long, element: T) : T {
         if (index >= n_elements || index < 0)
             fail_out_of_bounds(index);
 
@@ -255,7 +241,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index > size()
      */
-    def insert(index: int, element: T) {
+    def insert(index: long, element: T) {
        if(index > n_elements || index < 0)
           fail_out_of_bounds(index);
 
@@ -300,7 +286,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def remove_at(index: int) {
+    def remove_at(index: long) {
        if(index >= n_elements || index < 0)
           fail_out_of_bounds(index);
 
@@ -413,7 +399,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when from < 0, to > size() or from > to
      */
-    def sub_list(from: int, to: int) : list<T> {
+    def sub_list(from: long, to: long) : list<T> {
         if(from < 0 || to > n_elements || from > to)
             throw new out_of_bounds_exception("sub_list: range $from..$to is out of bounds");
 
@@ -505,8 +491,8 @@ class list<T> : loopable<T> {
      * its own so that `at` and `[]` stay a test and a read: small enough for the
      * optimizer to put them straight into the loop that calls them.
      */
-    private def fail_out_of_bounds(index: int) {
-        throw new out_of_bounds_exception(out_of_bounds_msg(index));
+    private def fail_out_of_bounds(index: long) {
+        throw new out_of_bounds_exception(out_of_bounds_msg(index as int));
     }
 
     private def out_of_bounds_msg(index: int) : string {

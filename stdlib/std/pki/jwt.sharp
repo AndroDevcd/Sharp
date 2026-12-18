@@ -430,7 +430,6 @@ class jwks_client {
             if(current != null && now < expires_at) { return current!!; }
             return refresh(now);
         }
-        return new jwk_set();
     }
 
     /** the key with this id; fetches again when it is unknown and the last fetch is older than min_refresh; null when it is still not there */
@@ -446,7 +445,6 @@ class jwks_client {
             }
             return null;
         }
-        return null;
     }
 
     /** forget the kept set: the next use fetches (still not before `min_refresh` has passed since the last attempt, when there is a kept set) */

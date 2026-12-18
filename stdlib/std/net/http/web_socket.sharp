@@ -132,7 +132,7 @@ class web_socket {
             while(true) {
                 one : string? = line.read_line();
                 if(one == null || sizeof(one!!.data) == 0) { break; }
-                colon : long = io_strings.index_of(one!!, ':') as long;
+                colon : long = io_strings.index_of(one!!, ':');
                 if(colon > 0 && io_strings.equals_ignore_case(io_strings.slice(one!!, 0, colon), "Sec-WebSocket-Accept")) {
                     agreed = io_strings.trim(io_strings.slice_from(one!!, colon + 1));
                 }
@@ -214,7 +214,7 @@ class web_socket {
             data : char[] = new char[0];
             if(size > 0) { data = line.read_exactly(size); }
             if(masked) {
-                for(i : long = 0; i < size; i++) { data[i] = data[i] ^ key!![i % 4]; }
+                for(i : long = 0; i < size; i++) { data[i] = (data[i] ^ key!![i % 4]) as char; }
             }
 
             if(kind == 8) {                             // goodbye
@@ -291,7 +291,7 @@ class web_socket {
             out.put_bytes(key);
             if(size > 0) {
                 covered := new char[size];
-                for(i : long = 0; i < size; i++) { covered[i] = data!![i] ^ key[i % 4]; }
+                for(i : long = 0; i < size; i++) { covered[i] = (data!![i] ^ key[i % 4]) as char; }
                 out.put_bytes(covered);
             }
         } else if(size > 0) {

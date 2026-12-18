@@ -258,7 +258,7 @@ class tls_socket : connection {
         while(sent < count) {
             rest : char[] = data;
             if(sent > 0) { rest = copy(data, sent, count)!!; }
-            took : long = openssl.SSL_write(ssl, rest, count - sent);
+            took : long = openssl.SSL_write(ssl, rest, (count - sent) as int);
             if(took <= 0) { failed_openssl("write", took); }
             sent = sent + took;
         }
@@ -284,9 +284,9 @@ class tls_socket : connection {
         if(socket_system.is_windows()) { return read_schannel(most); }
         if(ended) { return new char[0]; }
         if(most > sizeof(chunk)) { most = sizeof(chunk); }
-        got : long = openssl.SSL_read(ssl, chunk, most);
+        got : long = openssl.SSL_read(ssl, chunk, most as int);
         if(got <= 0) {
-            why : long = openssl.SSL_get_error(ssl, got);
+            why : long = openssl.SSL_get_error(ssl, got as int);
             // 6: the other side said goodbye; 5 with nothing read: it just hung up
             if(why == 6 || (why == 5 && got == 0)) { ended = true; return new char[0]; }
             failed_openssl("read", got);
@@ -407,7 +407,7 @@ class tls_socket : connection {
         start_openssl_library();
         ssl = openssl.SSL_new(openssl_context);
         if(ssl == 0) { throw new tls_exception("OpenSSL gave no connection: " + openssl_said()); }
-        openssl.SSL_set_fd(ssl, handle);
+        openssl.SSL_set_fd(ssl, handle as int);
         openssl.SSL_ctrl(ssl, 55, 0, name);                 // say which host is wanted (one address can serve many)
         if(checked) {
             openssl.SSL_set_verify(ssl, 1, 0);
@@ -441,7 +441,7 @@ class tls_socket : connection {
     }
 
     private def failed_openssl(what: string, result: long) {
-        why : long = openssl.SSL_get_error(ssl, result);
+        why : long = openssl.SSL_get_error(ssl, result as int);
         code : long = socket_system.last_code();
         if((why == 2 || why == 3 || why == 5) && socket_system.timed_out(code)) {
             throw new socket_timeout("the " + what + " took longer than the socket's timeout");
@@ -577,7 +577,7 @@ class tls_socket : connection {
                 }
                 if(need_more) {
                     if(held >= INCOMING) { throw new tls_exception("TLS could not be started with " + name + ": the server's message is too large"); }
-                    got : long = schannel.recv(handle, incoming!!.address_at(held), INCOMING - held, 0);
+                    got : long = schannel.recv(handle, incoming!!.address_at(held), (INCOMING - held) as int, 0);
                     if(got == 0) { throw new tls_exception("TLS could not be started with " + name + ": the server closed the connection"); }
                     if(got < 0) { failed_socket("read"); }
                     held = held + got;
@@ -632,7 +632,7 @@ class tls_socket : connection {
     private def send_all(from: pointer, count: long) {
         sent : long = 0;
         while(sent < count) {
-            took : long = schannel.send(handle, from + sent, count - sent, 0);
+            took : long = schannel.send(handle, from + sent, (count - sent) as int, 0);
             if(took < 0) { failed_socket("write"); }
             sent = sent + took;
         }
@@ -713,7 +713,7 @@ class tls_socket : connection {
                 if(status != INCOMPLETE) { throw new socket_exception("the read failed: " + schannel_said(status)); }
             }
             if(held >= INCOMING) { throw new socket_exception("the read failed: a TLS record larger than TLS allows"); }
-            got : long = schannel.recv(handle, incoming!!.address_at(held), INCOMING - held, 0);
+            got : long = schannel.recv(handle, incoming!!.address_at(held), (INCOMING - held) as int, 0);
             if(got < 0) { failed_socket("read"); }
             if(got == 0) { ended = true; return new char[0]; }
             held = held + got;
@@ -742,7 +742,7 @@ class tls_socket : connection {
                 size : long = buffers!!.uint32_at(32);
                 token : pointer = buffers!!.pointer_at(40);
                 if(token != 0) {
-                    if(size > 0) { schannel.send(handle, token, size, 0); }
+                    if(size > 0) { schannel.send(handle, token, size as int, 0); }
                     schannel.FreeContextBuffer(token);
                 }
             }

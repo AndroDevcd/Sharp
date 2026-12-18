@@ -96,7 +96,7 @@ class socket_system {
 
     static def close(handle: long) {
         if(is_windows()) { windows_sockets.shutdown(handle, 2); windows_sockets.closesocket(handle); }
-        else { posix_sockets.shutdown(handle, 2); posix_sockets.close(handle); }
+        else { posix_sockets.shutdown(handle as int, 2); posix_sockets.close(handle as int); }
     }
 
     /** the number of the last error of this thread's socket calls */
@@ -117,7 +117,7 @@ class socket_system {
     }
 
     static def describe(code: long) : string {
-        if(!is_windows()) { return posix_sockets.strerror(code) + " (error " + code + ")"; }
+        if(!is_windows()) { return posix_sockets.strerror(code as int) + " (error " + code + ")"; }
         said : string = "Winsock error " + code;
         if(code == 10061) { said = "nothing is listening there: the connection was refused"; }
         else if(code == 10060) { said = "it took too long: timed out"; }
@@ -161,8 +161,8 @@ class socket_system {
     static def address(host_address: long, port: long) : socket_address {
         made := new socket_address();
         made.family = 2;
-        made.port = network_port(port);
-        made.address = host_address;
+        made.port = network_port(port) as ushort;
+        made.address = host_address as uint;
         return made;
     }
 
@@ -384,7 +384,7 @@ class socket_hal : open_socket {
         yes := new int[1];
         yes[0] = 1;
         if(socket_system.is_windows()) { windows_sockets.setsockopt(handle, 6, 1, yes, 4); }
-        else { posix_sockets.setsockopt(handle, 6, 1, yes, 4); }
+        else { posix_sockets.setsockopt(handle as int, 6, 1, yes, 4); }
     }
 
     /** a connection to `port` of `host`. Throws socket_exception when the host is unknown or nothing accepts it. */
@@ -393,7 +393,7 @@ class socket_hal : open_socket {
         handle : long = socket_system.open();
         result : long = 0;
         if(socket_system.is_windows()) { result = windows_sockets.connect(handle, address, 16); }
-        else { result = posix_sockets.connect(handle, address, 16); }
+        else { result = posix_sockets.connect(handle as int, address, 16); }
         if(result != 0) {
             why : string = socket_system.last_error();
             socket_system.close(handle);
@@ -412,7 +412,7 @@ class socket_hal : open_socket {
         timeout = milliseconds;
         if(socket_system.is_windows()) {
             value := new int[1];
-            value[0] = milliseconds;
+            value[0] = milliseconds as int;
             windows_sockets.setsockopt(handle, 0xFFFF, 0x1006, value, 4);       // receiving
             windows_sockets.setsockopt(handle, 0xFFFF, 0x1005, value, 4);       // sending
         } else {
@@ -420,8 +420,8 @@ class socket_hal : open_socket {
             time.seconds = milliseconds / 1000;
             time.microseconds = (milliseconds % 1000) * 1000;
             length : long = 2 * c_memory.pointer_size();
-            posix_sockets.setsockopt(handle, 1, 20, time, length);
-            posix_sockets.setsockopt(handle, 1, 21, time, length);
+            posix_sockets.setsockopt(handle as int, 1, 20, time, length as uint);
+            posix_sockets.setsockopt(handle as int, 1, 21, time, length as uint);
         }
     }
 
@@ -432,8 +432,8 @@ class socket_hal : open_socket {
             rest : char[] = data;
             if(sent > 0) { rest = copy(data, sent, count)!!; }
             took : long = 0;
-            if(socket_system.is_windows()) { took = windows_sockets.send(handle, rest, count - sent, 0); }
-            else { took = posix_sockets.send(handle, rest, count - sent, 0x4000); }    // 0x4000: an exception, not a signal, when the other side is gone
+            if(socket_system.is_windows()) { took = windows_sockets.send(handle, rest, (count - sent) as int, 0); }
+            else { took = posix_sockets.send(handle as int, rest, count - sent, 0x4000); }    // 0x4000: an exception, not a signal, when the other side is gone
             if(took < 0) { failed("write"); }
             sent = sent + took;
         }
@@ -443,8 +443,8 @@ class socket_hal : open_socket {
     override def read(most: long) : char[] {
         if(most > sizeof(chunk)) { most = sizeof(chunk); }
         got : long = 0;
-        if(socket_system.is_windows()) { got = windows_sockets.recv(handle, chunk, most, 0); }
-        else { got = posix_sockets.recv(handle, chunk, most, 0); }
+        if(socket_system.is_windows()) { got = windows_sockets.recv(handle, chunk, most as int, 0); }
+        else { got = posix_sockets.recv(handle as int, chunk, most, 0); }
         if(got < 0) { failed("read"); }
         if(got == 0) { return new char[0]; }
         return copy(chunk, 0, got)!!;
@@ -508,10 +508,10 @@ class tcp_server {
             // (a port just used by a program that ended can be taken again at once)
             yes := new int[1];
             yes[0] = 1;
-            posix_sockets.setsockopt(handle, 1, 2, yes, 4);
-            if(sharing) { posix_sockets.setsockopt(handle, 1, 15, yes, 4); }       // SO_REUSEPORT
-            result = posix_sockets.bind(handle, address, 16);
-            if(result == 0) { result = posix_sockets.listen(handle, LISTEN_QUEUE); }
+            posix_sockets.setsockopt(handle as int, 1, 2, yes, 4);
+            if(sharing) { posix_sockets.setsockopt(handle as int, 1, 15, yes, 4); }       // SO_REUSEPORT
+            result = posix_sockets.bind(handle as int, address, 16);
+            if(result == 0) { result = posix_sockets.listen(handle as int, LISTEN_QUEUE); }
         }
         if(result != 0) {
             why : string = socket_system.last_error();
@@ -523,7 +523,7 @@ class tcp_server {
         length := new int[1];
         length[0] = 16;
         if(socket_system.is_windows()) { windows_sockets.getsockname(handle, bound, length); }
-        else { posix_sockets.getsockname(handle, bound, length); }
+        else { posix_sockets.getsockname(handle as int, bound, length); }
         listening_on = socket_system.network_port(bound.port);
         open = true;
     }
@@ -554,7 +554,7 @@ class tcp_server {
         length[0] = 16;
         guest : long = 0 - 1;
         if(socket_system.is_windows()) { guest = windows_sockets.accept(handle, from, length); }
-        else { guest = posix_sockets.accept(handle, from, length); }
+        else { guest = posix_sockets.accept(handle as int, from, length); }
         if(guest == socket_system.NONE || guest < 0) {
             if(!open) { throw new socket_exception("the server was closed"); }
             throw new socket_exception("no connection could be accepted: " + socket_system.last_error());

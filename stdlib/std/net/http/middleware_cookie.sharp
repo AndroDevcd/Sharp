@@ -123,7 +123,7 @@ class http_cookie {
         pairs := io_strings.split(text, ';');
         for(i : long = 0; i < pairs.size() && i < 100; i++) {
             pair : string = io_strings.trim(pairs.at(i));
-            eq : long = io_strings.index_of(pair, '=') as long;
+            eq : long = io_strings.index_of(pair, '=');
             if(eq <= 0) { continue; }
             key : string = io_strings.trim(io_strings.slice(pair, 0, eq));
             val : string = io_strings.trim(io_strings.slice_from(pair, eq + 1));
@@ -152,7 +152,7 @@ class http_cookie {
     static def parse_set_cookie(text: string, now: long) : http_cookie? {
         parts := io_strings.split(text, ';');
         first : string = io_strings.trim(parts.at(0));
-        eq : long = io_strings.index_of(first, '=') as long;
+        eq : long = io_strings.index_of(first, '=');
         if(eq <= 0) { return null; }
         made : http_cookie? = null;
         try {
@@ -163,7 +163,7 @@ class http_cookie {
         cookie : http_cookie = made!!;
         for(i : long = 1; i < parts.size(); i++) {
             attribute : string = io_strings.trim(parts.at(i));
-            equals : long = io_strings.index_of(attribute, '=') as long;
+            equals : long = io_strings.index_of(attribute, '=');
             key : string = io_strings.to_lower(equals < 0 ? attribute : io_strings.trim(io_strings.slice(attribute, 0, equals)));
             val : string = equals < 0 ? "" : io_strings.trim(io_strings.slice_from(attribute, equals + 1));
             if(key == "max-age") {
