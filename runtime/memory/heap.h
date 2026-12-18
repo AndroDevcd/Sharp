@@ -189,6 +189,14 @@ struct heap_sweep_result {
 };
 /** frees what was not reached: young objects (`full`: every object) */
 void heap_sweep(bool full, heap_sweep_result &result);
+
+/**
+ * THE CENSUS (SHARP_GC=census): after a full collection, what the live objects are - per class for
+ * instances, per element for arrays - with how many there are and the bytes their blocks take, the
+ * largest first, on stderr. To find where a program's memory goes; the heap must hold still (the
+ * collector calls it with every other thread stopped).
+ */
+void heap_census(int shown);
 /** the heap is everybody's again (what goes back to the system is put aside for heap_give_back_memory) */
 void heap_collection_ends();
 /**

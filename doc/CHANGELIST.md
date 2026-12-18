@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+- A `list` takes less memory: a new one holds no room for elements until the first is added, then room for 4, and it doubles as it grows. A program with many small lists uses less memory; the compiler compiling itself holds about 12% less at its peak.
+- `SHARP_GC=census` prints, after every full collection, which kinds of object hold the most memory (per class, and per kind of array): to find where a program's memory goes.
 
 ##### Version 0.7.14 (December 17, 2026)
     # Language
