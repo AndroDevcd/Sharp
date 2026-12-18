@@ -37,6 +37,7 @@ import (
  *      T[]                     shape[]             T = shape
  *      list<T>                 list<string>        T = string
  *      (T)(R)                  (long)(string)    T = long, R = string
+ *      T                       "text"              T = string (text in quotes is a string, as for `x := "text"`)
  *
  * The first argument that says something about `T` decides it; a later one
  * that disagrees then simply does not convert (and the call does not fit).
@@ -271,6 +272,8 @@ def unify_all(context: analysis_context, function: sharp_function, arguments: li
         if(argument.is_lambda == 1 || written == null) { continue; }
         if(argument.value.type.kind == RT_ERROR || argument.value.type.kind == RT_NULL) { continue; }
         given : resolved_type = argument.value.type;
+        // text in quotes says `T` is a string, as it does for `x := "a"` - not the array of characters it is written as
+        if(argument.value.literal == LIT_TEXT) { given = context.session.string_type(); }
         // an item of a `...` parameter says what `T` is as it would for `x := item` (5 an int, "a" a string);
         // the parameter is written as the array of them
         if(is_rest_item(function, laid!!, i) == 1) { given = inferred_type_of(context.session, argument.value).array_of(); }

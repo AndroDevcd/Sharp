@@ -32,7 +32,7 @@ class json_of<t> {
         if(t is string) { return from.text(); }
         else if(t is bool) { return from.flag(); }
         else if(t is double) { return from.number(); }
-        else if(t is long) { return json_numbers.whole(from.number(), "long", "a value"); }
+        else if(t is long) { return json_numbers.read_long(from, "a value"); }
         else if(t is int) { return json_numbers.whole(from.number(), "int", "a value"); }
         else if(t is short) { return json_numbers.whole(from.number(), "short", "a value"); }
         else if(t is char) { return json_numbers.whole(from.number(), "char", "a value"); }
@@ -190,6 +190,17 @@ class json_numbers {
         held : long = value;
         if(held != value) { throw new json_exception(entry + " must be a whole number: it is " + value); }
         return value;
+    }
+
+    /**
+     * The next number of `from` for a field that is a `long`: read exactly when the text is a whole
+     * number that fits one (9007199254740993 is that number); any other number is judged as whole()
+     * judges it - a fraction or a number past the ends of a `long` throws, naming `entry`.
+     */
+    static def read_long(from: json_reader, entry: string) : long {
+        value : double = from.number();
+        if(from.read_a_whole_number()) { return from.whole_number(); }
+        return whole(value, "long", entry) as long;
     }
 
     /** a bound of a range as it is written (the bounds of long cannot be held as a decimal exactly) */

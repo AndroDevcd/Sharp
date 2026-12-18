@@ -724,8 +724,9 @@ class json_generator base generator<json> {
                 $native_members
                 $read_members
 
-                /** this object as JSON text */
-                def to_json() : std#string {
+                /** this object as JSON text; with pretty: true over several lines, indented */
+                def to_json(pretty: bool = false) : std#string {
+                    if(pretty) { return std.data#json.parse(to_json()).to_pretty_string(); }
                     $native_try
                     __out := new std.data#json_output();
                     write_json(__out);
@@ -1361,6 +1362,8 @@ class json_generator base generator<json> {
         source : string = without_mark(type.source);
         if(type.is_text) { return both("", `__from.text()`); }
         if(type.is_bool) { return both("", `__from.flag()`); }
+        // (a `long` is read digit for digit; the narrower ones fit a decimal exactly and are checked as one)
+        if(source == "long") { return both("", `std.json#json_numbers.read_long(__from, $reading)`); }
         if(type.is_number || is_plain_number(source)) { return both("", checked_whole(`__from.number()`, whole_type(type))); }
         if(is_number_class(type.class_name)) { return both("", `new ${type.class_name}(${checked_whole("__from.number()", whole_type(type))})`); }
         if(type.is_enum) {

@@ -174,7 +174,9 @@ class json_parser {
             } else if(ch == '"') {
                 value = json_value.of_string(read_string());
             } else if(ch == '-' || (ch >= '0' && ch <= '9')) {
-                value = json_value.of_number(read_number());
+                number : double = read_number();
+                if(number_is_whole) { value = json_value.of_number(number_whole); }
+                else { value = json_value.of_number(number); }
             } else if(ch == 't') {
                 read_word(word_true);
                 value = json_value.of_bool(true);
@@ -383,6 +385,10 @@ class json_parser {
      * (1.5 is 15 / 10; 2.5e3 is 25 * 100.) The others - more digits, larger
      * exponents, -0 - are handed to the runtime's strtod as before.
      */
+    /** set by read_number(): was the number read a whole number that fits a `long`, and that number exactly */
+    protected number_is_whole : bool = false;
+    protected number_whole : long = 0;
+
     protected def read_number() : double {
         start : long = pos;
         negative : bool = false;
@@ -390,6 +396,13 @@ class json_parser {
             negative = true;
             pos++;
         }
+
+        // the same digits as a `long`, exactly, while they fit one: counted below zero, where the lowest fits too
+        exact : long = 0;
+        exact_fits : bool = true;
+        lowest : long = 0 - 9223372036854775807;
+        if(negative) { lowest = lowest - 1; }
+        number_is_whole = false;
 
         /* the digits as a whole number, as long as they fit; how many of them are behind the point */
         digits : long = 0;
@@ -412,8 +425,18 @@ class json_parser {
                 } else {
                     fits = false;
                 }
+                if(exact_fits) {
+                    digit : long = chars[pos] - '0';
+                    if(exact < (lowest + digit) / 10) { exact_fits = false; }
+                    else { exact = exact * 10 - digit; }
+                }
                 pos++;
             }
+        }
+        // a whole number: nothing but digits follows the sign (and not "-0", which only a `double` can say)
+        if(exact_fits && (pos >= count || (chars[pos] != '.' && chars[pos] != 'e' && chars[pos] != 'E')) && !(negative && exact == 0)) {
+            number_is_whole = true;
+            number_whole = negative ? exact : 0 - exact;
         }
 
         // the fraction

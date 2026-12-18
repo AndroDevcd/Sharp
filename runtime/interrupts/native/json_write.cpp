@@ -102,9 +102,9 @@ static size_t json_quote(const uint8_t *text, size_t n, int ascii_only, uint8_t 
 struct json_open { sharp_object *container; Int done; Int total; bool array; };
 
 // the fields of a std.data#json_value, by name (types/field_places.h)
-static const char *const JSON_VALUE_NAMES[6] = { "value_kind", "number", "text", "items", "names", "count" };
-enum { JV_KIND, JV_NUMBER, JV_TEXT, JV_ITEMS, JV_NAMES, JV_COUNT };
-static thread_local field_places<6> json_value_fields;
+static const char *const JSON_VALUE_NAMES[8] = { "value_kind", "number", "text", "items", "names", "count", "whole", "is_whole" };
+enum { JV_KIND, JV_NUMBER, JV_TEXT, JV_ITEMS, JV_NAMES, JV_COUNT, JV_WHOLE, JV_IS_WHOLE };
+static thread_local field_places<8> json_value_fields;
 
 static inline bool json_value_like(sharp_object *v) {
     return v != nullptr && v->is_instance() && json_value_fields.of_class(vm.classes + v->class_id(), JSON_VALUE_NAMES);
@@ -113,6 +113,17 @@ static inline bool json_value_like(sharp_object *v) {
 static inline Int jv_whole(sharp_object *v, int which) { return v->whole_field_at(json_value_fields.at[which].offset, json_value_fields.at[which].kind); }
 static inline double jv_decimal(sharp_object *v, int which) { return v->decimal_field_at(json_value_fields.at[which].offset); }
 static inline sharp_object* jv_ref(sharp_object *v, int which) { return v->ref_field(json_value_fields.at[which].offset); }
+
+/** a whole number as its digits: every one of them (a `double` keeps about sixteen) */
+static void json_whole(std::string &out, int64_t number) {
+    char digits[24];
+    out.append(digits, (size_t) snprintf(digits, sizeof(digits), "%lld", (long long) number));
+}
+
+static void json_unsigned(std::string &out, uint64_t number) {
+    char digits[24];
+    out.append(digits, (size_t) snprintf(digits, sizeof(digits), "%llu", (unsigned long long) number));
+}
 
 static void json_new_line(std::string &out, Int indent, size_t depth) {
     if(indent > 0) {
@@ -176,6 +187,8 @@ bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::strin
                 out.append("null");
             } else if(kind == 1) {
                 out.append(jv_decimal(v, JV_NUMBER) != 0 ? "true" : "false");
+            } else if(kind == 2 && jv_whole(v, JV_IS_WHOLE) != 0) {
+                json_whole(out, (int64_t) jv_whole(v, JV_WHOLE));       // (a whole number: its digits, all of them)
             } else if(kind == 2) {
                 const double number = jv_decimal(v, JV_NUMBER);
                 if(number - number != 0) return false;              // (not a number, or endless: Sharp says so)
@@ -272,8 +285,9 @@ static bool json_cell(std::string &out, vm_cell cell, data_type held, bool flag)
         out.append((held == type_var ? cell.d != 0 : cell.i != 0) ? "true" : "false");
         return true;
     }
-    const double number = held == type_var ? cell.d
-                        : held == type_uint64 ? (double) (uint64_t) cell.i : (double) cell.i;
+    if(held == type_uint64) { json_unsigned(out, (uint64_t) cell.i); return true; }
+    if(held != type_var) { json_whole(out, (int64_t) cell.i); return true; }
+    const double number = cell.d;
     if(number - number != 0) return false;          // (not a number, or endless)
     json_number(out, number);
     return true;
@@ -337,7 +351,9 @@ static bool json_reference(sharp_object *v, std::string_view type, sharp_object 
         for(Int i = 0; i < count; i++) {
             if(i > 0) out.push_back(',');
             if(each == 'b') { out.append(items->decimal_at(i) != 0 ? "true" : "false"); continue; }
-            const double number = unsigned_whole ? (double) (uint64_t) items->whole_at(i) : items->decimal_at(i);
+            if(unsigned_whole) { json_unsigned(out, (uint64_t) items->whole_at(i)); continue; }
+            if(!items->holds_decimals()) { json_whole(out, items->whole_at(i)); continue; }
+            const double number = items->decimal_at(i);
             if(number - number != 0) return false;
             json_number(out, number);
         }

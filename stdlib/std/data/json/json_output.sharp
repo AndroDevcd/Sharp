@@ -77,6 +77,31 @@ class json_output {
         buf.append_char('"');
     }
 
+    /** a whole number: its digits, every one of them (9007199254740993 stays that) */
+    def number(value: long) {
+        whole : long = value;
+        if(whole < 0) {
+            buf.append_char('-');
+            // (the lowest `long` has no positive twin)
+            if(whole < 0 - 9223372036854775807) {
+                buf.append("9223372036854775808");
+                return;
+            }
+            whole = 0 - whole;
+        }
+        if(whole < 10) {
+            buf.append_char(('0' + whole) as char);
+            return;
+        }
+        at : long = 20;
+        while(whole > 0) {
+            at--;
+            digits[at] = ('0' + (whole % 10)) as char;
+            whole = whole / 10;
+        }
+        buf.append_range(digits, at, 20);
+    }
+
     /**
      * A number, the short way ("3", "0.1", "2.5").
      * Throws json_exception for a number JSON cannot express (infinity, not-a-number).

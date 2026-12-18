@@ -35,7 +35,9 @@ import ( std.io, std.math )
  * be changed in place, and the stored name may be shared with other objects
  * of the same document (the parser makes each name once).
  *
- * Numbers are native numbers (decimal): whole numbers are exact up to 2^53.
+ * A number is a `double`, and a WHOLE number is kept as a `long` beside it:
+ * an id like 9007199254740993 comes out of as_long() and is written back
+ * digit for digit (a `double` alone holds whole numbers exactly up to 2^53).
  *
  * Arrays and objects are changed in place and are shared, not copied, when
  * put into another value (deep_copy() makes an independent copy). Do not
@@ -45,7 +47,7 @@ import ( std.io, std.math )
  * (`get` and `set` are keywords of the language, which is why the functions
  * are called at / member / find and put / put_at.)
  */
-class json_value {
+class json_value : loopable<json_value> {
     /* the six kinds, as returned by kind() */
     static const kind_null : long = 0;
     static const kind_bool : long = 1;
@@ -58,6 +60,9 @@ class json_value {
     private value_kind : long = 0;
     /** the number of a number, and 1 / 0 for a boolean */
     private number : double = 0;
+    /** a number that is a whole number fitting a `long`: that number, exactly (`number` is then the nearest `double`) */
+    private whole : long = 0;
+    private is_whole : bool = false;
     /** the text of a string; null for the other kinds */
     private text : string?;
     /*
@@ -106,8 +111,19 @@ class json_value {
     }
 
     /**
-     * A new number value. NaN and infinities can be stored but JSON has no
-     * way to write them: json_writer throws for them.
+     * A new number value that is a whole number: kept exactly, every digit.
+     */
+    static def of_number(value: long) : json_value {
+        v := new json_value(kind_number);
+        v.number = value;
+        v.whole = value;
+        v.is_whole = true;
+        return v;
+    }
+
+    /**
+     * A new number value that may have a fraction. NaN and infinities can be
+     * stored but JSON has no way to write them: json_writer throws for them.
      */
     static def of_number(value: double) : json_value {
         v := new json_value(kind_number);
@@ -184,6 +200,11 @@ class json_value {
         return number != 0;
     }
 
+    /** is this a whole number kept exactly (one that as_long() gives digit for digit)? False for every other value. */
+    def is_whole_number() : bool {
+        return value_kind == kind_number && is_whole;
+    }
+
     /** the value of a number. Throws json_exception when this is not a number. */
     def as_number() : double {
         expect_kind(kind_number);
@@ -197,6 +218,7 @@ class json_value {
      */
     def as_long() : long {
         expect_kind(kind_number);
+        if(is_whole) { return whole; }
         if(number - number != 0 || floor(number) != number) {
             throw new json_exception("expected a whole number but the value is " + io_strings.number_to_string(number));
         }
@@ -279,6 +301,11 @@ class json_value {
 
     /** add a number at the end of this array; returns this array. Throws json_exception when this is not an array. */
     def add_number(value: double) : json_value {
+        return add(of_number(value));
+    }
+
+    /** add a whole number at the end of this array (kept exactly); returns this array */
+    def add_number(value: long) : json_value {
         return add(of_number(value));
     }
 
@@ -517,6 +544,11 @@ class json_value {
         return put(name, of_number(value));
     }
 
+    /** set the member `name` to a whole number (kept exactly); returns this object */
+    def put_number(name: string, value: long) : json_value {
+        return put(name, of_number(value));
+    }
+
     /** set the member `name` to a boolean; returns this object. Throws json_exception when this is not an object. */
     def put_bool(name: string, value: bool) : json_value {
         return put(name, of_bool(value));
@@ -531,6 +563,36 @@ class json_value {
     def has(name: string) : bool {
         expect_kind(kind_object);
         return index_of_name(name) >= 0;
+    }
+
+    /**
+     * `doc["server"]`: the member `name` of this object, as member(name) gives it.
+     * Brackets chain: `doc["server"]["ports"][1].as_long()`.
+     * Throws json_exception when this is not an object or has no such member
+     * (find(name) and at_path(steps) are for what may be missing).
+     */
+    def operator[](name: string) : json_value {
+        return member(name);
+    }
+
+    /**
+     * `list[1]`: the element at `index` of this array, as at(index) gives it.
+     * Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.
+     */
+    def operator[](index: long) : json_value {
+        return at(index);
+    }
+
+    /**
+     * The elements of this array, for a loop: `foreach(tag in doc["tags"]) { ... }`.
+     * (The loopable interface; the array handed over is a copy.)
+     * Throws json_exception when this is not an array.
+     */
+    override def get_elements() : json_value[]? {
+        expect_kind(kind_array);
+        elements := new json_value[count];
+        for(i : long = 0; i < count; i++) { elements[i] = items[i]; }
+        return elements;
     }
 
     /**
@@ -777,7 +839,9 @@ class json_value {
             }
 
             if(a.value_kind == kind_bool || a.value_kind == kind_number) {
-                if(a.number != b.number) {
+                if(a.is_whole && b.is_whole) {
+                    if(a.whole != b.whole) { return false; }
+                } else if(a.number != b.number) {
                     return false;
                 }
             } else if(a.value_kind == kind_string) {
@@ -851,6 +915,8 @@ class json_value {
     private def shallow_copy() : json_value {
         v := new json_value(value_kind);
         v.number = number;
+        v.whole = whole;
+        v.is_whole = is_whole;
         v.text = text;
         return v;
     }

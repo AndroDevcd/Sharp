@@ -34,9 +34,9 @@
 namespace {
 
 // the fields of a std.data#json_value, by name (types/field_places.h)
-const char *const JSON_VALUE_NAMES[6] = { "value_kind", "number", "text", "items", "names", "count" };
-enum { JV_KIND, JV_NUMBER, JV_TEXT, JV_ITEMS, JV_NAMES, JV_COUNT };
-thread_local field_places<6> jv;
+const char *const JSON_VALUE_NAMES[8] = { "value_kind", "number", "text", "items", "names", "count", "whole", "is_whole" };
+enum { JV_KIND, JV_NUMBER, JV_TEXT, JV_ITEMS, JV_NAMES, JV_COUNT, JV_WHOLE, JV_IS_WHOLE };
+thread_local field_places<8> jv;
 
 /** an array or object whose members are being gone through */
 struct open_one {
@@ -150,6 +150,12 @@ struct maker {
                 set_kind(made, 2);
                 made->set_decimal_field_at(jv.at[JV_NUMBER].offset, yyjson_is_real(v) ? yyjson_get_real(v)
                                         : yyjson_is_uint(v) ? (double) yyjson_get_uint(v) : (double) yyjson_get_sint(v));
+                // a whole number that fits 64 bits with a sign is kept exactly beside it (json_value.as_long)
+                if(yyjson_is_sint(v) || (yyjson_is_uint(v) && yyjson_get_uint(v) <= 9223372036854775807ull)) {
+                    made->set_whole_field_at(jv.at[JV_WHOLE].offset, jv.at[JV_WHOLE].kind,
+                                             yyjson_is_uint(v) ? (int64_t) yyjson_get_uint(v) : yyjson_get_sint(v));
+                    made->set_whole_field_at(jv.at[JV_IS_WHOLE].offset, jv.at[JV_IS_WHOLE].kind, 1);
+                }
                 break;
             case YYJSON_TYPE_STR: {
                 set_kind(made, 3);

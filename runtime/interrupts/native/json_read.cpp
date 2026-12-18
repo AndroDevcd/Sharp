@@ -288,6 +288,31 @@ struct reader {
         return end == small + length && errno == 0;
     }
 
+    /**
+     * The WHOLE number at `pos` - digits with no point and no exponent, that fit 64 bits with a
+     * sign - read exactly: 9007199254740993 is that number, which as a `double` it is not.
+     * False, with `pos` where it was, for any other number: number() reads those.
+     */
+    bool whole(int64_t &out) {
+        Int at = pos;
+        bool negative = false;
+        if(at < count && chars[at] == '-') { negative = true; at++; }
+        if(at >= count || !is_digit(chars[at])) return false;
+        if(chars[at] == '0' && at + 1 < count && is_digit(chars[at + 1])) return false;
+        const uint64_t limit = negative ? 9223372036854775808ull : 9223372036854775807ull;
+        uint64_t value = 0;
+        while(at < count && is_digit(chars[at])) {
+            const uint64_t digit = (uint64_t) (chars[at] - '0');
+            if(value > (limit - digit) / 10) return false;
+            value = value * 10 + digit;
+            at++;
+        }
+        if(at < count && (chars[at] == '.' || chars[at] == 'e' || chars[at] == 'E')) return false;
+        out = negative ? (int64_t) (0 - value) : (int64_t) value;
+        pos = at;
+        return true;
+    }
+
     /** step over the value here, as far as json_reader.skip() checks it */
     bool skip() {
         const char c = look();
@@ -336,6 +361,21 @@ bool fits(double d, data_type held) {
         case type_uint16: return d >= 0 && d <= 65535;
         case type_uint32: return d >= 0 && d <= 4294967295.0;
         case type_uint64: return d >= 0 && d < 9223372036854775807.0;
+        default:          return false;
+    }
+}
+
+/** does the whole number `w` go into a whole number of this type as it is? */
+bool fits_whole(int64_t w, data_type held) {
+    switch(held) {
+        case type_int8:   return w >= -128 && w <= 127;
+        case type_int16:  return w >= -32768 && w <= 32767;
+        case type_int32:  return w >= -2147483648ll && w <= 2147483647ll;
+        case type_int64:  return true;
+        case type_uint8:  return w >= 0 && w <= 255;
+        case type_uint16: return w >= 0 && w <= 65535;
+        case type_uint32: return w >= 0 && w <= 4294967295ll;
+        case type_uint64: return w >= 0;
         default:          return false;
     }
 }
@@ -553,6 +593,13 @@ struct filling {
                 return 0;
             }
             case 'n': {
+                // a whole number into a field of whole numbers: exactly, not through a `double`
+                int64_t w;
+                if(type < type_var && (c == '-' || reader::is_digit(c)) && r.whole(w)) {
+                    if(!fits_whole(w, type)) return NOT_READ;
+                    target->set_whole_field_at(info.address, info.kind, w);
+                    return 0;
+                }
                 double d;
                 if((c != '-' && !reader::is_digit(c)) || !r.number(d) || type > type_var) return NOT_READ;
                 if(type == type_var) target->set_decimal_field_at(info.address, d);
@@ -561,6 +608,14 @@ struct filling {
                 return 0;
             }
             case 'x': {
+                // (a number carried in an object goes to Sharp as a `double`: a whole number that is not
+                //  one exactly - past 2^53 - is left to Sharp's reader, which reads a `long` digit for digit)
+                int64_t w;
+                const Int before = r.pos;
+                if(reference && (c == '-' || reader::is_digit(c)) && r.whole(w)) {
+                    if(w > 9007199254740992ll || w < -9007199254740992ll) return NOT_READ;
+                    r.pos = before;
+                }
                 double d;
                 if(!reference || (c != '-' && !reader::is_digit(c)) || !r.number(d)) return NOT_READ;
                 state[1] = d;
@@ -642,6 +697,14 @@ struct filling {
         if(each == 'n' || each == 'b') {
             if(!data->is_number_array()) return NOT_READ;
             double d;
+            int64_t w;
+            if(each == 'n' && !data->holds_decimals() && (c == '-' || reader::is_digit(c)) && r.whole(w)) {
+                // a whole number into a list of whole numbers: exactly
+                if(!fits_whole(w, (data_type) data->element_type())) return NOT_READ;
+                data->set_whole_at(used, w);
+                set_list_count(list, used + 1);
+                return 0;
+            }
             if(each == 'b') {
                 if(c == 't' && r.word("true", 4)) d = 1;
                 else if(c == 'f' && r.word("false", 5)) d = 0;

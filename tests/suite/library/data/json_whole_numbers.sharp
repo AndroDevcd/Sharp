@@ -1,0 +1,65 @@
+mod suite.library.data.json_whole_numbers;
+
+import ( std.testing, std.json, std.data )
+
+/**
+ * A whole number of a JSON text stays that whole number: an id above 2^53
+ * (where a `double` no longer holds every whole number) is read into a
+ * `long`, written back and kept in a json_value digit for digit.
+ */
+
+@json
+class ticket {
+    id : long = 0;
+    count : int = 0;
+    price : double = 0;
+    ids : list<long> = new list<long>();
+    maybe : long? = null;
+}
+
+tests "suite.library.data.json_whole_numbers" {
+    text : string;
+
+    before_each {
+        text = "{\"id\":9007199254740993,\"count\":7,\"price\":2.5,\"ids\":[9007199254740993,-9223372036854775808],\"maybe\":9007199254740997}";
+    }
+
+    test "a class marked @json reads and writes a long exactly" {
+        read := ticket.from_json(text);
+        expect(read.id == 9007199254740993, "a field");
+        expect(read.ids.at(0) == 9007199254740993, "an item of a list");
+        expect(read.ids.at(1) + 1 == 0 - 9223372036854775807, "the lowest long");
+        expect(read.maybe!! == 9007199254740997, "a long that may be null");
+        expect(read.count).named("a narrower field is as before").should_be(7);
+        expect(read.price).named("a decimal is as before").should_be(2.5);
+        expect(read.to_json()).named("written back digit for digit").should_be(text);
+    }
+
+    test "a parsed value keeps a whole number exactly" {
+        parsed := std.data#json.parse(text);
+        expect(parsed.member("id").as_long() == 9007199254740993, "as_long");
+        expect(parsed.member("id").is_whole_number(), "it says it is a whole number");
+        expect_false(parsed.member("price").is_whole_number());
+        expect(parsed.member("price").as_number()).named("a decimal").should_be(2.5);
+        expect(parsed.to_string()!!).named("written back digit for digit").should_be(text);
+        expect(parsed.equals_value(std.data#json.parse(text)), "equal to itself read again");
+        expect_false(parsed.member("id").equals_value(json_value.of_number(9007199254740992)));
+    }
+
+    test "a value made in the program" {
+        made := json_value.new_object();
+        made.put_number("big", 9007199254740993);
+        made.put_number("half", 0.5);
+        made.put_number("small", 3);
+        expect(made.to_string()!!).should_be("{\"big\":9007199254740993,\"half\":0.5,\"small\":3}");
+        expect(made.member("big").deep_copy().as_long() == 9007199254740993, "a copy keeps it");
+    }
+
+    test "what is not a whole number that fits a long stays a decimal" {
+        expect_false(std.data#json.parse("1.0").is_whole_number());
+        expect_false(std.data#json.parse("1e3").is_whole_number());
+        expect_false(std.data#json.parse("92233720368547758080").is_whole_number());
+        expect(std.data#json.parse("1e3").as_long()).named("... and as_long still gives a whole one").should_be(1000);
+        expect_throws<json_exception>() { ticket.from_json("{\"id\":1.5}"); };
+    }
+}
