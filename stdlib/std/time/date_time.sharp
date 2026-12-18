@@ -305,6 +305,8 @@ class date_time {
     def operator+(amount: duration): date_time { return plus(amount); }
     /** date_time - duration, as `minus` */
     def operator-(amount: duration): date_time { return minus(amount); }
+    /** later - earlier: the time between the two, as `earlier.until(later)` (negative when `other` is the later one) */
+    def operator-(other: date_time): duration { return other.until(self); }
 
     /** a hash that is the same for equal values */
     override def hash_code() : long {
@@ -343,6 +345,28 @@ class date_time {
         result : date_time = read_from(r);
         r.expect_end();
         return result;
+    }
+
+    /**
+     * The text of this date-time in `pattern`, the letters of date_time_formatter:
+     * `at.format("d MMM yyyy HH:mm")` gives "29 Feb 2024 13:45". For a pattern used many times keep a
+     * date_time_formatter.of_pattern(pattern) instead.
+     *
+     * @throws date_time_exception when the pattern is not valid or asks for an offset, which a date_time does not have
+     */
+    def format(pattern: string): string {
+        return date_time_formatter.of_pattern(pattern).format(self);
+    }
+
+    /**
+     * Reads `text` in the shape of `pattern` (the letters of
+     * date_time_formatter), the opposite of `format(pattern)`.
+     *
+     * @throws date_time_exception when the pattern is not valid, the text
+     *         does not match it, or it does not hold a whole date (a pattern without time letters gives 00:00:00)
+     */
+    static def parse(text: string, pattern: string): date_time {
+        return date_time_formatter.of_pattern(pattern).parse_date_time(text);
     }
 
     /** reads a date-time at the cursor of `r` and leaves the cursor after it */

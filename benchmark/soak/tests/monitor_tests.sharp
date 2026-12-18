@@ -165,7 +165,7 @@ tests "soak.monitor" {
             expect(run.loads.at(1).window_s).should_be(12);
             expect(run.loads.at(1).failed_in).should_be(2);
             expect(run.loads.at(1).timeouts_in).should_be(2);
-            expect(run.loads.at(0).actions.at_or_default("feed", 0)).should_be(4500);
+            expect(run.loads.at(0).actions.get_or("feed", 0)).should_be(4500);
         }
 
         test "events are kept, newest last, and only the newest ones when there are very many" {
@@ -325,8 +325,8 @@ tests "soak.monitor" {
             expect(more.gc_slow_pauses).should_be(2);
             expect(more.srv_p50).should_be(0.25);
             expect(more.srv_max).should_be(7.25);
-            expect(more.status.at_or_default("404", 0)).should_be(14);
-            expect(more.status.at_or_default("5xx", 0)).should_be(1);
+            expect(more.status.get_or("404", 0)).should_be(14);
+            expect(more.status.get_or("5xx", 0)).should_be(1);
             expect_true(run.has_server_latency());
             expect_true(run.has_gc_window());
             expect_true(run.has_slow_pauses());

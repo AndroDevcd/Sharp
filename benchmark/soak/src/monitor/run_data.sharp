@@ -452,7 +452,7 @@ class soak_run {
         sum : long = 0;
         names := codes.keys();
         for(i : long = 0; i < names.size(); i++) {
-            if(names.at(i).starts_with(first)) { sum = sum + codes.at_or_default(names.at(i), 0); }
+            if(names.at(i).starts_with(first)) { sum = sum + codes.get_or(names.at(i), 0); }
         }
         return sum;
     }
@@ -619,7 +619,7 @@ class soak_run {
         }
         said : string = "";
         for(i : long = 0; i < sizeof(ordered); i++) {
-            said = said + (i > 0 ? "   " : "") + ordered[i] + ": " + chart_text.number(codes.at_or_default(ordered[i], 0));
+            said = said + (i > 0 ? "   " : "") + ordered[i] + ": " + chart_text.number(codes.get_or(ordered[i], 0));
         }
         return said;
     }
@@ -637,9 +637,9 @@ class soak_run {
         for(i : long = 0; i < names.size(); i++) {
             row := new action_row();
             row.name = names.at(i);
-            row.count = last.actions.at_or_default(row.name, 0);
-            row.p50 = last.action_p50.at_or_default(row.name, 0 - 1);
-            row.p99 = last.action_p99.at_or_default(row.name, 0 - 1);
+            row.count = last.actions.get_or(row.name, 0);
+            row.p50 = last.action_p50.get_or(row.name, 0 - 1);
+            row.p99 = last.action_p99.get_or(row.name, 0 - 1);
             rows[i] = row;
         }
         for(i : long = 1; i < sizeof(rows); i++) {

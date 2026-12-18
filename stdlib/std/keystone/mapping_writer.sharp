@@ -98,8 +98,8 @@ class mapping_writer {
         converting : converter_pair? = converter_table.find(one.type);
         if(converting != null) { plain = column_kinds.without_mark(converting!!.db_type.source); }
         value : string = "";
-        if(one.kind == "int") { value = `row.whole($name) as $plain`; }
-        else if(one.kind == "real") { value = `row.number($name)`; }
+        if(one.kind == "int") { value = `row.integer($name) as $plain`; }
+        else if(one.kind == "real") { value = `row.float($name)`; }
         else if(one.kind == "text") { value = `row.text($name)`; }
         else if(one.kind == "bool") { value = `row.flag($name)`; }
         else if(one.kind == "bytes") {
@@ -125,8 +125,8 @@ class mapping_writer {
 
     /** what a column's value is as the text that keys a group: the parent's and the child's agree whatever the kind */
     private static def key_bind(column: stored_column, row: string, name: string) : string {
-        if(column.kind == "int") { return `s.with($row.whole($name));`; }
-        if(column.kind == "real") { return `s.with($row.number($name));`; }
+        if(column.kind == "int") { return `s.with($row.integer($name));`; }
+        if(column.kind == "real") { return `s.with($row.float($name));`; }
         return `s.with($row.text($name));`;
     }
 

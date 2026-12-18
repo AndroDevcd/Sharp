@@ -1,0 +1,188 @@
+mod std.data;
+
+import ( std.io, std.reflect )
+
+/**
+ * CSV FILES IN ONE LINE
+ *
+ *      class person { name : string = ""; age : long = 0; member : bool = false; }
+ *
+ *      people := csv.read<person>(new file("people.csv"));                     // list<person>: the header row names the fields
+ *      csv.write(new file("adults.csv"), people.filter { it.age >= 18 });      // a header of the field names, a row per object
+ *
+ *      foreach(row in csv.rows(new file("people.csv"))) {                      // without a class: the rows themselves
+ *          println(row["name"] + " is " + row[1]);                         // by column name, or by position
+ *      }
+ *
+ *      rows := csv.rows(new file("export.csv"), separator: ';', trim: true);   // what is not the usual, by name
+ *
+ * The settings, all with the usual value when they are not given:
+ *
+ *      separator: ','              what stands between two fields (';' and '\t' are common)
+ *      quote: '"'                  what encloses a field that holds a separator, a line end or a quote
+ *      trim: false                 remove spaces and tabs around fields that are not in quotes
+ *      skip_empty_lines: true      a line without any character is no row
+ *      header: true                the first row holds the names of the columns
+ *
+ * These are csv_reader and csv_writer with their set_ functions called; the
+ * format is described there. For a file too large to hold, read it a row at
+ * a time: csv_reader's has_next() / next_row().
+ *
+ *      Python comparison: csv.DictReader and csv.DictWriter, with the rows typed.
+ */
+class csv {
+    /**
+     * Every row of the file, in order: a list, so it can be walked with
+     * `foreach`, counted and indexed. The whole file is read and every row
+     * made before this returns - a `foreach` asks for all of its items at
+     * once, so there is no reading as the loop goes (for that: csv_reader).
+     *
+     * With `header` (the usual) the first row is the names of the columns and
+     * is not among the rows given back: every row knows the names, so
+     * `row["name"]` is its field in that column. Without it the first row is
+     * a row like the others and fields are asked for by position, `row[0]`.
+     * A file without rows gives an empty list.
+     *
+     * Throws io_exception when the file cannot be read, csv_exception for
+     * malformed text or settings that cannot work (csv_reader).
+     */
+    static def rows(source: file, separator: char = ',', quote: char = '"', trim: bool = false,
+                    skip_empty_lines: bool = true, header: bool = true) : list<csv_row> {
+        reader := reader_of(source, separator, quote, trim, skip_empty_lines);
+        if(header && reader.has_next()) { reader.read_header(); }
+        return reader.read_all();
+    }
+
+    /**
+     * Every row of the file as an object of `t`, made with t's constructor
+     * without parameters and filled as json.to<t>() and SQLite's all<t>()
+     * fill objects: a column fills the field of its name (the column
+     * `created_at` fills created_at or createdAt), its text read as what the
+     * field holds - a number, true / false (or 1 / 0), a text, the name of an
+     * enum value.
+     *
+     *      a column no field has the name of       is left out
+     *      a field no column has the name of       keeps the value the class gives it
+     *      an empty field of the file              leaves the field as the class made it
+     *      a row shorter than the header           the fields of the missing columns keep their values
+     *      text that is not what the field holds   csv_exception: the row (counted from 1, the header included),
+     *                                              the column and the text ("abc" for a number)
+     *
+     * Without `header` the file has no row of names: the columns are taken
+     * for the fields of `t` in the order they are written in the class.
+     *
+     * Throws io_exception when the file cannot be read, csv_exception for
+     * malformed text.
+     */
+    static def read<t>(source: file, separator: char = ',', quote: char = '"', trim: bool = false,
+                       skip_empty_lines: bool = true, header: bool = true) : list<t> {
+        reflects<t>();
+        reader := reader_of(source, separator, quote, trim, skip_empty_lines);
+        found := new list<t>();
+        names : list<string>;
+        if(!header) { names = field_names(reflect.of<t>()); }
+        else if(reader.has_next()) { names = reader.read_header(); }
+        else { return found; }
+
+        columns : long = names.size();
+        while(reader.has_next()) {
+            fields := reader.next_fields();
+            given := json_value.new_object();
+            count : long = fields.size();
+            if(count > columns) { count = columns; }
+            for(i : long = 0; i < count; i++) {
+                text : string = fields.at(i);
+                if(text.size() > 0) { given.put_string(names.at(i), text); }
+            }
+            made := new t();
+            try {
+                json_objects.fill_top(made, given);
+            } catch(problem: json_exception) {
+                // which column was it? Each one alone, into an object that is thrown away
+                for(i : long = 0; i < count; i++) {
+                    text : string = fields.at(i);
+                    if(text.size() == 0) { continue; }
+                    alone := json_value.new_object();
+                    alone.put_string(names.at(i), text);
+                    try {
+                        json_objects.fill_top(new t(), alone);
+                    } catch(same: json_exception) {
+                        throw new csv_exception("csv: row " + reader.get_rows_read() + ", column `" + names.at(i) + "`: \"" + text
+                            + "\" cannot be read (" + same.get_message() + ")");
+                    }
+                }
+                throw new csv_exception("csv: row " + reader.get_rows_read() + ": " + problem.get_message());
+            }
+            found.add(made);
+        }
+        return found;
+    }
+
+    /**
+     * Replace the content of the file with one row per object of `items`,
+     * under a header row of the names of t's fields (in the order they are
+     * written in the class; `header: false` leaves the header row out). What
+     * csv.read<t>() reads back.
+     *
+     * A field is written as json.of() would give it, without the quotes of
+     * json: a text as it is, a number the short way (3, 0.5), true / false,
+     * an enum value by its name, nothing for null. CSV is flat: a field that
+     * holds an object or a list is written as its json text, and is not read
+     * back by csv.read<t>(). Fields are put in quotes where they need them
+     * (csv_writer).
+     *
+     * Throws io_exception when the file cannot be written, csv_exception
+     * for settings that cannot work.
+     */
+    static def write<t>(target: file, items: list<t>, separator: char = ',', quote: char = '"', header: bool = true) {
+        reflects<t>();
+        names := field_names(reflect.of<t>());
+        out := new csv_writer();
+        if(quote != '"') { out.set_quote(quote); }
+        if(separator != ',') { out.set_separator(separator); }
+        if(header) { out.write_row(names); }
+        columns : long = names.size();
+        total : long = items.size();
+        for(i : long = 0; i < total; i++) {
+            shown : json_value = json_objects.value_of(items.at(i), 0);
+            for(k : long = 0; k < columns; k++) {
+                out.write_field(text_of(shown.find(names.at(k))));
+            }
+            out.end_row();
+        }
+        out.save(target);
+    }
+
+    /** a reader of the file's text with these settings */
+    private static def reader_of(source: file, separator: char, quote: char, trim: bool, skip_empty_lines: bool) : csv_reader {
+        reader := new csv_reader(source.read_text());
+        // (the quote first: a reader that still had '"' as its quote would refuse '"' as the separator)
+        if(quote != '"') { reader.set_quote(quote); }
+        if(separator != ',') { reader.set_separator(separator); }
+        reader.set_trim(trim);
+        reader.set_skip_empty_lines(skip_empty_lines);
+        return reader;
+    }
+
+    /** the names of the fields an object of the class has, in the order they are written */
+    private static def field_names(shape: class_info) : list<string> {
+        names := new list<string>();
+        all := shape.open().fields();
+        for(i : long = 0; i < all.size(); i++) {
+            name : string = all.at(i).name;
+            if(!names.contains(name)) { names.add(name); }
+        }
+        return names;
+    }
+
+    /** one field of an object, as json holds it, as the text of a CSV field */
+    private static def text_of(value: json_value?) : string {
+        if(value == null || value!!.is_null()) { return ""; }
+        if(value!!.is_string()) { return value!!.as_string(); }
+        if(value!!.is_bool()) {
+            if(value!!.as_bool()) { return "true"; }
+            return "false";
+        }
+        return value!!.to_string()!!;
+    }
+}

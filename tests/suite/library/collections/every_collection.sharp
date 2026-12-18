@@ -1,0 +1,59 @@
+mod suite.library.collections.every_collection;
+
+import ( std.testing, std.collections )
+
+/**
+ * The functions that only walk the elements (filter, map, count, fold,
+ * sorted_by, join ...) are functions of every collection, not of a list
+ * alone; what they make is a list.
+ */
+tests "suite.library.collections.every_collection" {
+
+    test "on a set, without making a list first" {
+        tags := new hash_set<string>();
+        tags.add("xa");
+        tags.add("yb");
+        tags.add("xc");
+        expect(tags.filter { it.starts_with("x") }.size()).named("filter").should_be(2);
+        expect(tags.map { it.length() }.size()).named("map: the block's type is worked out").should_be(3);
+        expect(tags.count { it.ends_with("b") }).named("count with a block").should_be(1);
+        expect(tags.any { it == "yb" }, "any");
+        expect(tags.sorted_by_text { it }.join(" ")).named("sorted, then join").should_be("xa xc yb");
+        expect(tags.fold<long>(0) { sum, it -> sum + it.length() }).named("fold").should_be(6);
+    }
+
+    test "on the other collections" {
+        line := new linked_list<long>();
+        line.add(5);
+        line.add(7);
+        ends := new deque<long>();
+        ends.add_last(9);
+        ends.add_last(4);
+        expect(line.sum_of { it }).named("a linked_list: sum_of").should_be(12);
+        expect(line.count { it > 5 }).named("a linked_list: count (it keeps a count of its own inside)").should_be(1);
+        expect(ends.sorted_by { it }.at(0)).named("a deque: sorted_by").should_be(4);
+        expect(ends.first { it < 9 }).named("a deque: first with a block").should_be(4);
+        expect(ends.to_list().size()).named("to_list").should_be(2);
+    }
+
+    test "a list has them as before, beside its own" {
+        numbers := list_of<long>(3, 1, 2);
+        expect(numbers.first()).named("its own first()").should_be(3);
+        expect(numbers.first { it < 3 }).named("first with a block").should_be(1);
+        expect(numbers.count()).named("count()").should_be(3);
+        expect(numbers.filter { it > 1 }.join(",")).named("filter, join").should_be("3,2");
+    }
+
+    test "join" {
+        expect(list_of("a", "b", "c").join(", ")).named("text").should_be("a, b, c");
+        expect(list_of<long>(1, 2, 3).join("-")).named("numbers as their digits").should_be("1-2-3");
+        expect(list_of("a", "b").join("+") { it + it }).named("with a block for each").should_be("aa+bb");
+        expect(new list<string>().join(", ")).named("of nothing").should_be("");
+    }
+
+    test "list_of" {
+        expect(list_of(1, 2, 3).size()).named("values").should_be(3);
+        expect(list_of("b,a".split(",")).sorted().join("")).named("one array is the values").should_be("ab");
+        expect(list_of<string>().size()).named("none").should_be(0);
+    }
+}

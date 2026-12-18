@@ -83,7 +83,7 @@ tests "suite.library.keystone.converters" {
 
     test "a converted type is stored as what the converter makes of it" {
         id := data.invoices().add(invoice_of(1250, "march"));
-        expect(data.connection().sql("select total from invoice").first_row()!!.whole_at(0)).should_be(1250);
+        expect(data.connection().sql("select total from invoice").first_row()!!.integer_at(0)).should_be(1250);
         expect(data.connection().sql("select label from invoice").text()).should_be("march");
         back := data.invoices().find(id)!!;
         expect(back.total.cents).should_be(1250);

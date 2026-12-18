@@ -293,6 +293,28 @@ class time_of_day {
         return result;
     }
 
+    /**
+     * The text of this time in `pattern`, the letters of date_time_formatter:
+     * `at.format("h:mm a")` gives "1:45 PM". For a pattern used many times keep a
+     * date_time_formatter.of_pattern(pattern) instead.
+     *
+     * @throws date_time_exception when the pattern is not valid or asks for a date or an offset, which a time of day does not have
+     */
+    def format(pattern: string): string {
+        return date_time_formatter.of_pattern(pattern).format(self);
+    }
+
+    /**
+     * Reads `text` in the shape of `pattern` (the letters of
+     * date_time_formatter), the opposite of `format(pattern)`.
+     *
+     * @throws date_time_exception when the pattern is not valid, the text
+     *         does not match it, or it does not hold the hour
+     */
+    static def parse(text: string, pattern: string): time_of_day {
+        return date_time_formatter.of_pattern(pattern).parse_time(text);
+    }
+
     /** reads a time at the cursor of `r` and leaves the cursor after it (shared with date_time) */
     static def read_from(r: time_text_reader): time_of_day {
         hour : long = r.read_digits(2, 2);

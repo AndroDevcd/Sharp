@@ -52,6 +52,16 @@ def eprintln(data: double) { write_out(text_of(data), true, true); }
 // (println of a `double_ref` object is the printable one: its to_string)
 def print(data: double) { write_number(data, false, false); }
 
+/**
+ * A whole number (an `int`, a `long` and the smaller kinds come here): every digit of it, also
+ * above 2^53, where a `double` no longer holds each whole number - println(9007199254740993)
+ * prints 9007199254740993.
+ */
+def print(data: long) { write_whole(data, false, false); }
+def println(data: long) { write_whole(data, true, false); }
+def eprint(data: long) { write_out(whole_text(data), false, true); }
+def eprintln(data: long) { write_out(whole_text(data), true, true); }
+
 
 // (an enum is printable: its name)
 def print(o: printable?) { write_out(text_of(o), false, false); }
@@ -106,6 +116,24 @@ local def write_number(data: double, line_end: bool, to_error: bool) {
         return;
     }
     write_out(text_of(data), line_end, to_error);
+}
+
+/**
+ * A whole number: as write_number as long as a decimal holds it exactly (up to 2^53: the runtime
+ * prints it with no text made), its digits as a text beyond that.
+ */
+local def write_whole(data: long, line_end: bool, to_error: bool) {
+    if(data < 9007199254740992 && data > -9007199254740992 && replacements.find<console_device>() == null) {
+        vm_write_number(data);
+        if(line_end) { vm_write_line_end(); }
+        return;
+    }
+    write_out(whole_text(data), line_end, to_error);
+}
+
+/** the digits of a whole number, every one of them (`"" + ` a long does not go through a decimal) */
+local def whole_text(data: long) : char[]? {
+    return ("" + data).data;
 }
 
 local def text_of(flag: bool) : char[]? {

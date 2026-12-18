@@ -112,6 +112,27 @@ mutate file {
     }
 
     /**
+     * `/` joins paths: the file or directory `child_name` inside this one,
+     * as child(child_name) gives it.
+     *
+     *     log := home / "logs" / "app.txt";
+     *
+     * Throws nullptr_exception when child_name is empty.
+     */
+    def operator/(child_name: string) : file {
+        return child(child_name);
+    }
+
+    /**
+     * `/` with a file on the right: its path below this one. `below` is
+     * meant to be a relative path ("logs/app.txt"); the two paths are joined
+     * as they are.
+     */
+    def operator/(below: file) : file {
+        return child(below.path);
+    }
+
+    /**
      * The file `other_name` in the same directory as this one. For a path
      * without a parent ("a.txt") that is just `other_name`.
      *

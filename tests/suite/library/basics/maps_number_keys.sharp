@@ -55,9 +55,9 @@ tests "suite.library.basics.maps_number_keys" {
         test "number keys and number values: counting" {
             counts := new hash_map<long, long>();
             for(i : long = 0; i < 30; i++) { counts.update(i % 3, 0) { old -> old + 1 }; }
-            expect(counts.at_or_default(0, 0)).should_be(10);
-            expect(counts.at_or_default(2, 0)).should_be(10);
-            expect(counts.at_or_default(7, 0)).should_be(0);
+            expect(counts.get_or(0, 0)).should_be(10);
+            expect(counts.get_or(2, 0)).should_be(10);
+            expect(counts.get_or(7, 0)).should_be(0);
         }
         test "other number types: int, uchar, decimal" {
             small := new hash_map<int, string>();

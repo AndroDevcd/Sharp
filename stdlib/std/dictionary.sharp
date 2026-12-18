@@ -19,7 +19,7 @@ mod std;
  * and, without an exception when the key is missing:
  *
  *     ages.at("dee");                              // null
- *     ages.at_or_default("dee", 0);                // 0
+ *     ages.get_or("dee", 0);                       // 0
  *     ages.contains_key("dee");                    // false
  *
  *     ages.remove("bob");
@@ -146,7 +146,7 @@ class dictionary<k, v> : loopable<pair<k,v> > {
     }
 
     /** the value of a key, or `fallback` when the dictionary does not have the key */
-    def at_or_default(key: k, fallback: v) : v {
+    def get_or(key: k, fallback: v) : v {
         found := entry_of(key, code_of(key));
         if(found == null) { return fallback; }
         return found!!.value;

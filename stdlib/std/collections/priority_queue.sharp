@@ -38,7 +38,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
     /** the heap; heap[0] is the smallest element */
     private heap : T[]?;
     /** number of elements */
-    private count : long;
+    private item_count : long;
     /** negative: first argument comes out first; see the class comment */
     private compare : (T, T)(double);
 
@@ -51,32 +51,32 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      */
     priority_queue(compare: (T, T)(double)) {
         heap = new T[default_capacity];
-        count = 0;
+        item_count = 0;
         self->compare = compare;
     }
 
     /** Number of elements. O(1). */
     def size() : long {
-        return count;
+        return item_count;
     }
 
     /** true when there are no elements. O(1). */
     def is_empty() : bool {
-        return count == 0;
+        return item_count == 0;
     }
 
     /** Add an element. O(log n). */
     def add(element: T) {
-        if(count == sizeof(heap)) {
-            bigger := new T[count * 2];
-            for(i : long = 0; i < count; i++)
+        if(item_count == sizeof(heap)) {
+            bigger := new T[item_count * 2];
+            for(i : long = 0; i < item_count; i++)
                 bigger[i] = heap[i];
             heap = bigger;
         }
 
-        heap[count] = element;
-        sift_up(heap!!, count);
-        count++;
+        heap[item_count] = element;
+        sift_up(heap!!, item_count);
+        item_count++;
     }
 
     /** Add every element of a `list`. O(m log n) for m new elements. */
@@ -92,14 +92,14 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      * @throws no_such_element_exception when the queue is empty
      */
     def peek() : T {
-        if(count == 0)
+        if(item_count == 0)
             throw new no_such_element_exception("priority_queue: peek called on an empty queue");
         return heap[0];
     }
 
     /** The smallest element, or null when the queue is empty. O(1). */
     def peek_or_null() : T? {
-        if(count == 0) return null;
+        if(item_count == 0) return null;
         return heap[0];
     }
 
@@ -109,14 +109,14 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      * @throws no_such_element_exception when the queue is empty
      */
     def poll() : T {
-        if(count == 0)
+        if(item_count == 0)
             throw new no_such_element_exception("priority_queue: poll called on an empty queue");
         return remove_slot(0);
     }
 
     /** Remove and return the smallest element, or return null when the queue is empty. O(log n). */
     def poll_or_null() : T? {
-        if(count == 0) return null;
+        if(item_count == 0) return null;
         return remove_slot(0);
     }
 
@@ -126,7 +126,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      * @return true when an element was removed, false when there was none
      */
     def remove(element: T) : bool {
-        for(i : long = 0; i < count; i++) {
+        for(i : long = 0; i < item_count; i++) {
             if(heap[i] == element) {
                 remove_slot(i);
                 return true;
@@ -137,7 +137,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
 
     /** true when an element equals `element`. O(n). */
     def contains(element: T) : bool {
-        for(i : long = 0; i < count; i++) {
+        for(i : long = 0; i < item_count; i++) {
             if(heap[i] == element) return true;
         }
         return false;
@@ -146,7 +146,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
     /** Remove every element. O(1). */
     def clear() {
         heap = new T[default_capacity];
-        count = 0;
+        item_count = 0;
     }
 
     /**
@@ -155,13 +155,13 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      */
     def to_sorted_array() : T[] {
         // work on a copy of the heap: take the smallest off n times
-        scratch := new T[count];
-        for(i : long = 0; i < count; i++)
+        scratch := new T[item_count];
+        for(i : long = 0; i < item_count; i++)
             scratch[i] = heap[i];
 
-        result := new T[count];
-        remaining : long = count;
-        for(i : long = 0; i < count; i++) {
+        result := new T[item_count];
+        remaining : long = item_count;
+        for(i : long = 0; i < item_count; i++) {
             result[i] = scratch[0];
             remaining--;
             scratch[0] = scratch[remaining];
@@ -189,7 +189,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      * is what `foreach` uses. O(n log n).
      */
     override def get_elements() : T[]? {
-        if(count == 0) return null;
+        if(item_count == 0) return null;
         return to_sorted_array();
     }
 
@@ -204,14 +204,14 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      */
     private def remove_slot(index: long) : T {
         removed := heap[index];
-        count--;
-        if(index < count) {
-            heap[index] = heap[count];
-            sift_down(heap!!, count, index);
+        item_count--;
+        if(index < item_count) {
+            heap[index] = heap[item_count];
+            sift_down(heap!!, item_count, index);
             sift_up(heap!!, index);
         }
         excuse nothing : T;
-        heap[count] = nothing;      // drop the reference so the element can be collected
+        heap[item_count] = nothing;      // drop the reference so the element can be collected
         return removed;
     }
 

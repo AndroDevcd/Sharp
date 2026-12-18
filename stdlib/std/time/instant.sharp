@@ -180,6 +180,8 @@ class instant {
     def operator+(amount: duration): instant { return plus(amount); }
     /** instant - duration, as `minus` */
     def operator-(amount: duration): instant { return minus(amount); }
+    /** later - earlier: the time between the two, as `earlier.until(later)` (negative when `other` is the later one) */
+    def operator-(other: instant): duration { return other.until(self); }
 
     /** a hash that is the same for equal instants */
     override def hash_code() : long {

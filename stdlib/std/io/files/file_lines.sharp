@@ -1,0 +1,126 @@
+mod std.io;
+
+/**
+ * The lines of a file, read from the file as they are asked for: what
+ * `f.lines()` gives.
+ *
+ *     foreach(line in f.lines()) { println(line); }
+ *
+ *     f.lines().for_each { line -> total += line.size(); };
+ *
+ *     lines := f.lines();
+ *     header := lines.next();                   // the first line; the rest is not read
+ *     lines.close();
+ *
+ * The file is opened at the first line asked for and read a block at a
+ * time, so for_each and next() hold one line (and one block of the file)
+ * however large the file is.
+ *
+ * `foreach` is different: a foreach loop walks an array, so it asks for all
+ * remaining lines at once (get_elements). Those are read line by line,
+ * without the text of the whole file beside them, and the file is closed
+ * BEFORE the first turn of the loop - leaving the loop early or throwing in
+ * it leaves nothing open - but all lines are in memory while it runs. For a
+ * file too large for that use for_each or next().
+ *
+ * A line ends with "\n" or "\r\n"; the line end is not part of the string.
+ * A line end at the very end of the file does not make another, empty
+ * line. An empty file has no lines.
+ *
+ * Throws io_exception at the first line when the file cannot be opened (it
+ * does not exist, it is a directory). Not thread safe.
+ */
+class file_lines : loopable<string> {
+    private source : file;
+    private stream : file_stream? = null;
+    private finished : bool = false;
+
+    file_lines(source: file) {
+        self->source = source;
+    }
+
+    /**
+     * The next line, or null when there are no more: the file is closed
+     * then. After close() it is null as well.
+     *
+     * Throws io_exception when the file cannot be opened or read (and
+     * closes it).
+     */
+    def next() : string? {
+        if(finished) { return null; }
+        if(stream == null) {
+            finished = true;
+            if(!source.exists()) {
+                throw new io_exception("file not found: " + source.path);
+            }
+            if(source.is_directory()) {
+                throw new io_exception("cannot read a directory: " + source.path);
+            }
+            stream = file_stream.open(source.path, "r");
+            finished = false;
+        }
+        line : string? = null;
+        try {
+            line = stream!!.read_line();
+        } catch(e: io_exception) {
+            close();
+            throw e;
+        }
+        if(line == null) { close(); }
+        return line;
+    }
+
+    /**
+     * Call `action` with each remaining line, one after the other; only
+     * the line at hand is in memory. Returns how many lines there were. The
+     * file is closed when the last line was given, and also when `action`
+     * throws.
+     */
+    def for_each(action: (string)()) : long {
+        count : long = 0;
+        try {
+            line := next();
+            while(line != null) {
+                action(line!!);
+                count++;
+                line = next();
+            }
+        } finally {
+            close();
+        }
+        return count;
+    }
+
+    /**
+     * Makes `foreach(line in f.lines())` work: all remaining lines as an
+     * array (null when there are none). The file is read to its end and
+     * closed before this returns.
+     */
+    override def get_elements() : string[]? {
+        rest := new list<string>();
+        try {
+            line := next();
+            while(line != null) {
+                rest.add(line!!);
+                line = next();
+            }
+        } finally {
+            close();
+        }
+        return rest.get_elements();
+    }
+
+    /** let go of the file: next() gives null from here on. Closing twice is fine. */
+    def close() {
+        finished = true;
+        if(stream != null) {
+            stream!!.close();
+            stream = null;
+        }
+    }
+
+    /** true while the file is held open: a line was read, and neither the end was reached nor close() called */
+    def is_open() : bool {
+        return stream != null;
+    }
+}

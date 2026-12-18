@@ -40,7 +40,7 @@ def plan_of(version: long, shape: schema_shape) : keystone_plan {
 }
 
 def version_of(db: sqlite) : long {
-    return db.sql("pragma user_version").first_row()!!.whole_at(0);
+    return db.sql("pragma user_version").first_row()!!.integer_at(0);
 }
 
 tests "suite.library.keystone.opening" {
@@ -85,12 +85,12 @@ tests "suite.library.keystone.opening" {
             db.run("insert into owner (a, b) values (1, 'k')");
             db.run("insert into child (owner_a, owner_b) values (1, 'k')");
             db.run("delete from owner");                                // cascades: foreign keys are ON
-            expect(db.sql("select count(*) from child").number()).should_be(0);
+            expect(db.sql("select count(*) from child").integer()).should_be(0);
         }
 
         test "foreign keys are on once it is open" {
             db := keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
-            expect(db.sql("pragma foreign_keys").number()).should_be(1);
+            expect(db.sql("pragma foreign_keys").integer()).should_be(1);
         }
 
         test "version 0 is refused" {
@@ -136,7 +136,7 @@ tests "suite.library.keystone.opening" {
             plan := plan_of(1, users_v1()).migrating(false, false, true, true);
             db := keystone_opening.open(engine, "app.db", plan);
             expect(version_of(db)).should_be(1);
-            expect(db.sql("select count(*) from user").number()).should_be(0);
+            expect(db.sql("select count(*) from user").integer()).should_be(0);
         }
     }
 
@@ -217,7 +217,7 @@ tests "suite.library.keystone.opening" {
             keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
             db := keystone_opening.open(engine, "app.db", plan_of(2, users_v2()).migrating(false, false, true, true));
             expect(version_of(db)).should_be(2);
-            expect(db.sql("select count(*) from user").number()).should_be(0);
+            expect(db.sql("select count(*) from user").integer()).should_be(0);
         }
     }
 
@@ -259,7 +259,7 @@ tests "suite.library.keystone.opening" {
             shape := users_v1();
             shape.tables.at(0).add(new column_shape("age", "INTEGER", true).with_default("18"));
             db := keystone_opening.open(engine, "app.db", plan_of(2, shape).migrating(true, false, false, true));
-            expect(db.sql("select age from user").number()).should_be(18);
+            expect(db.sql("select age from user").integer()).should_be(18);
         }
 
         test "a renamed column keeps its values" {
@@ -288,7 +288,7 @@ tests "suite.library.keystone.opening" {
             table.add(new column_shape("name", "TEXT", false));
             db := keystone_opening.open(engine, "app.db", plan_of(2, new schema_shape().add(table)).migrating(true, false, false, true));
             db.run("insert into user (name) values (null)");
-            expect(db.sql("select count(*) from user").number()).should_be(2);
+            expect(db.sql("select count(*) from user").integer()).should_be(2);
             expect(db.sql("select name from user where id = 1").text()).should_be("ann");
         }
 

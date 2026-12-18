@@ -209,10 +209,10 @@ class sqlite_rate_store : rate_store, rate_fillable {
 
     private static def counter_from(row: sql_row, fresh: string, start: string, count: string, prev: string) : rate_counter {
         c := new rate_counter();
-        c.fresh = row.whole(fresh) != 0;
-        c.start = row.whole(start);
-        c.count = row.whole(count);
-        c.prev = row.whole(prev);
+        c.fresh = row.integer(fresh) != 0;
+        c.start = row.integer(start);
+        c.count = row.integer(count);
+        c.prev = row.integer(prev);
         return c;
     }
 
@@ -227,7 +227,7 @@ class sqlite_rate_store : rate_store, rate_fillable {
                 if(row != null) {
                     entry.long_window = counter_from(row!!, "long_fresh", "long_start", "long_count", "long_prev");
                     entry.burst = counter_from(row!!, "burst_fresh", "burst_start", "burst_count", "burst_prev");
-                    entry.burst_logged = row!!.whole("burst_logged");
+                    entry.burst_logged = row!!.integer("burst_logged");
                 }
                 entry.keep_ms = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
                 result = rate_algorithm.check(entry, rule, weight, now_ms);
@@ -271,7 +271,7 @@ class sqlite_rate_store : rate_store, rate_fillable {
 
     override def size() : long {
         count : long = 0;
-        lock(self) { count = db.sql("select count(*) from rate_limit_counters").number(); }
+        lock(self) { count = db.sql("select count(*) from rate_limit_counters").integer(); }
         return count;
     }
 

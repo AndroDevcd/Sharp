@@ -55,11 +55,11 @@ tests "suite.library.basics.maps" {
 
     // ---- a new map has no buckets until its first entry: everything works on it all the same
     tests "before_the_first_entry" {
-        test "at, contains_key and at_or_default find nothing" {
+        test "at, contains_key and get_or find nothing" {
             empty := new hash_map<string, long>();
             expect_true(empty.at("ann") == null);
             expect_false(empty.contains_key("ann"));
-            expect(empty.at_or_default("ann", 7)).should_be(7);
+            expect(empty.get_or("ann", 7)).should_be(7);
         }
         test "remove, take and contains_value find nothing" {
             empty := new hash_map<string, int_ref>();
@@ -87,7 +87,7 @@ tests "suite.library.basics.maps" {
             counts.set_threshold(0.5);
             for(i : long = 0; i < 40; i++) { counts.put(i, i * 2); }
             expect(counts.size()).should_be(40);
-            expect(counts.at_or_default(39, 0)).should_be(78);
+            expect(counts.get_or(39, 0)).should_be(78);
         }
         test "update and put_if_absent make the buckets too" {
             counts := new hash_map<string, long>();

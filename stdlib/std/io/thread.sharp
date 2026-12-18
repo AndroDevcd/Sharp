@@ -4,7 +4,8 @@ import (
     platform.kernel,
     std,
     std.di,
-    std.io.fiber
+    std.io.fiber,
+    std.time
 )
 
 public class thread {
@@ -105,6 +106,27 @@ public class thread {
         return start(null);
     }
 
+    /**
+     * Make a thread that runs `block` and start it; the thread is given back, to join() it or ask it things.
+     *
+     *     t := thread.start { work(); };
+     *     w := thread.start(name: "indexer") { index(); };
+     *     t.join();
+     *
+     * The block may use the variables around it. `name` is the thread's name, `daemon` says the
+     * program does not wait for it at its end. The thread's exit code is 0 when the block comes to
+     * its end. The constructors and start(args) are the long form: a main that takes arguments and
+     * gives an exit code, a stack size, a group.
+     */
+    public static def start(name: string = "thread", daemon: bool = false, block: ()()) : thread {
+        made := new thread(name, daemon ? 1 : 0, { args: object[] -> (int)
+            block();
+            return 0;
+        });
+        made.start(null);
+        return made;
+    }
+
 	public def suspend() : thread_result {
 	    result := vm.suspend(self);
 	    if(result == result_ok) {
@@ -164,6 +186,14 @@ public class thread {
             return;
         }
         sleep_micros(mills_time * 1000);
+    }
+
+    /**
+     * The thread does nothing for this length of time: sleep(duration.of_seconds(2)). The same
+     * as sleep(milliseconds), also in a test with a time of its own.
+     */
+    public static def sleep(time : duration) {
+        sleep(time.to_millis() as double);
     }
 
     /**

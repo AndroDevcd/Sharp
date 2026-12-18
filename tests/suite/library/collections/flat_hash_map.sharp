@@ -25,8 +25,8 @@ tests "suite.library.collections.flat_hash_map" {
         expect_true(ages.put("bob", 40));
         expect_false(ages.put("ann", 32));
         expect(ages.at("ann")!!).named("replaced").should_be(32);
-        expect(ages.at_or_default("bob", 0)).named("present").should_be(40);
-        expect(ages.at_or_default("cy", 0)).named("missing, the fallback").should_be(0);
+        expect(ages.get_or("bob", 0)).named("present").should_be(40);
+        expect(ages.get_or("cy", 0)).named("missing, the fallback").should_be(0);
         expect_true(ages.at("cy") == null);
         expect_true(ages.contains_key("bob"));
         expect_false(ages.contains_key("cy"));
@@ -120,7 +120,7 @@ tests "suite.library.collections.flat_hash_map" {
             } else if(what == 2) {
                 if(flat.remove(key) != chained.remove(key)) { wrong++; }
             } else if(what == 3) {
-                if(flat.at_or_default(key, 0 - 1) != chained.at_or_default(key, 0 - 1)) { wrong++; }
+                if(flat.get_or(key, 0 - 1) != chained.get_or(key, 0 - 1)) { wrong++; }
             } else if(what == 4) {
                 if(flat.contains_key(key) != chained.contains_key(key)) { wrong++; }
             } else {
@@ -132,7 +132,7 @@ tests "suite.library.collections.flat_hash_map" {
         expect(wrong).named("answers that differ").should_be(0);
         expect(flat.size()).named("sizes").should_be(chained.size());
         same : long = 0;
-        foreach(key in chained.keys()) { if(flat.at_or_default(key, 0 - 1) == chained.at_or_default(key, 0 - 1)) { same++; } }
+        foreach(key in chained.keys()) { if(flat.get_or(key, 0 - 1) == chained.get_or(key, 0 - 1)) { same++; } }
         expect(same).named("every key's value").should_be(chained.size());
     }
 }

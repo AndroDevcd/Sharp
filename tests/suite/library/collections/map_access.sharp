@@ -1,0 +1,154 @@
+mod suite.library.collections.map_access;
+
+import ( std.testing, std.collections )
+
+/**
+ * std - the maps read and written with brackets (`m[key]`, `m[key] = value`,
+ * `m[key] += 1`), get_or, `key in map`, and the makers set_of / map_of / pair.
+ * Every map class has a row in each test.
+ */
+
+def by_text(a: string, b: string) : double { return a.compare_to(b); }
+
+/** what the exception says when `work` throws no_such_element_exception; "" when it does not */
+def missing_message(work: ()()) : string {
+    try { work(); } catch(e: no_such_element_exception) { return e.get_message(); }
+    return "";
+}
+
+tests "suite.library.collections.map_access" {
+    hashed := new hash_map<string, long>();
+    flat := new flat_hash_map<string, long>();
+    linked := new linked_hash_map<string, long>();
+    sorted := new tree_map<string, long>(by_text);
+    table := new hash_table<string, long>();
+    literal := { as <string, long> : };
+
+    before_each {
+        hashed.clear();   hashed.put("ann", 31);
+        flat.clear();     flat.put("ann", 31);
+        linked.clear();   linked.put("ann", 31);
+        sorted.clear();   sorted.put("ann", 31);
+        table.clear();    table.put("ann", 31);
+        literal.clear();  literal.put("ann", 31);
+    }
+
+    test "map[key] gives the value of a key, a plain number as a plain number" {
+        a : long = hashed["ann"];
+        b : long = flat["ann"];
+        c : long = linked["ann"];
+        d : long = sorted["ann"];
+        e : long = table["ann"];
+        f : long = literal["ann"];
+        expect(a).named("hash_map").should_be(31);
+        expect(b).named("flat_hash_map").should_be(31);
+        expect(c).named("linked_hash_map").should_be(31);
+        expect(d).named("tree_map").should_be(31);
+        expect(e).named("hash_table").should_be(31);
+        expect(f).named("dictionary").should_be(31);
+        expect(hashed["ann"] + flat["ann"] * 2).named("used in arithmetic as it is").should_be(93);
+
+        people := new hash_map<long, string>();
+        people.put(7, "ann");
+        expect(people[7]).named("a number key, an object value").should_be("ann");
+    }
+
+    test "map[key] throws no_such_element_exception for a key that is not there, naming the key" {
+        expect(missing_message { hashed["bob"]; }).named("hash_map").should_be("the map has no key `bob`");
+        expect(missing_message { flat["bob"]; }).named("flat_hash_map").should_be("the map has no key `bob`");
+        expect(missing_message { linked["bob"]; }).named("linked_hash_map").should_be("the map has no key `bob`");
+        expect(missing_message { sorted["bob"]; }).named("tree_map").should_be("the map has no key `bob`");
+        expect(missing_message { table["bob"]; }).named("hash_table").should_be("the map has no key `bob`");
+        expect(missing_message { literal["bob"]; }).named("dictionary").should_be("the dictionary has no key `bob`");
+
+        numbered := new hash_map<long, string>();
+        expect(missing_message { numbered[12]; }).named("a number key").should_be("the map has no key `12`");
+        expect_true(hashed.at("bob") == null);
+    }
+
+    test "map[key] = value stores a new key and replaces the value of an old one" {
+        hashed["bob"] = 40;   hashed["ann"] = 32;
+        flat["bob"] = 40;     flat["ann"] = 32;
+        linked["bob"] = 40;   linked["ann"] = 32;
+        sorted["bob"] = 40;   sorted["ann"] = 32;
+        table["bob"] = 40;    table["ann"] = 32;
+        literal["bob"] = 40;  literal["ann"] = 32;
+        expect(hashed["bob"] * 100 + hashed["ann"] + hashed.size() * 10000).named("hash_map").should_be(24032);
+        expect(flat["bob"] * 100 + flat["ann"] + flat.size() * 10000).named("flat_hash_map").should_be(24032);
+        expect(linked["bob"] * 100 + linked["ann"] + linked.size() * 10000).named("linked_hash_map").should_be(24032);
+        expect(sorted["bob"] * 100 + sorted["ann"] + sorted.size() * 10000).named("tree_map").should_be(24032);
+        expect(table["bob"] * 100 + table["ann"] + table.size() * 10000).named("hash_table").should_be(24032);
+        expect(literal["bob"] * 100 + literal["ann"] + literal.size() * 10000).named("dictionary").should_be(24032);
+    }
+
+    test "map[key] += n and map[key]++ change the number of a key, and throw for a key that is not there" {
+        hashed["ann"] += 4;   hashed["ann"]++;
+        flat["ann"] += 4;     flat["ann"]++;
+        linked["ann"] += 4;   linked["ann"]++;
+        sorted["ann"] += 4;   sorted["ann"]++;
+        table["ann"] += 4;    table["ann"]++;
+        literal["ann"] += 4;  literal["ann"]++;
+        expect(hashed["ann"]).named("hash_map").should_be(36);
+        expect(flat["ann"]).named("flat_hash_map").should_be(36);
+        expect(linked["ann"]).named("linked_hash_map").should_be(36);
+        expect(sorted["ann"]).named("tree_map").should_be(36);
+        expect(table["ann"]).named("hash_table").should_be(36);
+        expect(literal["ann"]).named("dictionary").should_be(36);
+
+        expect(missing_message { hashed["new"] += 1; }).named("+= on a missing key").should_be("the map has no key `new`");
+        expect_false(hashed.contains_key("new"));
+        hashed["new"] = hashed.get_or("new", 0) + 1;
+        expect(hashed["new"]).named("the counting idiom: get_or, then store").should_be(1);
+    }
+
+    test "get_or gives the value of a key, or the fallback when the key is not there" {
+        expect(hashed.get_or("ann", 0) * 100 + hashed.get_or("bob", 7)).named("hash_map").should_be(3107);
+        expect(flat.get_or("ann", 0) * 100 + flat.get_or("bob", 7)).named("flat_hash_map").should_be(3107);
+        expect(linked.get_or("ann", 0) * 100 + linked.get_or("bob", 7)).named("linked_hash_map").should_be(3107);
+        expect(sorted.get_or("ann", 0) * 100 + sorted.get_or("bob", 7)).named("tree_map").should_be(3107);
+        expect(table.get_or("ann", 0) * 100 + table.get_or("bob", 7)).named("hash_table").should_be(3107);
+        expect(literal.get_or("ann", 0) * 100 + literal.get_or("bob", 7)).named("dictionary").should_be(3107);
+        expect_false(hashed.contains_key("bob"));
+
+        names := new hash_map<long, string>();
+        names.put(1, "one");
+        expect(names.get_or(1, "?") + names.get_or(2, "?")).named("object values").should_be("one?");
+    }
+
+    test "key in map asks for the key" {
+        expect("ann" in hashed && "bob" !in hashed, "hash_map");
+        expect("ann" in flat && "bob" !in flat, "flat_hash_map");
+        expect("ann" in linked && "bob" !in linked, "linked_hash_map");
+        expect("ann" in sorted && "bob" !in sorted, "tree_map");
+        expect("ann" in table && "bob" !in table, "hash_table");
+        expect("ann" in literal && "bob" !in literal, "dictionary");
+    }
+
+    test "set_of makes a hash_set of the values given" {
+        tags := set_of("a", "b", "a");
+        expect(tags.size()).named("a value given twice is in it once").should_be(2);
+        expect("a" in tags && "b" in tags && "c" !in tags, "holds what was given");
+        expect(tags.to_list().at(0) + tags.to_list().at(1)).named("in the order given").should_be("ab");
+
+        sizes := set_of<long>(3, 1, 2);
+        expect(sizes.size()).named("numbers, their type written").should_be(3);
+        expect_true(sizes.contains(2));
+
+        words : string[] = { "x", "y" };
+        expect(set_of(words).size()).named("from an array").should_be(2);
+    }
+
+    test "map_of makes a hash_map of the pairs given; pair() makes a pair of two values" {
+        ports := map_of(pair("http", 80), pair("https", 443), pair("http", 8080));
+        expect(ports.size()).named("a key given twice is in it once").should_be(2);
+        expect(ports["http"]).named("and keeps its later value").should_be(8080);
+        expect(ports["https"]).named("the other pair").should_be(443);
+
+        wide := map_of(pair<string, long>("http", 80), pair<string, long>("https", 443));
+        total : long = wide["http"] + wide["https"];
+        expect(total).named("the types written: plain long values").should_be(523);
+
+        made := pair(7, 2.5);
+        expect(made.first + made.second).named("pair() holds its two values").should_be(9.5);
+    }
+}

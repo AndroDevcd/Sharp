@@ -127,8 +127,8 @@ tests "hone.project_files" {
         expect_true(text.index_of("github.com/a/first") < text.index_of("github.com/z/last"));
         read := fx.files(app).read_lock();
         expect(read.size()).should_be(2);
-        expect(read.at_or_default("github.com/a/first", new lock_entry("", "", "")).version).should_be("1.2.0");
-        expect(read.at_or_default("github.com/z/last", new lock_entry("", "", "")).sha256).should_be("bb11");
+        expect(read.get_or("github.com/a/first", new lock_entry("", "", "")).version).should_be("1.2.0");
+        expect(read.get_or("github.com/z/last", new lock_entry("", "", "")).sha256).should_be("bb11");
     }
 
     test "no lock is an empty lock, a damaged one is an error" {
@@ -147,7 +147,7 @@ tests "hone.project_files" {
         links.put("github.com/a/b", "../b");
         fx.files(app).write_links(links);
         expect_true(file_utils.exists(app + "/packages.local"));
-        expect(fx.files(app).read_links().at_or_default("github.com/a/b", "")).should_be("../b");
+        expect(fx.files(app).read_links().get_or("github.com/a/b", "")).should_be("../b");
         fx.files(app).write_links(new dictionary<string, string>());
         expect_false(file_utils.exists(app + "/packages.local"));
     }

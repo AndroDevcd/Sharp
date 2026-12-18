@@ -9,7 +9,7 @@ import ( std.io, std.data, std.time )
  *
  *      pool.sql("insert into items (name, price) values (?, ?)").with("lamp").with(19.5).run();
  *      adults := pool.sql("select * from people where age >= ?").with(18).all<person>();      // list<person>
- *      count := pool.sql("select count(*) from people").whole();
+ *      count := pool.sql("select count(*) from people").integer();
  *
  *      pool.transaction { tx ->                        // all of it, or - when the block throws - none of it
  *          tx.sql("update accounts set balance = balance - ? where id = ?").with(50).with(1).run();
@@ -33,7 +33,7 @@ import ( std.io, std.data, std.time )
  *      list()          every row, as a list of db_row
  *      first_row()     the first row, or null; all<t>() / first<t>() as objects of a class of yours
  *      each { }        the block once per row (`it` is the row); the rows are not all held at once
- *      whole() / number() / text()    the first column of the first row (0 or "" when there is none or it is NULL); exists() is there a row at all
+ *      integer() / float() / text()    the first column of the first row (0 or "" when there is none or it is NULL); exists() is there a row at all
  *      timeout(ms)     give this statement that long (default: the settings' query timeout)
  *
  * ONE CONNECTION, ONE THING AT A TIME. A db_lease (what with_connection gives, and a transaction's connection) refuses a
@@ -108,13 +108,13 @@ class db_query {
         return row!!.value_at(0);
     }
 
-    def whole() : long {
+    def integer() : long {
         v : db_value? = first_value();
         if(v == null || v!!.is_null()) { return 0; }
         return v!!.as_whole();
     }
 
-    def number() : double {
+    def float() : double {
         v : db_value? = first_value();
         if(v == null || v!!.is_null()) { return 0; }
         return v!!.as_number();

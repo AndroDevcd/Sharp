@@ -20,6 +20,7 @@ ny := zone_id.of("America/New_York");
 a := zoned_date_time.of(date_time.of(2024, 3, 9, 12, 0), ny);   // 2024-03-09T12:00:00-05:00[America/New_York]
 a.plus_days(1)       // 2024-03-10T12:00:00-04:00[...]   the same time tomorrow (23 real hours)
 a.plus_hours(24)     // 2024-03-10T13:00:00-04:00[...]   24 real hours later
+a.plus_days(1) - a   // 23h                              one moment minus another: the real time between them
 a.with_zone_same_instant(zone_id.of("Europe/Paris"))      // 2024-03-09T18:00:00+01:00[Europe/Paris]
 
 zoned_date_time.of(date_time.of(2024, 3, 10, 2, 30), ny)  // in the gap -> 03:30-04:00

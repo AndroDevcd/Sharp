@@ -108,6 +108,103 @@ tests "suite.library.math.statistics" {
             expect(statistics.mean(from_list)).named("mean").should_be(3);
         }
 
+        test "a list of decimals is taken as it is" {
+            values := new list<double>();
+            foreach(value in data) { values.add(value); }
+            expect(statistics.count(values)).named("count").should_be(8);
+            expect(statistics.sum(values)).named("sum").should_be(40);
+            expect(statistics.minimum(values)).named("minimum").should_be(2);
+            expect(statistics.maximum(values)).named("maximum").should_be(9);
+            expect(statistics.range(values)).named("range").should_be(7);
+            expect(statistics.mean(values)).named("mean").should_be(5);
+            expect(statistics.median(values)).named("median").should_be(4.5);
+            expect(statistics.mode(values)).named("mode").should_be(4);
+            expect(statistics.variance(values)).named("variance").should_be(4);
+            expect(statistics.std_dev(values)).named("std_dev").should_be(2);
+            expect(statistics.sample_variance(values)).named("sample_variance").should_be_near(4.571428571428571, 0.000000000001);
+            expect(statistics.sample_std_dev(values)).named("sample_std_dev").should_be_near(2.13808993529939, 0.00000000001);
+            expect(statistics.percentile(values, 50)).named("percentile").should_be(4.5);
+            expect(statistics.z_score(values, 9)).named("z_score").should_be(2);
+
+            pair := new list<double>();
+            pair.add(2);
+            pair.add(8);
+            expect(statistics.geometric_mean(pair)).named("geometric_mean").should_be_near(4, 0.000000000001);
+            expect(statistics.harmonic_mean(pair)).named("harmonic_mean").should_be_near(3.2, 0.000000000001);
+        }
+
+        test "a list of whole numbers: what is one of them stays whole, the rest is a decimal" {
+            values := new list<long>();
+            values.add(5); values.add(1); values.add(4); values.add(1);
+            total : long = statistics.sum(values);
+            least : long = statistics.minimum(values);
+            most : long = statistics.maximum(values);
+            spread : long = statistics.range(values);
+            common : long = statistics.mode(values);
+            expect(statistics.count(values)).named("count").should_be(4);
+            expect(total).named("sum").should_be(11);
+            expect(least).named("minimum").should_be(1);
+            expect(most).named("maximum").should_be(5);
+            expect(spread).named("range").should_be(4);
+            expect(common).named("mode").should_be(1);
+            expect(statistics.mean(values)).named("mean keeps its fraction").should_be(2.75);
+            expect(statistics.median(values)).named("median keeps its fraction").should_be(2.5);
+            expect(statistics.variance(values)).named("variance").should_be(3.1875);
+            expect(statistics.std_dev(values)).named("std_dev").should_be_near(1.7853571071357126, 0.000000000001);
+            expect(statistics.percentile(values, 100)).named("percentile").should_be(5);
+
+            big := new list<long>();
+            big.add(9007199254740993);
+            big.add(2);
+            expect(statistics.sum(big)).named("a sum past what a decimal holds is exact").should_be(9007199254740995);
+        }
+
+        test "two lists side by side" {
+            rising := new list<double>();
+            twice := new list<double>();
+            steps := new list<long>();
+            falling := new list<long>();
+            for(i : long = 1; i <= 5; i++) {
+                rising.add(i);
+                twice.add(2 * i);
+                steps.add(i);
+                falling.add(12 - 2 * i);
+            }
+            expect(statistics.covariance(rising, twice)).named("covariance, decimals").should_be(4);
+            expect(statistics.correlation(rising, twice)).named("correlation, decimals").should_be_near(1, 0.000000000001);
+            expect(statistics.covariance(steps, falling)).named("covariance, whole numbers").should_be(0 - 4);
+            expect(statistics.correlation(steps, falling)).named("correlation, whole numbers").should_be_near(0 - 1, 0.000000000001);
+        }
+
+        test "a list is left as it was" {
+            values := new list<long>();
+            values.add(5); values.add(1); values.add(3);
+            decimals := new list<double>();
+            decimals.add(5); decimals.add(1); decimals.add(3);
+            statistics.median(values);
+            statistics.mode(decimals);
+            statistics.percentile(decimals, 10);
+            expect(values.at(0) * 100 + values.at(1) * 10 + values.at(2)).named("whole numbers").should_be(513);
+            expect(decimals.at(0) * 100 + decimals.at(1) * 10 + decimals.at(2)).named("decimals").should_be(513);
+        }
+
+        test "an empty list throws as an empty array does" {
+            none := new list<double>();
+            no_wholes := new list<long>();
+            expect(statistics.sum(none)).named("the sum of nothing is 0").should_be(0);
+            expect(statistics.sum(no_wholes)).named("the whole sum of nothing is 0").should_be(0);
+            expect_throws<illegal_argument_exception>() { statistics.mean(none); };
+            expect_throws<illegal_argument_exception>() { statistics.median(none); };
+            expect_throws<illegal_argument_exception>() { statistics.mode(none); };
+            expect_throws<illegal_argument_exception>() { statistics.percentile(none, 50); };
+            expect_throws<illegal_argument_exception>() { statistics.mean(no_wholes); };
+            expect_throws<illegal_argument_exception>() { statistics.median(no_wholes); };
+            expect_throws<illegal_argument_exception>() { statistics.mode(no_wholes); };
+            expect_throws<illegal_argument_exception>() { statistics.minimum(no_wholes); };
+            expect_throws<illegal_argument_exception>() { statistics.maximum(no_wholes); };
+            expect_throws<illegal_argument_exception>() { statistics.range(no_wholes); };
+        }
+
         test "empty input throws" {
             expect_throws<illegal_argument_exception>() { statistics.mean(nothing); };
             expect_throws<illegal_argument_exception>() { statistics.median(nothing); };

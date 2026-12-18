@@ -1,6 +1,6 @@
 mod std.net.api;
 
-import ( std.io, std.data, std.net )
+import ( std.io, std.data, std.net, std.time )
 
 /**
  * A WEB API AS AN INTERFACE
@@ -210,6 +210,8 @@ class api_client {
      * runs out of it. A limit on a whole try is retry(retry.times(n).per_try(ms)).
      */
     def silence_timeout(milliseconds: long) { service.silence_timeout(milliseconds); }
+    /** the same wait as a std.time#duration: silence_timeout(duration.of_seconds(5)) */
+    def silence_timeout(limit: duration) { service.silence_timeout(limit.to_millis()); }
     /** try again when there is no answer or the server says 502, 503 or 504 (http_service.retry) */
     @deprecated("retry(retry.times(times + 1).exponential(wait, 2, 0)): one way to retry")
     def retry(times: long, wait: long) { service.retry(times, wait); }

@@ -275,7 +275,7 @@ class fake_pg {
             value : string = reader.cstring();
             lock(state) { state.startup.put(key, value); }
         }
-        note(state, "startup user=" + state.startup.at_or_default("user", "") + " database=" + state.startup.at_or_default("database", ""));
+        note(state, "startup user=" + state.startup.get_or("user", "") + " database=" + state.startup.get_or("database", ""));
         if(state.close_during_login) { return false; }
         if(state.server_errors_on_startup) {
             out := new byte_buffer();
@@ -283,7 +283,7 @@ class fake_pg {
             flush(line, out);
             return false;
         }
-        user : string = state.startup.at_or_default("user", "");
+        user : string = state.startup.get_or("user", "");
         out := new byte_buffer();
         if(state.auth_code_override >= 0) {
             b := new byte_buffer();
@@ -484,7 +484,7 @@ class fake_pg {
                 name : string = reader.cstring();
                 note(state, "D:" + io_strings.from_char(what) + ":" + name);
                 if(skipping) { continue; }
-                text : string = statements.at_or_default(name, "");
+                text : string = statements.get_or(name, "");
                 rule : fake_rule? = rule_for(state, text);
                 count : long = parameter_count(text);
                 b := new byte_buffer();
@@ -521,7 +521,7 @@ class fake_pg {
                 portal_formats = new list<long>();
                 results : long = reader.int16();
                 for(i : long = 0; i < results; i++) { portal_formats.add(reader.int16()); }
-                portal_text = statements.at_or_default(name, "");
+                portal_text = statements.get_or(name, "");
                 note(state, "B:" + name + ":[" + io_strings.join(portal_args, "|") + "]:results=" + results);
                 if(skipping) { continue; }
                 put(out, '2', new byte_buffer());

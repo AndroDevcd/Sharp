@@ -192,8 +192,10 @@ mutate string {
     }
 
     /**
-     * The strings in `parts` put together with `separator` between them:
-     * string.join(", ", parts) with ["a", "b", "c"] is "a, b, c".
+     * The strings of an ARRAY put together with `separator` between them:
+     * string.join(", ", parts) with ["a", "b", "c"] is "a, b, c". (A list, a
+     * set or any other collection has `parts.join(", ")`; an array has no
+     * functions of its own, so this is its join - `text.split(",")` gives one.)
      * No parts gives ""; one part gives that part; a null element is skipped
      * as if it were "" (its separators stay).
      * The result is built in one buffer of the final size.
@@ -227,15 +229,5 @@ mutate string {
             }
         }
         return string_support.of_buffer(out, total);
-    }
-
-    /**
-     * join for a list of strings: see join(separator, string[]). An empty list gives "".
-     * (It has its own name because an array converts to a list automatically,
-     * which would make a call to an overloaded `join` ambiguous.)
-     */
-    static def join_list(separator: string, parts: list<string>): string {
-        if(parts.is_empty()) return new string();
-        return join(separator, parts.get_elements()!!);
     }
 }

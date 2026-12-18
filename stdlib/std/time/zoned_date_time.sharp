@@ -290,6 +290,8 @@ class zoned_date_time {
 
     def operator+(amount: duration) : zoned_date_time { return plus(amount); }
     def operator-(amount: duration) : zoned_date_time { return minus(amount); }
+    /** later - earlier: the time that passes between the two moments, as `earlier.until(later)` (the zones may differ) */
+    def operator-(other: zoned_date_time) : duration { return other.until(self); }
 
     /** the time that passes from this moment to `other` (negative when other is earlier) */
     def until(other: zoned_date_time) : duration {

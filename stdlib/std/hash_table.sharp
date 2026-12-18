@@ -8,8 +8,10 @@ mod std;
 * functions, each run inside lock(self).
 *
 *     hits := new hash_table<string, int>();
-*     hits.put("home", 1);
-*     hits.at("home");                // 1
+*     hits.put("home", 1);            // also: hits["home"] = 1
+*     hits["home"];                   // 1; no such key: no_such_element_exception
+*     hits.at("about");               // null: no such key
+*     hits.get_or("about", 0);        // 0: no such key
 *     hits.contains_key("about");     // false
 *     hits.remove("home");
 *
@@ -52,9 +54,22 @@ class hash_table<k, v> {
         lock(self) { return map.at(key); }
     }
 
+    /**
+     * `table[key]`: the value stored for a key, as it is. Throws
+     * no_such_element_exception when the table does not have the key; at() gives
+     * null then and get_or() a value of your choice.
+     *
+     * `table[key] = value` is put(key, value). `table[key] += 1` is two calls (a
+     * read here, then put) and another thread may come between them: update() is
+     * the one step.
+     */
+    public def operator[](key: k) : v {
+        lock(self) { return map[key]; }
+    }
+
     /** The value stored for a key, or `fallback` when the table does not have the key. */
-    public def at_or_default(key: k, fallback: v) : v {
-        lock(self) { return map.at_or_default(key, fallback); }
+    public def get_or(key: k, fallback: v) : v {
+        lock(self) { return map.get_or(key, fallback); }
     }
 
     /** true when the table has the key. */

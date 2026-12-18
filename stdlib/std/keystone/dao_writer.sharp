@@ -263,7 +263,7 @@ class dao_writer {
             return `
                 __check := __connection.sql(${generated_code.literal("select count(*) from `" + model.table.name + "` where " + where_key(model))});
                 $mapping.bind_key_$number(__check, SHARP_E);
-                if(__check.number() > 0) { __done = true; }
+                if(__check.integer() > 0) { __done = true; }
             `;
         }
         guard : string = "true";
@@ -446,7 +446,7 @@ class dao_writer {
 
     // ------------------------------------------------------------------------ results
 
-    /** how a value is read from the first column of a row: `row.whole_at(0) as long` ... */
+    /** how a value is read from the first column of a row: `row.integer_at(0) as long` ... */
     private static def read_cell(type: declared_type) : string {
         converting : converter_pair? = converter_table.find(type);
         if(converting != null) {
@@ -458,10 +458,10 @@ class dao_writer {
 
     private static def read_cell_of(type: declared_type, kind: string) : string {
         plain : string = column_kinds.without_mark(type.source);
-        if(kind == "int") { return `__row.whole_at(0) as $plain`; }
-        if(kind == "real") { return `__row.number_at(0)`; }
+        if(kind == "int") { return `__row.integer_at(0) as $plain`; }
+        if(kind == "real") { return `__row.float_at(0)`; }
         if(kind == "text") { return `__row.text_at(0)`; }
-        if(kind == "bool") { return `__row.number_at(0) != 0`; }
+        if(kind == "bool") { return `__row.float_at(0) != 0`; }
         if(kind == "bytes") { return `(__row.bytes_at(0) ?: new char[0])`; }
         if(kind == "time") { return `${type.class_name}.parse(__row.text_at(0))`; }
         return `${type.class_name}.from_name(__row.text_at(0))!!`;

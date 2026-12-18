@@ -178,6 +178,8 @@ class offset_date_time {
 
     def operator+(amount: duration): offset_date_time { return plus(amount); }
     def operator-(amount: duration): offset_date_time { return minus(amount); }
+    /** later - earlier: the time between the two moments, as `earlier.until(later)` (the offsets may differ) */
+    def operator-(other: offset_date_time): duration { return other.until(self); }
 
     /** a hash that is the same for values that are the same moment */
     override def hash_code() : long {
@@ -212,5 +214,27 @@ class offset_date_time {
         offset : zone_offset = zone_offset.read_from(r);
         r.expect_end();
         return new offset_date_time(parsed, offset);
+    }
+
+    /**
+     * The text of this date-time with its offset in `pattern`, the letters of date_time_formatter:
+     * `at.format("yyyy-MM-dd HH:mm xxx")` gives "2024-02-29 15:00 +02:00". For a pattern used many times keep a
+     * date_time_formatter.of_pattern(pattern) instead.
+     *
+     * @throws date_time_exception when the pattern is not valid or it cannot be written
+     */
+    def format(pattern: string): string {
+        return date_time_formatter.of_pattern(pattern).format(self);
+    }
+
+    /**
+     * Reads `text` in the shape of `pattern` (the letters of
+     * date_time_formatter), the opposite of `format(pattern)`.
+     *
+     * @throws date_time_exception when the pattern is not valid, the text
+     *         does not match it, or it holds no offset (the pattern needs X, x or Z)
+     */
+    static def parse(text: string, pattern: string): offset_date_time {
+        return date_time_formatter.of_pattern(pattern).parse_offset_date_time(text);
     }
 }

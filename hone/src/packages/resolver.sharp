@@ -208,7 +208,7 @@ class resolver {
         chosen := new dictionary<string, resolved_package>();
         answer := new resolution();
         queue := new list<pending_request>();
-        foreach(address in wanted.keys()) { queue.add(new pending_request(address, wanted.at_or_default(address, ""), "this project")); }
+        foreach(address in wanted.keys()) { queue.add(new pending_request(address, wanted.get_or(address, ""), "this project")); }
 
         next : long = 0;
         while(next < queue.size()) {
@@ -229,7 +229,7 @@ class resolver {
                 answer.items.add(made);
                 label : string = request.address + " " + made.package.version.text();
                 foreach(need in made.package.dependencies.keys()) {
-                    queue.add(new pending_request(need, made.package.dependencies.at_or_default(need, ""), label));
+                    queue.add(new pending_request(need, made.package.dependencies.get_or(need, ""), label));
                 }
             } else {
                 if(!have!!.asked.contains(request.line())) {

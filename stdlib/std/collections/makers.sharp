@@ -1,0 +1,56 @@
+mod std;
+
+import (
+    std.collections
+)
+
+/**
+ * Makers: a set or a map from the values written in the call.
+ *
+ *     tags  := set_of("a", "b");                              // hash_set<string>
+ *     ports := map_of(pair("http", 80), pair("https", 443));  // hash_map<string, int>
+ *
+ * They are functions of `std`, like list_of: nothing has to be imported to
+ * call them. (To write the type `hash_set` yourself, import std.collections,
+ * where it lives.)
+ *
+ * The types are those of the values, as `name := value` would make them: a
+ * whole number written as it is an `int`. Write the types when others are
+ * meant:
+ *
+ *     sizes := set_of<long>(1, 2, 3);
+ *     wide  := map_of(pair<string, long>("http", 80), pair<string, long>("https", 443));
+ */
+
+/**
+ * A hash_set of these values, in this order (a value given twice is in it
+ * once). An array of values may be given in their place: `set_of(names)`.
+ */
+def set_of<T>(items: T...) : hash_set<T> {
+    made := new hash_set<T>();
+    for(i : long = 0; i < sizeof(items); i++) { made.add(items[i]); }
+    return made;
+}
+
+/**
+ * A hash_map with an entry per pair: `first` is the key, `second` its
+ * value. A key given twice keeps its later value.
+ *
+ *     ports := map_of(pair("http", 80), pair("https", 443));
+ *     ports["http"];        // 80
+ */
+def map_of<K, V>(pairs: pair<K, V>...) : hash_map<K, V> {
+    made := new hash_map<K, V>();
+    for(i : long = 0; i < sizeof(pairs); i++) { made.put(pairs[i].first, pairs[i].second); }
+    return made;
+}
+
+/**
+ * A pair of two values, without `new`: `pair("http", 80)` is a
+ * `pair<string, int>`. The types are those of the two values; write them
+ * for others: `pair<string, long>("http", 80)`.
+ */
+@suppress("W1001")
+def pair<A, B>(first: A, second: B) : pair<A, B> {
+    return new pair<A, B>(first, second);
+}

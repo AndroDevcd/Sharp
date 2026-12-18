@@ -21,7 +21,7 @@ mod std.time;
  *
  * Durations are immutable: every operation returns a new duration.
  *
- *     d := duration.of_minutes(90) + duration.of_seconds(30);
+ *     d := duration.of(hours: 1, minutes: 30, seconds: 30);     // or duration.of_minutes(90) + duration.of_seconds(30)
  *     d.to_minutes()        // 90
  *     d.to_string()         // "1h 30m 30s"
  *     d.to_iso_string()     // "PT1H30M30S"
@@ -131,6 +131,33 @@ class duration {
     static def of_nanos(nanos: long): duration {
         time_math.check_whole("nanoseconds", nanos);
         return new duration(time_math.floor_div(nanos, nanos_per_second), time_math.floor_mod(nanos, nanos_per_second));
+    }
+
+    /**
+     * A duration from named parts, added together; a part that is left out
+     * is 0 and a part may be negative. `of()` is the zero duration.
+     *
+     *     duration.of(hours: 1, minutes: 30)            // 1h 30m
+     *     duration.of(seconds: 2, millis: 500)          // 2.5s
+     *     duration.of(days: 1, hours: -1)               // 23h
+     *
+     * @throws date_time_exception when a part is not below 2^53 in size
+     */
+    static def of(days: long = 0, hours: long = 0, minutes: long = 0, seconds: long = 0,
+                  millis: long = 0, micros: long = 0, nanos: long = 0): duration {
+        time_math.check_whole("days", days);
+        time_math.check_whole("hours", hours);
+        time_math.check_whole("minutes", minutes);
+        time_math.check_whole("seconds", seconds);
+        time_math.check_whole("milliseconds", millis);
+        time_math.check_whole("microseconds", micros);
+        time_math.check_whole("nanoseconds", nanos);
+        // the whole seconds of the small parts go to the seconds first, so that what is left of them stays far inside a long
+        whole : long = days * seconds_per_day + hours * seconds_per_hour + minutes * seconds_per_minute + seconds
+            + time_math.floor_div(millis, 1000) + time_math.floor_div(micros, 1000000) + time_math.floor_div(nanos, nanos_per_second);
+        rest : long = time_math.floor_mod(millis, 1000) * nanos_per_milli + time_math.floor_mod(micros, 1000000) * nanos_per_micro
+            + time_math.floor_mod(nanos, nanos_per_second);
+        return new duration(whole + time_math.floor_div(rest, nanos_per_second), time_math.floor_mod(rest, nanos_per_second));
     }
 
     /**

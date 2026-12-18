@@ -75,7 +75,7 @@ tests "suite.library.data.sqlite" {
     tests "filled" {
         before_each { insert_three(db); }
 
-        test "a value is a value, whatever is in it" { expect(db.sql("select count(*) from users").number()).should_be(3); }
+        test "a value is a value, whatever is in it" { expect(db.sql("select count(*) from users").integer()).should_be(3); }
         test "... and comes back as it went in" { expect(db.sql("select name from users where id = ?").with(3).text()).should_be("Robert'); drop table users; --"); }
 
         // ---------------------------------------------------------------- rows out
@@ -91,13 +91,33 @@ tests "suite.library.data.sqlite" {
             test "rows: columns" { expect(first.size()).should_be(7); }
             test "rows: a column's name" { expect(first.name_at(1)).should_be("name"); }
             test "rows: text" { expect(first.text("name")).should_be("ann"); }
-            test "rows: number" { expect(first.number("age")).should_be(31); }
-            test "rows: a decimal" { expect(first.number("score")).should_be(9.5); }
+            test "rows: integer() is a whole number, float() keeps the fraction" {
+                age : long = first.integer("age");
+                score : double = first.float("score");
+                expect(age).named("integer of a whole number").should_be(31);
+                expect(score).named("float of a decimal").should_be(9.5);
+                expect(first.integer("score")).named("integer of a decimal: what is in front of the point").should_be(9);
+                expect(first.float("age")).named("float of a whole number").should_be(31);
+                expect(first.integer_at(2)).named("integer by position").should_be(31);
+                expect(first.float_at(4)).named("float by position").should_be(9.5);
+                expect(first.integer("created_at")).named("integer of a text that is no number").should_be(0);
+                expect(first.float("email")).named("float of null").should_be(0);
+            }
+            test "rows: row[...] is the value as text, by name or by position" {
+                expect(first["name"]).named("a text by name").should_be("ann");
+                expect(first[1]).named("a text by position").should_be("ann");
+                expect(first["age"]).named("a whole number").should_be("31");
+                expect(first["score"]).named("a decimal").should_be("9.5");
+                expect(first["email"]).named("null").should_be("");
+                expect(first["NAME"]).named("the name whatever its capitals").should_be("ann");
+                expect_throws<sql_exception>() { first["nothing"]; };
+                expect_throws<sql_exception>() { first[7]; };
+            }
             test "rows: flag" { expect_true(first.flag("admin")); }
             test "rows: null" { expect_true(first.is_null("email")); }
             test "rows: not null" { expect_false(rows.at(1).is_null("email")); }
             test "rows: text of null is empty" { expect(first.text("email")).should_be(""); }
-            test "rows: by position" { expect(first.text_at(1) + first.number_at(2)).should_be("ann31"); }
+            test "rows: by position" { expect(first.text_at(1) + first.integer_at(2)).should_be("ann31"); }
             test "rows: a number as text" { expect(first.text("age")).should_be("31"); }
             test "rows: the name whatever its capitals" { expect(first.text("NAME")).should_be("ann"); }
             test "rows: has" { expect_true(first.has("score") && !first.has("nothing")); }
@@ -125,7 +145,15 @@ tests "suite.library.data.sqlite" {
         }
         test "first: not there" { expect_true(db.sql("select * from users where name = ?").with("nobody").first<user>() == null); }
         test "first_row: not there" { expect_true(db.sql("select * from users where id = 99").first_row() == null); }
-        test "number of no row" { expect(db.sql("select age from users where id = 99").number()).should_be(0); }
+        test "a statement's first value: integer() whole, float() with its fraction" {
+            count : long = db.sql("select count(*) from users").integer();
+            average : double = db.sql("select avg(score) from users where id < 3").float();
+            expect(count).named("integer of a count").should_be(3);
+            expect(average).named("float of an average").should_be(6.875);
+            expect(db.sql("select avg(score) from users where id < 3").integer()).named("integer of an average: cut at the point").should_be(6);
+            expect(db.sql("select age from users where id = 99").integer()).named("integer of no row").should_be(0);
+            expect(db.sql("select score from users where id = 99").float()).named("float of no row").should_be(0);
+        }
         test "text of no row" { expect(db.sql("select name from users where id = 99").text()).should_be(""); }
         test "a computed column fills a field" {
             total := db.sql("select count(*) as n from users").first<counted>();
@@ -133,7 +161,7 @@ tests "suite.library.data.sqlite" {
         }
         test "each" {
             ages : double = 0;
-            db.sql("select age from users").each { ages = ages + it.number_at(0); };
+            db.sql("select age from users").each { ages = ages + it.integer_at(0); };
             expect(ages).should_be(88);
         }
 
@@ -147,7 +175,7 @@ tests "suite.library.data.sqlite" {
                 db.sql("insert into users (name) values (?)").with("in a transaction").run();
                 db.sql("insert into users (name) values (?)").with("and another").run();
             };
-            expect(db.sql("select count(*) from users").number()).should_be(5);
+            expect(db.sql("select count(*) from users").integer()).should_be(5);
         }
         test "a transaction that throws is undone as a whole" {
             expect_throws<sql_exception>() {
@@ -156,7 +184,7 @@ tests "suite.library.data.sqlite" {
                     db.sql("insert into users (name) values (?)").with_null().run();       // name is `not null`: throws
                 };
             };
-            expect(db.sql("select count(*) from users").number()).named("... is undone as a whole").should_be(3);
+            expect(db.sql("select count(*) from users").integer()).named("... is undone as a whole").should_be(3);
         }
         test "a transaction inside a transaction" {
             db.transaction {
@@ -167,11 +195,11 @@ tests "suite.library.data.sqlite" {
                 db.sql("delete from users where name = ?").with("and another").run();
                 db.transaction { db.sql("delete from users where name = ?").with("in a transaction").run(); };
             };
-            expect(db.sql("select count(*) from users").number()).should_be(3);
+            expect(db.sql("select count(*) from users").integer()).should_be(3);
         }
         test "several statements in one run" {
             expect(db.run("create table a (x); insert into a values (1); insert into a values ('semi;colon'); insert into a values (3)")).should_be(1);
-            expect(db.sql("select count(*) from a").number()).named("... all ran").should_be(3);
+            expect(db.sql("select count(*) from a").integer()).named("... all ran").should_be(3);
             expect(db.sql("select x from a where rowid = 2").text()).named("... a ; in quotes is not the end").should_be("semi;colon");
         }
 
@@ -214,7 +242,7 @@ tests "suite.library.data.sqlite" {
             expect_throws<sql_exception>() { db.sql("select * from missing_table").rows(); };
             expect_throws<sql_exception>() { db.sql("select * from users where id = ? and age = ?").with(1).rows(); };
             expect_throws<sql_exception>() { db.sql("select * from users").with(1).rows(); };
-            expect(db.sql("select count(*) from users").number()).should_be(3);
+            expect(db.sql("select count(*) from users").integer()).should_be(3);
         }
     }
 
@@ -248,10 +276,10 @@ tests "suite.library.data.sqlite" {
     test "a whole number is kept to the last digit" {
         big : long = 9223372036854775807;
         db.sql("insert into users (id, name) values (?, ?)").with(big).with("max").run();
-        expect(db.sql("select id from users where name = 'max'").first_row()!!.whole("id")).should_be(big);
+        expect(db.sql("select id from users where name = 'max'").first_row()!!.integer("id")).should_be(big);
         low : long = 0 - 9007199254740993;                // one past what a decimal holds exactly
         db.sql("insert into users (id, name) values (?, ?)").with(low).with("low").run();
-        expect(db.sql("select id from users where name = 'low'").first_row()!!.whole_at(0)).should_be(low);
+        expect(db.sql("select id from users where name = 'low'").first_row()!!.integer_at(0)).should_be(low);
         expect(db.sql("select id from users where name = 'low'").first_row()!!.text_at(0)).should_be("-9007199254740993");
     }
 

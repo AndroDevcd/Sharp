@@ -1,0 +1,208 @@
+mod suite.library.io.file_shortcuts;
+
+import ( std.testing, std.io )
+
+/**
+ * std.io file, the short forms: a file read or written in one call from its
+ * path, `/` to join paths, lines(), read { } and write { }, glob() and
+ * walk() with named options - and whole numbers printed with every digit.
+ *
+ * Works only inside sharp_suite_io_file_shortcuts in the directory for
+ * temporary files: made empty before every test and removed after it.
+ */
+
+/** the folder the tests work in */
+def work_dir(): file {
+    return new file(temp_files.directory()) / "sharp_suite_io_file_shortcuts";
+}
+
+/** the paths of `found` below `dir`, written with slashes and joined with spaces */
+def names_below(dir: file, found: list<file>): string {
+    skip : long = dir.path.size() + 1;
+    text := new string_builder();
+    foreach(entry in found) {
+        if(text.size() > 0) { text.append(" "); }
+        below : string = entry.path.substring(skip, entry.path.size());
+        text.append(below.replace_char('\\', '/'));
+    }
+    return text.build();
+}
+
+/** a.txt, b.log, sub/c.txt, sub/deep/d.txt below `dir` */
+def make_tree(dir: file) {
+    (dir / "sub" / "deep").mkdirs();
+    (dir / "a.txt").write_text("a");
+    (dir / "b.log").write_text("b");
+    (dir / "sub" / "c.txt").write_text("c");
+    (dir / "sub" / "deep" / "d.txt").write_text("d");
+}
+
+class stop_reading base exception {
+    public stop_reading(message : string?) -> base(message) {}
+}
+
+tests "suite.library.io.file_shortcuts" {
+    dir : file;
+    before_each {
+        dir = work_dir();
+        dir.delete_recursively();
+        dir.mkdirs();
+    }
+    after_each { work_dir().delete_recursively(); }
+
+    test "a file is read, written and added to in one call from its path" {
+        at : string = (dir / "notes.txt").path;
+        file.write_text(at, "one\ntwo\n");
+        expect(file.read_text(at)).named("written, then read").should_be("one\ntwo\n");
+        file.append_text(at, "three\n");
+        lines := file.read_lines(at);
+        expect(lines.size()).named("lines after the append").should_be(3);
+        expect(lines.at(2)).named("the appended line").should_be("three");
+        file.write_text(at, "new");
+        expect(file.read_text(at)).named("write_text replaces").should_be("new");
+        file.append_text((dir / "made.txt").path, "x");
+        expect(file.read_text((dir / "made.txt").path)).named("append_text makes the file").should_be("x");
+        expect_throws<io_exception>() { file.read_text((dir / "missing.txt").path); };
+        expect_throws<io_exception>() { file.read_lines((dir / "missing.txt").path); };
+        expect_throws<io_exception>() { file.write_text(dir.path, "to a directory"); };
+    }
+
+    test "`/` joins paths" {
+        home := new file("/home/joe");
+        expect((home / "logs").path).named("a name").should_be(home.child("logs").path);
+        expect((home / "logs" / "app.txt").path).named("chained").should_be(home.child("logs/app.txt").path);
+        expect((home / "logs/app.txt").path).named("a name with a separator").should_be(home.child("logs/app.txt").path);
+        expect((home / new file("logs/app.txt")).path).named("a file on the right").should_be(home.child("logs/app.txt").path);
+        expect_throws<nullptr_exception>() { home / ""; };
+    }
+
+    test "lines(): a file's lines, one at a time" {
+        f := dir / "lines.txt";
+        f.write_text("alpha\r\nbeta\n\ngamma");
+
+        seen := new list<string>();
+        foreach(line in f.lines()) { seen.add(line); }
+        expect(seen.size()).named("foreach: lines").should_be(4);
+        expect(seen.at(0)).named("\\r\\n is a line end").should_be("alpha");
+        expect(seen.at(2)).named("an empty line").should_be("");
+        expect(seen.at(3)).named("a last line without a line end").should_be("gamma");
+
+        joined := new string_builder();
+        count : long = f.lines().for_each { line -> joined.append(line + "|"); };
+        expect(joined.build()).named("for_each: every line").should_be("alpha|beta||gamma|");
+        expect(count).named("for_each: how many").should_be(4);
+
+        lines := f.lines();
+        expect_false(lines.is_open());
+        expect(lines.next()!!).named("next(): the first line").should_be("alpha");
+        expect(lines.is_open(), "open while lines are left");
+        lines.close();
+        expect_false(lines.is_open(), "closed by close()");
+        expect(lines.next() == null, "nothing after close()");
+
+        to_end := f.lines();
+        while(to_end.next() != null) { }
+        expect_false(to_end.is_open(), "closed at the end of the file");
+
+        thrown := f.lines();
+        expect_throws<stop_reading>() { thrown.for_each { line -> throw new stop_reading(line); }; };
+        expect_false(thrown.is_open(), "closed when the block throws");
+
+        (dir / "empty.txt").write_text("");
+        none : long = 0;
+        foreach(line in (dir / "empty.txt").lines()) { none++; }
+        expect(none).named("an empty file has no lines").should_be(0);
+
+        expect_false((dir / "missing.txt").lines().is_open(), "lines() alone opens nothing");
+        expect_throws<io_exception>() { (dir / "missing.txt").lines().next(); };
+        expect_throws<io_exception>() { dir.lines().next(); };
+    }
+
+    test "the file is released when a loop over lines() ends early" {
+        f := dir / "held.txt";
+        f.write_text("1\n2\n3\n");
+        foreach(line in f.lines()) { break; }
+        first := f.lines();
+        first.for_each { line -> };
+        expect(f.remove(), "the file can be removed");
+        expect_false(f.exists(), "it is gone");
+    }
+
+    test "write { } and read { }: open, use and close in one block" {
+        f := dir / "block.txt";
+        f.write { out -> out.write_line("a"); out.write_line("b"); };
+        expect(f.read_text()).named("written when the block ends").should_be("a\nb\n");
+
+        f.write(append: true) { out -> out.write_line("c"); };
+        expect(f.read_text()).named("append: true adds").should_be("a\nb\nc\n");
+
+        header : string? = null;
+        rest : string = "";
+        kept : file_reader? = null;
+        f.read { reader ->
+            header = reader.read_line();
+            rest = reader.read_all();
+            kept = reader;
+        };
+        expect(header!!).named("read: the first line").should_be("a");
+        expect(rest).named("read: the rest").should_be("b\nc\n");
+        expect_throws<io_exception>() { kept!!.read_line(); };
+
+        held : file_writer? = null;
+        expect_throws<stop_reading>() {
+            f.write { out -> held = out; out.write_line("partly"); throw new stop_reading("stop"); };
+        };
+        expect(held!!.is_closed(), "the writer is closed when the block throws");
+        expect(f.read_text()).named("what was written before the throw is in the file").should_be("partly\n");
+
+        caught : file_reader? = null;
+        expect_throws<stop_reading>() {
+            f.read { reader -> caught = reader; throw new stop_reading("stop"); };
+        };
+        expect_throws<io_exception>() { caught!!.read_line(); };
+        expect_throws<io_exception>() { (dir / "missing.txt").read { reader -> }; };
+    }
+
+    test "glob(): the files below a directory that match a pattern" {
+        make_tree(dir);
+        expect(names_below(dir, dir.glob("*.txt"))).named("one level").should_be("a.txt");
+        expect(names_below(dir, dir.glob("**/*.txt"))).named("any depth").should_be("a.txt sub/c.txt sub/deep/d.txt");
+        expect(names_below(dir, dir.glob("sub/*"))).named("files and directories").should_be("sub/c.txt sub/deep");
+        expect(names_below(dir, dir.glob("*.{txt,log}"))).named("one of several").should_be("a.txt b.log");
+        expect(dir.glob("*.md").size()).named("nothing matches").should_be(0);
+        expect(dir.glob("*.txt").at(0).read_text()).named("the entries are files to use").should_be("a");
+        expect_throws<io_exception>() { (dir / "missing").glob("*"); };
+    }
+
+    test "walk(): everything below a directory, with named options" {
+        make_tree(dir);
+        expect(names_below(dir, dir.walk())).named("everything").should_be("a.txt b.log sub sub/c.txt sub/deep sub/deep/d.txt");
+        expect(names_below(dir, dir.walk(max_depth: 1))).named("one level").should_be("a.txt b.log sub");
+        expect(names_below(dir, dir.walk(files_only: true))).named("files only").should_be("a.txt b.log sub/c.txt sub/deep/d.txt");
+        expect(names_below(dir, dir.walk(max_depth: 2, files_only: true))).named("two levels, files only").should_be("a.txt b.log sub/c.txt");
+        expect(names_below(dir, dir.walk(directories_only: true))).named("directories only").should_be("sub sub/deep");
+        expect_throws<illegal_argument_exception>() { dir.walk(files_only: true, directories_only: true); };
+        expect_throws<illegal_argument_exception>() { dir.walk(max_depth: -1); };
+        expect_throws<io_exception>() { (dir / "missing").walk(); };
+    }
+
+    test "a whole number is printed with every digit" {
+        con := test_console();
+        big : long = 9007199254740993;
+        small : int = 5;
+        println(big);
+        println(9007199254740993);
+        print(-9007199254740993);
+        println();
+        println(9223372036854775807);
+        println(small);
+        println(-12);
+        println(2.5);
+        println('a' == 'a');
+        eprint(big);
+        eprintln(big);
+        eprintln(small);
+        expect(con.out_text()).named("output").should_be("9007199254740993\n9007199254740993\n-9007199254740993\n9223372036854775807\n5\n-12\n2.5\ntrue\n");
+        expect(con.err_text()).named("error output").should_be("90071992547409939007199254740993\n5\n");
+    }
+}

@@ -127,7 +127,7 @@ class hone_commands {
             foreach(address in wanted.keys()) {
                 if(links.contains_key(address)) { continue; }
                 entry := before.at(address);
-                asked := wanted_versions.read(wanted.at_or_default(address, ""), address, "this project");
+                asked := wanted_versions.read(wanted.get_or(address, ""), address, "this project");
                 if(entry == null) { problems.add("settings.json lists " + address + " but the lock does not"); }
                 else {
                     at := semver.parse(entry!!.version);
@@ -152,7 +152,7 @@ class hone_commands {
             else if(entry!!.version != version) { problems.add("the lock has " + address + " " + entry!!.version + " but " + version + " is needed (by " + item.askers.at(0) + ")"); }
         }
         foreach(address in before.keys()) {
-            if(answer.find(address) == null) { problems.add("the lock lists " + address + " " + before.at_or_default(address, new lock_entry("", "", "")).version + " but nothing needs it"); }
+            if(answer.find(address) == null) { problems.add("the lock lists " + address + " " + before.get_or(address, new lock_entry("", "", "")).version + " but nothing needs it"); }
         }
         if(problems.size() > 0) { throw lock_error(problems); }
     }
@@ -339,7 +339,7 @@ class hone_commands {
             if(item == null || item!!.package.linked) { continue; }
             newest := semver.newest(rs.versions_of(address));
             if(newest != null && newest!!.is_newer_than(item!!.package.version)) {
-                say(address + " " + newest!!.text() + " is published, outside " + wanted.at_or_default(address, "") + ":  hone add " + address + " " + newest!!.text() + " to move to it");
+                say(address + " " + newest!!.text() + " is published, outside " + wanted.get_or(address, "") + ":  hone add " + address + " " + newest!!.text() + " to move to it");
             }
         }
     }
@@ -368,7 +368,7 @@ class hone_commands {
             }
             version = newest!!.text();
         }
-        if(wanted.contains_key(address) && wanted.at_or_default(address, "").trim() == version) {
+        if(wanted.contains_key(address) && wanted.get_or(address, "").trim() == version) {
             say(address + " " + version + " is already in this project");
             return;
         }
@@ -423,7 +423,7 @@ class hone_commands {
         }
         foreach(address in before.keys()) {
             if(address != except && answer.find(address) == null) {
-                say("removed " + address + " " + before.at_or_default(address, new lock_entry("", "", "")).version + " (no longer needed)");
+                say("removed " + address + " " + before.get_or(address, new lock_entry("", "", "")).version + " (no longer needed)");
             }
         }
     }

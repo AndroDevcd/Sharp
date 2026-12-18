@@ -17,6 +17,8 @@ mod std.collections;
  *
  *     prices := new tree_map<int, string>({ a: int, b: int -> (decimal) return a.value - b.value; });
  *     prices.put(30, "c");  prices.put(10, "a");  prices.put(20, "b");
+ *     prices[20];                  // "b"; no such key: no_such_element_exception (at() gives null, get_or() a fallback)
+ *     prices[40] = "d";            // the same as prices.put(40, "d")
  *     prices.first_key();          // 10
  *     prices.floor_key(25);        // 20  (largest key <= 25)
  *     prices.ceiling_key(25);      // 30  (smallest key >= 25)
@@ -139,8 +141,24 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
         return node!!.value;
     }
 
+    /**
+     * `map[key]`: the value stored for a key, as it is (a plain number stays a plain
+     * number). Throws no_such_element_exception when the map does not have the key;
+     * at() gives null then and get_or() a value of your choice. O(log n).
+     *
+     * `map[key] = value` is put(key, value), and `map[key] += 1` reads here and
+     * stores with put - so it throws for a key that is not there yet.
+     */
+    def operator[](key: K) : V {
+        node := find_node(key);
+        if(node == null) {
+            throw new no_such_element_exception("the map has no key `" + key + "`");
+        }
+        return node!!.value;
+    }
+
     /** The value stored for a key, or `fallback` when the map does not have the key. O(log n). */
-    def at_or_default(key: K, fallback: V) : V {
+    def get_or(key: K, fallback: V) : V {
         node := find_node(key);
         if(node == null) return fallback;
         return node!!.value;

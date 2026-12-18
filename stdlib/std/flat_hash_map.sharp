@@ -6,7 +6,8 @@ mod std;
  * A hash map with no object per entry: a faster, smaller companion to hash_map.
  *
  *     users := new flat_hash_map<string, user>();
- *     users.put(u.email, u);
+ *     users[u.email] = u;                            // the same as users.put(u.email, u)
+ *     ana := users["ana@example.com"];               // the user; no such key: no_such_element_exception
  *     found := users.at("ana@example.com");          // the user, or null
  *     users.remove("ana@example.com");
  *
@@ -206,8 +207,24 @@ class flat_hash_map<k, v> {
         return slot_vals[found];
     }
 
+    /**
+     * `map[key]`: the value stored for a key, as it is (a plain number stays a plain
+     * number). Throws no_such_element_exception when the map does not have the key;
+     * at() gives null then and get_or() a value of your choice. O(1) on average.
+     *
+     * `map[key] = value` is put(key, value), and `map[key] += 1` reads here and
+     * stores with put - so it throws for a key that is not there yet.
+     */
+    public def operator[](key: k) : v {
+        found : long = find(key, stored(code_of(key)));
+        if(found < 0) {
+            throw new no_such_element_exception("the map has no key `" + key + "`");
+        }
+        return slot_vals[found];
+    }
+
     /** The value stored for a key, or `fallback` when the map does not have the key. O(1) on average. */
-    public def at_or_default(key: k, fallback: v) : v {
+    public def get_or(key: k, fallback: v) : v {
         found : long = find(key, stored(code_of(key)));
         if(found < 0) return fallback;
         return slot_vals[found];

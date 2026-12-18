@@ -9,7 +9,7 @@ mod std.io.coroutines;
  *     b := deferred { return slow_product(); };
  *     total := a.await() + b.await();          // both ran at the same time
  *
- *     all := deferred<long>.await_all(new deferred<long>[] { a, b });   // a list<long>
+ *     all := await_all({a, b});                // a list of both results, in that order
  *
  * A deferred IS a job: join(), cancel(), is_active() and the rest work as for
  * any coroutine. Its exception is not reported as uncaught; await() throws it.

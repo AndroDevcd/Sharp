@@ -202,59 +202,65 @@ class seeded_random {
     }
 
     /**
-     * One of the numbers of the array, each with equal chance.
-     * Throws illegal_argument_exception when the array is empty.
+     * One of the items of the array, each with equal chance, as the array's
+     * own type: numbers, strings, objects of a class of yours. With `count`,
+     * one of the first `count` items; without it, of all of them. (The list
+     * form has no `count`: two generic functions of one name must differ in
+     * how many parameters they have.)
+     * Throws illegal_argument_exception when there is nothing to pick from,
+     * or `count` is more than the array holds.
      */
-    def pick(values: double[]): double {
-        if(sizeof(values) == 0)
+    def pick<T>(values: T[], count: long = -1): T {
+        size : long = count;
+        if(size < 0) size = sizeof(values);
+        if(size == 0)
             throw new illegal_argument_exception("seeded_random: cannot pick from an empty array");
-        return values[next_int(sizeof(values))];
+        if(size > sizeof(values))
+            throw new illegal_argument_exception("seeded_random: the array holds fewer items than the count given");
+        return values[next_int(size)];
     }
 
     /**
-     * One of the objects of the array, each with equal chance. The result
-     * has the type `object`; cast it back (`rng.pick_object(names) as string`).
-     * Throws illegal_argument_exception when the array is empty.
-     */
-    def pick_object(values: object[]): object {
-        if(sizeof(values) == 0)
-            throw new illegal_argument_exception("seeded_random: cannot pick from an empty array");
-        return values[next_int(sizeof(values))];
-    }
-
-    /**
-     * One of the strings of the list, each with equal chance.
+     * One of the items of the list, each with equal chance, as the list's
+     * own type.
      * Throws illegal_argument_exception when the list is empty.
      */
-    def pick(values: list<string>): string {
+    def pick<T>(values: list<T>): T {
         if(values.size() == 0)
             throw new illegal_argument_exception("seeded_random: cannot pick from an empty list");
         return values.at(next_int(values.size()));
     }
 
     /**
-     * Put the numbers of the array into a random order, in place.
+     * Put the items of the array - of any type - into a random order, in
+     * place. With `count`, only the first `count` items are shuffled, among
+     * themselves.
      *
      * Algorithm: Fisher-Yates. Walk from the last position down; swap each
      * element with a randomly chosen one at or before it. Every one of the
      * n! orders is equally likely (as far as the generator allows).
+     * Throws illegal_argument_exception when `count` is more than the array holds.
      */
-    def shuffle(values: double[]) {
-        for(i : long = sizeof(values) - 1; i > 0; i--) {
+    def shuffle<T>(values: T[], count: long = -1) {
+        size : long = count;
+        if(size < 0) size = sizeof(values);
+        if(size > sizeof(values))
+            throw new illegal_argument_exception("seeded_random: the array holds fewer items than the count given");
+        for(i : long = size - 1; i > 0; i--) {
             j : long = next_int(i + 1);
-            held : double = values[i];
+            held := values[i];
             values[i] = values[j];
             values[j] = held;
         }
     }
 
-    /** put the objects of the array (strings, your own classes ...) into a random order, in place (Fisher-Yates) */
-    def shuffle_objects(values: object[]) {
-        for(i : long = sizeof(values) - 1; i > 0; i--) {
+    /** put the items of the list into a random order, in place (Fisher-Yates, as for an array) */
+    def shuffle<T>(values: list<T>) {
+        for(i : long = values.size() - 1; i > 0; i--) {
             j : long = next_int(i + 1);
-            held := values[i];
-            values[i] = values[j];
-            values[j] = held;
+            held := values.at(i);
+            values.put(i, values.at(j));
+            values.put(j, held);
         }
     }
 

@@ -91,57 +91,67 @@ def rand_gaussian(mean: double, deviation: double): double {
 }
 
 /**
- * One of the numbers of the array, each with equal chance.
- * Throws illegal_argument_exception when the array is empty.
+ * One of the items of the array, each with equal chance: numbers, strings,
+ * objects of a class of yours - what comes back is of the array's own type.
+ *
+ *     c := rand_pick(cards);              // cards : card[]  ->  c : card
+ *
+ * With `count`, one of the first `count` items (for an array that is only
+ * filled that far); without it, of all of them.
+ * (Why the array form has `count` and the list form has nothing: two
+ * generic functions of one name must differ in how many parameters they
+ * have, and a list knows how far it is filled.)
+ * Throws illegal_argument_exception when there is nothing to pick from, or
+ * `count` is more than the array holds.
  */
-def rand_pick(values: double[]): double {
-    if(sizeof(values) == 0)
+def rand_pick<T>(values: T[], count: long = -1): T {
+    size : long = count;
+    if(size < 0) size = sizeof(values);
+    if(size == 0)
         throw new illegal_argument_exception("rand_pick: the array is empty");
-    return values[rand_index(sizeof(values))];
+    if(size > sizeof(values))
+        throw new illegal_argument_exception("rand_pick: the array holds fewer items than the count given");
+    return values[rand_index(size)];
 }
 
 /**
- * One of the strings of the list, each with equal chance.
+ * One of the items of the list, each with equal chance, as the list's own
+ * type: `name := rand_pick(names);`
  * Throws illegal_argument_exception when the list is empty.
  */
-def rand_pick(values: list<string>): string {
+def rand_pick<T>(values: list<T>): T {
     if(values.size() == 0)
         throw new illegal_argument_exception("rand_pick: the list is empty");
     return values.at(rand_index(values.size()));
 }
 
 /**
- * One of the objects of the array, each with equal chance. The result has
- * the type `object`; cast it back (`rand_pick_object(names) as string`).
- * Throws illegal_argument_exception when the array is empty.
+ * Put the items of the array - of any type - into a random order, in place
+ * (Fisher-Yates: from the last position down, swap each item with a
+ * randomly chosen one at or before it). With `count`, only the first
+ * `count` items are shuffled, among themselves.
+ * Throws illegal_argument_exception when `count` is more than the array holds.
  */
-def rand_pick_object(values: object[]): object {
-    if(sizeof(values) == 0)
-        throw new illegal_argument_exception("rand_pick_object: the array is empty");
-    return values[rand_index(sizeof(values))];
-}
-
-/**
- * Put the numbers of the array into a random order, in place
- * (Fisher-Yates: from the last position down, swap each element with a
- * randomly chosen one at or before it).
- */
-def rand_shuffle(values: double[]) {
-    for(i : long = sizeof(values) - 1; i > 0; i--) {
+def rand_shuffle<T>(values: T[], count: long = -1) {
+    size : long = count;
+    if(size < 0) size = sizeof(values);
+    if(size > sizeof(values))
+        throw new illegal_argument_exception("rand_shuffle: the array holds fewer items than the count given");
+    for(i : long = size - 1; i > 0; i--) {
         j : long = rand_index(i + 1);
-        held : double = values[i];
+        held := values[i];
         values[i] = values[j];
         values[j] = held;
     }
 }
 
-/** put the objects of the array (strings, your own classes ...) into a random order, in place (Fisher-Yates) */
-def rand_shuffle_objects(values: object[]) {
-    for(i : long = sizeof(values) - 1; i > 0; i--) {
+/** put the items of the list into a random order, in place (Fisher-Yates, as for an array) */
+def rand_shuffle<T>(values: list<T>) {
+    for(i : long = values.size() - 1; i > 0; i--) {
         j : long = rand_index(i + 1);
-        held := values[i];
-        values[i] = values[j];
-        values[j] = held;
+        held := values.at(i);
+        values.put(i, values.at(j));
+        values.put(j, held);
     }
 }
 

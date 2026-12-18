@@ -30,7 +30,7 @@ class live_foreign_key {
 /** what the file really holds, read with SQLite's own pragmas */
 class live_schema {
     static def has_table(db: sqlite, name: string) : bool {
-        return db.sql("select count(*) from sqlite_master where type = 'table' and name = ?").with(name).first_row()!!.whole_at(0) > 0;
+        return db.sql("select count(*) from sqlite_master where type = 'table' and name = ?").with(name).first_row()!!.integer_at(0) > 0;
     }
 
     static def columns_of(db: sqlite, table: string) : list<live_column> {
@@ -41,9 +41,9 @@ class live_schema {
             made := new live_column();
             made.name = row.text("name");
             made.sql_type = io_strings.to_upper(io_strings.trim(row.text("type")));
-            made.not_null = row.whole("notnull") != 0;
+            made.not_null = row.integer("notnull") != 0;
             if(!row.is_null("dflt_value")) { made.default_value = row.text("dflt_value"); }
-            made.key_place = row.whole("pk");
+            made.key_place = row.integer("pk");
             found.add(made);
         }
         return found;
@@ -65,7 +65,7 @@ class live_schema {
             if(row.text("origin") != "c") { continue; }
             made := new live_index();
             made.name = row.text("name");
-            made.unique = row.whole("unique") != 0;
+            made.unique = row.integer("unique") != 0;
             parts := db.sql("pragma index_info(" + quoted_name(made.name) + ")").rows();
             for(k : long = 0; k < parts.size(); k++) { made.columns.add(parts.at(k).text("name")); }
             found.add(made);
@@ -80,7 +80,7 @@ class live_schema {
         last : long = 0 - 1;
         for(i : long = 0; i < rows.size(); i++) {
             row := rows.at(i);
-            id : long = row.whole("id");
+            id : long = row.integer("id");
             if(current == null || id != last) {
                 current = new live_foreign_key();
                 current!!.parent = row.text("table");

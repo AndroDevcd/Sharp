@@ -1,0 +1,165 @@
+mod suite.library.data.csv_objects;
+
+import ( std.testing, std.io, std.data )
+
+/**
+ * std.data csv (csv/csv.sharp): a CSV file straight into objects and back
+ * (csv.read<t>, csv.write), its rows in a loop (csv.rows, row["name"],
+ * row[0]), and the settings given by name.
+ *
+ * Works only inside /tmp/sharp_suite_csv_objects: made empty before every
+ * test and removed after it.
+ */
+
+base_dir : string = "/tmp/sharp_suite_csv_objects";
+
+class csv_person {
+    name : string = "";
+    age : long = 0;
+    height : double = 0;
+    member : bool = false;
+    note : string = "none";
+
+    csv_person() { }
+
+    csv_person(name: string, age: long, height: double, member: bool, note: string) {
+        self->name = name;
+        self->age = age;
+        self->height = height;
+        self->member = member;
+        self->note = note;
+    }
+
+    /** every field, to compare two people in one line */
+    def shown() : string {
+        return name + "|" + age + "|" + height + "|" + member + "|" + note;
+    }
+}
+
+/** the file `name` of the test's folder, holding `text` */
+def csv_file(name: string, text: string) : file {
+    made := new file(base_dir + "/" + name);
+    made.write_text(text);
+    return made;
+}
+
+def people_file() : file {
+    return csv_file("people.csv", "name,age,height,member,note\nAda,36,1.7,true,\"likes a, b\"\nBob,17,1.82,false,\nCy,52,2,1,x\n");
+}
+
+tests "suite.library.data.csv_objects" {
+    before_each {
+        start := new file(base_dir);
+        start.delete_recursively();
+        start.mkdirs();
+    }
+    after_each { new file(base_dir).delete_recursively(); }
+
+    test "read<t>: a column fills the field of its name, as what the field holds" {
+        // (the columns in another order than the fields)
+        source := csv_file("mixed.csv", "member,name,height,age\ntrue,Ada,1.7,36\n0,\"Smith, Bob\",1.82,17\n");
+        people := csv.read<csv_person>(source);
+        expect(people.size()).named("an object per row, the header is none").should_be(2);
+        expect(people.at(0).name).named("a text").should_be("Ada");
+        expect(people.at(0).age).named("a whole number").should_be(36);
+        expect(people.at(0).height).named("a decimal").should_be(1.7);
+        expect("" + people.at(0).member + " " + people.at(1).member).named("true is true, 0 is false").should_be("true false");
+        expect(people.at(1).name).named("a text in quotes").should_be("Smith, Bob");
+    }
+
+    test "read<t>: what the file has too much of is left out, what it lacks keeps the class's value" {
+        source := csv_file("odd.csv", "name,shoe_size,age,note\nAda,38,,\nBob,44\n");
+        people := csv.read<csv_person>(source);
+        expect(people.at(0).name).named("a column no field has (shoe_size) is left out").should_be("Ada");
+        expect(people.at(0).height).named("a field no column has keeps its value").should_be(0);
+        expect(people.at(0).age).named("an empty number field keeps its value").should_be(0);
+        expect(people.at(0).note).named("an empty text field keeps its value").should_be("none");
+        expect(people.at(1).note).named("a row shorter than the header: the rest keeps its values").should_be("none");
+        expect(people.at(1).name).named("... and what it has is filled").should_be("Bob");
+    }
+
+    test "read<t>: text that is not what the field holds is a csv_exception that says where" {
+        source := csv_file("wrong.csv", "name,age\nAda,36\nBob,old\n");
+        try {
+            csv.read<csv_person>(source);
+            fail_test("no exception");
+        } catch(wrong: csv_exception) {
+            expect(wrong.get_message()).named("the row, the header counted").should_contain("row 3");
+            expect(wrong.get_message()).named("the column").should_contain("column `age`");
+            expect(wrong.get_message()).named("the text").should_contain("old");
+        }
+    }
+
+    test "write: a header of the field names and a row per object" {
+        people := new list<csv_person>();
+        people.add(new csv_person("Ada", 36, 1.7, true, "likes a, b"));
+        people.add(new csv_person("Bob", 17, 2, false, ""));
+        target := new file(base_dir + "/out.csv");
+        csv.write(target, people);
+        expect(target.read_text()).should_be("name,age,height,member,note\nAda,36,1.7,true,\"likes a, b\"\nBob,17,2,false,\n");
+    }
+
+    test "what write wrote, read reads back" {
+        people := csv.read<csv_person>(people_file());
+        target := new file(base_dir + "/adults.csv");
+        csv.write(target, people.filter { it.age >= 18 });
+        back := csv.read<csv_person>(target);
+        expect(back.size()).named("the two adults").should_be(2);
+        expect(back.at(0).shown()).named("the first, field for field").should_be("Ada|36|1.7|true|likes a, b");
+        expect(back.at(1).shown()).named("the second").should_be(people.at(2).shown());
+    }
+
+    test "rows: a loop over the rows, a field by its column's name or its position" {
+        names : string = "";
+        ages : string = "";
+        foreach(row in csv.rows(people_file())) {
+            names = names + row["name"] + " ";
+            ages = ages + row[1] + " ";
+        }
+        expect(names).named("row[\"name\"]").should_be("Ada Bob Cy ");
+        expect(ages).named("row[1]").should_be("36 17 52 ");
+
+        rows := csv.rows(people_file());
+        expect(rows.size()).named("the header is not a row").should_be(3);
+        expect(rows.at(0)["note"]).named("a field in quotes").should_be("likes a, b");
+        expect_throws<csv_exception>() { rows.at(0)["shoe_size"]; };
+        expect_throws<out_of_bounds_exception>() { rows.at(0)[5]; };
+    }
+
+    test "the settings are given by name" {
+        source := csv_file("settings.csv", "name ; age\n\n'Smith; Bob' ; 17\n");
+
+        rows := csv.rows(source, separator: ';', quote: '\'', trim: true);
+        expect(rows.size()).named("rows: the empty line is no row").should_be(1);
+        expect(rows.at(0)["name"]).named("rows: separator, quote and trim").should_be("Smith; Bob");
+        expect(rows.at(0)["age"]).named("rows: trim took the spaces").should_be("17");
+
+        kept := csv.rows(source, separator: ';', skip_empty_lines: false, header: false);
+        expect(kept.size()).named("rows: without a header and with empty lines kept, every line is a row").should_be(3);
+        expect(kept.at(0)[0]).named("rows: nothing trimmed, the header a row like the others").should_be("name ");
+        expect_throws<csv_exception>() { kept.at(0)["name"]; };
+
+        people := csv.read<csv_person>(source, separator: ';', quote: '\'', trim: true);
+        expect(people.at(0).name + "|" + people.at(0).age).named("read<t>: the same settings").should_be("Smith; Bob|17");
+
+        target := new file(base_dir + "/plain.csv");
+        csv.write(target, people, separator: ';', quote: '\'', header: false);
+        expect(target.read_text()).named("write: separator and quote, no header").should_be("'Smith; Bob';17;0;false;none\n");
+        again := csv.read<csv_person>(target, separator: ';', quote: '\'', header: false);
+        expect(again.at(0).shown()).named("read<t> without a header: the columns are the fields in their order").should_be(people.at(0).shown());
+    }
+
+    test "a file without rows, a list without objects" {
+        empty := csv_file("empty.csv", "");
+        only_header := csv_file("header.csv", "name,age\n");
+        expect(csv.rows(empty).size()).named("rows of an empty file").should_be(0);
+        expect(csv.rows(only_header).size()).named("rows of a header alone").should_be(0);
+        expect(csv.read<csv_person>(empty).size()).named("read<t> of an empty file").should_be(0);
+        expect(csv.read<csv_person>(only_header).size()).named("read<t> of a header alone").should_be(0);
+
+        target := new file(base_dir + "/nobody.csv");
+        csv.write(target, new list<csv_person>());
+        expect(target.read_text()).named("write of no objects: the header alone").should_be("name,age,height,member,note\n");
+        expect_throws<io_exception>() { csv.rows(new file(base_dir + "/missing.csv")); };
+    }
+}

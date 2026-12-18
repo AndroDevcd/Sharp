@@ -161,7 +161,7 @@ class project_files {
         addresses := links.keys();
         io_strings.sort(addresses);
         document := json_value.new_object();
-        foreach(address in addresses) { document.put_string(address, links.at_or_default(address, "")); }
+        foreach(address in addresses) { document.put_string(address, links.get_or(address, "")); }
         file_utils.write_text(local_path(), document.to_pretty_string() + "\n");
     }
 

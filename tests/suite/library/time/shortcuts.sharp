@@ -1,0 +1,118 @@
+mod suite.library.time.shortcuts;
+
+import ( std.testing, std.time, std.resilience, std.io )
+
+/**
+ * std.time, the short forms: a duration from named parts (duration.of), the gap between two times with `-`,
+ * format(pattern) and parse(text, pattern) on the values themselves, and retry taking its waits as durations.
+ */
+
+def fails_always() : long {
+    throw new io_exception("not yet");
+}
+
+tests "suite.library.time.shortcuts" {
+    test "duration.of adds the named parts" {
+        expect(duration.of(hours: 1, minutes: 30)).named("hours and minutes").should_be(duration.of_minutes(90));
+        expect(duration.of(days: 2)).named("days alone").should_be(duration.of_days(2));
+        expect(duration.of(seconds: 2, millis: 500)).named("seconds and milliseconds").should_be(duration.of_millis(2500));
+        expect(duration.of(micros: 3, nanos: 4)).named("microseconds and nanoseconds").should_be(duration.of_nanos(3004));
+        expect(duration.of(1, 2, 3, 4, 5, 6, 7).to_string()!!).named("every part, by position").should_be(
+            (duration.of_days(1) + duration.of_hours(2) + duration.of_minutes(3) + duration.of_seconds(4)
+                + duration.of_millis(5) + duration.of_micros(6) + duration.of_nanos(7)).to_string()!!);
+        expect(duration.of(minutes: 30, hours: 1)).named("the names in any order").should_be(duration.of_minutes(90));
+        expect(duration.of(days: 1, hours: -1)).named("a negative part is taken off").should_be(duration.of_hours(23));
+        expect(duration.of(millis: -1500)).named("a negative small part").should_be(duration.of_millis(-1500));
+        expect(duration.of(millis: 90000, nanos: 2000000000)).named("small parts of more than a second carry").should_be(duration.of_seconds(92));
+        expect(duration.of().is_zero(), "no parts: the zero duration");
+    }
+
+    test "one time minus another is the gap between them" {
+        early := instant.of_epoch_second(1000);
+        late := instant.of_epoch_second(1090, 500);
+        expect(late - early).named("instant").should_be(early.until(late));
+        expect((early - late).is_negative(), "instant, the earlier one first: negative");
+
+        started := date_time.of(2024, 2, 28, 23, 0);
+        finished := date_time.of(2024, 3, 1, 1, 30);
+        expect(finished - started).named("date_time (over the leap day)").should_be(duration.of(hours: 26, minutes: 30));
+
+        paris := offset_date_time.parse("2024-02-29T15:00:00+02:00");
+        utc := offset_date_time.parse("2024-02-29T14:00:00Z");
+        expect(utc - paris).named("offset_date_time, the offsets differ").should_be(duration.of(hours: 1));
+
+        before_change := zoned_date_time.parse("2024-03-10T01:30:00-05:00[America/New_York]");
+        after_change := zoned_date_time.parse("2024-03-10T03:30:00-04:00[America/New_York]");
+        expect(after_change - before_change).named("zoned_date_time, over the hour that is skipped").should_be(duration.of(hours: 1));
+    }
+
+    test "minus a duration still gives the time moved back" {
+        hour := duration.of(hours: 1);
+        expect((instant.of_epoch_second(3600) - hour).epoch_second()).named("instant").should_be(0);
+        expect((date_time.of(2024, 3, 1, 0, 30) - hour).to_string()!!).named("date_time").should_be("2024-02-29T23:30:00");
+        expect((offset_date_time.parse("2024-02-29T15:00:00+02:00") - hour).to_string()!!).named("offset_date_time").should_be("2024-02-29T14:00:00+02:00");
+        expect((zoned_date_time.parse("2024-03-10T03:30:00-04:00[America/New_York]") - hour).to_string()!!).named("zoned_date_time")
+            .should_be("2024-03-10T01:30:00-05:00[America/New_York]");
+    }
+
+    test "format(pattern) writes the value in the pattern" {
+        expect(date.of(2026, 12, 7).format("dd/MM/yyyy")).named("date").should_be("07/12/2026");
+        expect(time_of_day.of(13, 45, 30).format("h:mm a")).named("time_of_day").should_be("1:45 PM");
+        expect(date_time.of(2024, 2, 29, 13, 5).format("EEE, d MMM yyyy HH:mm")).named("date_time").should_be("Thu, 29 Feb 2024 13:05");
+        expect(offset_date_time.parse("2024-02-29T15:00:00+02:00").format("yyyy-MM-dd HH:mm xxx")).named("offset_date_time").should_be("2024-02-29 15:00 +02:00");
+        expect(zoned_date_time.parse("2024-03-10T03:30:00-04:00[America/New_York]").format("yyyy-MM-dd HH:mm VV")).named("zoned_date_time")
+            .should_be("2024-03-10 03:30 America/New_York");
+    }
+
+    test "parse(text, pattern) reads what format(pattern) writes" {
+        expect(date.parse("07/12/2026", "dd/MM/yyyy")).named("date").should_be(date.of(2026, 12, 7));
+        expect(time_of_day.parse("1:45 PM", "h:mm a")).named("time_of_day").should_be(time_of_day.of(13, 45));
+        expect(date_time.parse("29 Feb 2024 13:05", "d MMM yyyy HH:mm")).named("date_time").should_be(date_time.of(2024, 2, 29, 13, 5));
+        expect(offset_date_time.parse("2024-02-29 15:00 +02:00", "yyyy-MM-dd HH:mm xxx").to_string()!!).named("offset_date_time").should_be("2024-02-29T15:00:00+02:00");
+        expect(zoned_date_time.parse("2024-03-10 03:30 America/New_York", "yyyy-MM-dd HH:mm VV").to_string()!!).named("zoned_date_time")
+            .should_be("2024-03-10T03:30:00-04:00[America/New_York]");
+
+        day := date.of(2024, 2, 29);
+        expect(date.parse(day.format("EEE d MMM yyyy"), "EEE d MMM yyyy")).named("round trip: date").should_be(day);
+        at := time_of_day.of(7, 5, 9);
+        expect(time_of_day.parse(at.format("HH.mm.ss"), "HH.mm.ss")).named("round trip: time_of_day").should_be(at);
+        both := date_time.of(1999, 12, 31, 23, 59, 58);
+        expect(date_time.parse(both.format("yyyyMMdd'T'HHmmss"), "yyyyMMdd'T'HHmmss")).named("round trip: date_time").should_be(both);
+        offset := offset_date_time.parse("2024-02-29T15:00:00-05:30");
+        expect(offset_date_time.parse(offset.format("dd/MM/yyyy HH:mm:ss XXX"), "dd/MM/yyyy HH:mm:ss XXX").same_fields(offset), "round trip: offset_date_time");
+        zoned := zoned_date_time.parse("2024-07-10T09:15:00+02:00[Europe/Paris]");
+        expect(zoned_date_time.parse(zoned.format("dd/MM/yyyy HH:mm:ss VV"), "dd/MM/yyyy HH:mm:ss VV")).named("round trip: zoned_date_time").should_be(zoned);
+
+        expect(date.parse("2024-02-29")).named("the ISO parse(text) is as it was").should_be(day);
+    }
+
+    test "a pattern the value cannot serve is the formatter's exception" {
+        expect_throws<date_time_exception>() { date.of(2024, 2, 29).format("HH:mm"); };
+        expect_throws<date_time_exception>() { time_of_day.of(13, 45).format("yyyy"); };
+        expect_throws<date_time_exception>() { date_time.of(2024, 2, 29, 13, 5).format("HH:mm XXX"); };
+        expect_throws<date_time_exception>() { date.of(2024, 2, 29).format("ddd"); };
+        expect_throws<date_time_exception>() { date.parse("29/02/2023", "dd/MM/yyyy"); };
+        expect_throws<date_time_exception>() { date.parse("13:45", "HH:mm"); };
+        expect_throws<date_time_exception>() { offset_date_time.parse("2024-02-29 15:00", "yyyy-MM-dd HH:mm"); };
+    }
+
+    test "retry takes its waits as durations" {
+        expect(retry.times(9).fixed(duration.of(seconds: 2)).wait_after(3)).named("fixed").should_be(2000);
+        expect(retry.times(9).linear(duration.of(millis: 250), duration.of(seconds: 1)).wait_after(2)).named("linear, the second wait").should_be(500);
+        expect(retry.times(9).linear(duration.of(millis: 250), duration.of(seconds: 1)).wait_after(8)).named("linear, capped").should_be(1000);
+        expect(retry.times(9).exponential(duration.of(millis: 100), 2, duration.of(seconds: 10)).wait_after(4)).named("exponential, the fourth wait").should_be(800);
+        expect(retry.times(9).exponential(duration.of(millis: 100), 2, duration.of(seconds: 10)).wait_after(20)).named("exponential, capped").should_be(10000);
+        expect(retry.times(9).per_try(duration.of(seconds: 3)).per_try_limit()).named("per_try").should_be(3000);
+        expect(retry.times(9).fixed(50).wait_after(1)).named("milliseconds as before").should_be(50);
+
+        // max_elapsed: 1 second waits, at most 2.5 seconds in all - the third wait would pass it
+        clock := new manual_clock();
+        sleeps := new recording_sleeper(clock);
+        expect_throws<io_exception>() {
+            retry.times(9).fixed(duration.of(seconds: 1)).max_elapsed(duration.of(millis: 2500))
+                .use_clock(clock).use_sleeper(sleeps).call({ -> (long) return fails_always(); });
+        };
+        expect(sleeps.waits.size()).named("max_elapsed: the waits before it gave up").should_be(2);
+        expect(sleeps.total()).named("max_elapsed: the time waited").should_be(2000);
+    }
+}

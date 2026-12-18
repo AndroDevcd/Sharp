@@ -623,7 +623,7 @@ class pg_connection : db_connection {
     override def is_open() : bool { return !closed && !stream.is_broken(); }
 
     override def server_version() : string {
-        return server_params.at_or_default("server_version", "");
+        return server_params.get_or("server_version", "");
     }
 
     override def set_timeout(milliseconds: long) {
@@ -664,7 +664,7 @@ class pg_connection : db_connection {
     // ================================================================ what PostgreSQL has beyond the interface
 
     /** the server's run-time parameter (server_version, TimeZone, server_encoding ...) as the server last said, or "" */
-    def parameter(name: string) : string { return server_params.at_or_default(name, ""); }
+    def parameter(name: string) : string { return server_params.get_or(name, ""); }
     def backend_process_id() : long { return process_id; }
     /** the notices (RAISE NOTICE, warnings) the server sent, the last 100 */
     def notices() : list<string> { return notice_list; }

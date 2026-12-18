@@ -1,0 +1,104 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.coroutines
+)
+
+/**
+ * parallel - the items of a list worked on at the same time.
+ *
+ * USAGE
+ *     scores := files.parallel_map { score(it) };          // a list of the results, in the order of the files
+ *     files.parallel_for_each { index(it); };              // the same without results
+ *
+ * Each item gets a coroutine of its own on the default pool
+ * (dispatchers.default_pool()), so as many blocks run at the same time as the
+ * pool has worker threads. The call comes back when ALL of them are finished.
+ * The blocks may use the variables around the call; what they share they must
+ * guard themselves (an atomic, a lock), as any code that runs in parallel.
+ *
+ * A block that throws does not stop the others: they all finish, then the
+ * call throws the exception of the first item (in list order) that failed.
+ *
+ * May be called from a coroutine or from plain code (main, a thread).
+ * SUSPENDS the calling fiber while it waits. A cancellation point: when the
+ * caller is cancelled while it waits, the blocks that have not finished are
+ * cancelled too and cancellation_exception is thrown.
+ *
+ * Python: pool.map(f, items). Kotlin: items.map { async { f(it) } }.awaitAll()
+ */
+
+/**
+ * Run `block` for every item at the same time and give the results as a list
+ * in the order of the items. Throws, after all blocks finished, the exception
+ * of the first item whose block failed.
+ */
+def list<T>.parallel_map<R>(block: (T)(R)) : list<R> {
+    count := self.size();
+    work := new list<deferred<R> >();
+    jobs := new list<job>();
+    for(i : long = 0; i < count; i++) {
+        item := self.at(i);
+        one := new deferred<R>({ -> (R) return block(item); });
+        work.add(one);
+        jobs.add(one);
+    }
+    run_in_parallel(jobs);
+
+    results := new list<R>();
+    for(i : long = 0; i < count; i++) {
+        results.add(work.at(i).await());
+    }
+    return results;
+}
+
+/**
+ * Run `block` for every item at the same time and come back when all of them
+ * are finished. Throws, after all blocks finished, the exception of the first
+ * item whose block failed.
+ */
+def list<T>.parallel_for_each(block: (T)()) {
+    count := self.size();
+    work := new list<deferred<bool> >();
+    jobs := new list<job>();
+    for(i : long = 0; i < count; i++) {
+        item := self.at(i);
+        one := new deferred<bool>({ -> (bool) block(item); return true; });
+        work.add(one);
+        jobs.add(one);
+    }
+    run_in_parallel(jobs);
+
+    for(i : long = 0; i < count; i++) {
+        work.at(i).await();
+    }
+}
+
+/**
+ * Start every prepared coroutine on the default pool and wait until all of
+ * them are finished, however they ended. For the two functions above, not
+ * meant to be called from a program.
+ *
+ * Their parent is the global scope, not the caller: a block that fails must
+ * not cancel the caller or the other items (a deferred keeps its failure for
+ * await()). A caller cancelled while it waits takes the unfinished ones with
+ * it.
+ */
+def run_in_parallel(work: list<job>) {
+    pool := dispatchers.default_pool();
+    for(i : long = 0; i < work.size(); i++) {
+        start_coroutine(work.at(i), global_scope.root(), pool);
+    }
+
+    try {
+        for(i : long = 0; i < work.size(); i++) {
+            work.at(i).join();
+        }
+    } catch(stopped: cancellation_exception) {
+        for(i : long = 0; i < work.size(); i++) {
+            work.at(i).cancel();
+        }
+        throw stopped;
+    }
+}

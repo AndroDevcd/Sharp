@@ -583,6 +583,28 @@ class date {
         return result;
     }
 
+    /**
+     * The text of this date in `pattern`, the letters of date_time_formatter:
+     * `day.format("dd/MM/yyyy")` gives "29/02/2024". For a pattern used many times keep a
+     * date_time_formatter.of_pattern(pattern) instead.
+     *
+     * @throws date_time_exception when the pattern is not valid or asks for a time or an offset, which a date does not have
+     */
+    def format(pattern: string): string {
+        return date_time_formatter.of_pattern(pattern).format(self);
+    }
+
+    /**
+     * Reads `text` in the shape of `pattern` (the letters of
+     * date_time_formatter), the opposite of `format(pattern)`.
+     *
+     * @throws date_time_exception when the pattern is not valid, the text
+     *         does not match it, or it does not hold a whole date that exists
+     */
+    static def parse(text: string, pattern: string): date {
+        return date_time_formatter.of_pattern(pattern).parse_date(text);
+    }
+
     /** reads `YYYY-MM-DD` at the cursor of `r` and leaves the cursor after it (shared with date_time) */
     static def read_from(r: time_text_reader): date {
         sign : long = 1;

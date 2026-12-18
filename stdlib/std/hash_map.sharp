@@ -8,14 +8,16 @@ import ( std.math )
 * @class hash_map
 *
 * Description:
-* A map from keys to values with O(1) average lookup: put a value under a
-* key, get it back with at().
+* A map from keys to values with O(1) average lookup: store a value under a
+* key, read it back by the key.
 *
 *     ages := new hash_map<string, int>();
-*     ages.put("ann", 31);
-*     ages.at("ann");             // 31
+*     ages["ann"] = 31;           // the same as ages.put("ann", 31)
+*     ages["ann"];                // 31
+*     ages["bob"];                // no such key: no_such_element_exception
 *     ages.at("bob");             // null: no such key
-*     ages.contains_key("ann");   // true
+*     ages.get_or("bob", 0);      // 0: no such key
+*     ages.contains_key("ann");   // true; also: "ann" in ages
 *     ages.remove("ann");
 *     foreach(entry in ages.entries()) println(entry.key + " is " + entry.value);
 *
@@ -24,7 +26,8 @@ import ( std.math )
 *
 *     counts := new hash_map<string, long>();
 *     counts.update(word, 0) { old -> old + 1 };     // one lookup: 1 the first time, then 2, 3 ...
-*     counts.at_or_default("the", 0);               // the count, or 0
+*     counts.get_or("the", 0);                       // the count, or 0
+*     counts["the"] += 1;                            // for a key that is there (it throws for one that is not)
 *
 * A key that is not there has no entry; a map whose values may be null says
 * so in its type: `hash_map<string, part?>`.
@@ -197,11 +200,27 @@ class hash_map<k, v> {
      * The value stored for a key, or null when the map does not have the
      * key (in a map whose values may be null, also when null was stored for
      * it - see contains_key). O(1) on average. A number comes back in an
-     * object here; at_or_default gives it as it is.
+     * object here; `map[key]` and get_or give it as it is.
      */
     public def at(key: k) : v? {
         item := find_entry(key, code_of(key));
         if(item == null) return null;
+        return item.value;
+    }
+
+    /**
+     * `map[key]`: the value stored for a key, as it is (a plain number stays a plain
+     * number). Throws no_such_element_exception when the map does not have the key;
+     * at() gives null then and get_or() a value of your choice. O(1) on average.
+     *
+     * `map[key] = value` is put(key, value), and `map[key] += 1` reads here and
+     * stores with put - so it throws for a key that is not there yet.
+     */
+    public def operator[](key: k) : v {
+        item := find_entry(key, code_of(key));
+        if(item == null) {
+            throw new no_such_element_exception("the map has no key `" + key + "`");
+        }
         return item.value;
     }
 
@@ -234,7 +253,7 @@ class hash_map<k, v> {
     }
 
     /** The value stored for a key, or `fallback` when the map does not have the key. O(1) on average. */
-    public def at_or_default(key: k, fallback: v) : v {
+    public def get_or(key: k, fallback: v) : v {
         item := find_entry(key, code_of(key));
         if(item == null) return fallback;
         return item.value;

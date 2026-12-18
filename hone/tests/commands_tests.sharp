@@ -22,7 +22,7 @@ tests "hone.install" {
         expect_true(file_utils.exists(fx.cache_root + "/github.com/a/b/1.10.0/settings.json"));
         expect_true(file_utils.exists(fx.cache_root + "/github.com/a/b/1.10.0/src/b.sharp"));
         // and the lock's hash is the hash of that tree
-        expect(fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", "")).sha256)
+        expect(fx.files(app).read_lock().get_or("github.com/a/b", new lock_entry("", "", "")).sha256)
             .should_be(tree_hash.of(fx.cache_root + "/github.com/a/b/1.10.0"));
         // nothing half-unpacked is left in the cache
         expect(new file(fx.cache_root).list_names().size()).should_be(1);
@@ -281,7 +281,7 @@ tests "hone.install" {
         folder := fx.publish("github.com/a/b", "1.0.0", "");
         app := fx.project("");
         fx.adopt(app, "github.com/a/b");
-        locked := fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", "")).sha256;
+        locked := fx.files(app).read_lock().get_or("github.com/a/b", new lock_entry("", "", "")).sha256;
 
         // somebody moves the tag: the host now serves other files for v1.0.0, and this machine has never downloaded them
         file_utils.write_text(folder + "/src/b.sharp", "mod b;\n\ndef b_version() : string { return \"evil\"; }\n");
@@ -289,7 +289,7 @@ tests "hone.install" {
         said := fixture.error_of() { fx.commands(app).install_all(false); };
         expect(said).should_contain("github.com/a/b 1.0.0 is not the code this project was locked to");
         // the lock still holds what it held, and the bad download is not kept
-        expect(fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", "")).sha256).should_be(locked);
+        expect(fx.files(app).read_lock().get_or("github.com/a/b", new lock_entry("", "", "")).sha256).should_be(locked);
         expect_false(fx.context.cache.has(package_address.parse("github.com/a/b"), "1.0.0"));
     }
 
@@ -1065,7 +1065,7 @@ tests "hone.link" {
         file_utils.write_text(mine + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.1.0\", \"sharp\": \"0.6.0\" }");
         fx.commands(app).link("github.com/A/B", mine);
 
-        expect(fx.files(app).read_links().at_or_default("github.com/a/b", "")).should_be(mine);
+        expect(fx.files(app).read_links().get_or("github.com/a/b", "")).should_be(mine);
         expect(file_utils.read_text(app + "/settings.json")).should_be(settings_before);
         expect(file_utils.read_text(app + "/packages.lock")).should_be(lock_before);
     }
@@ -1075,7 +1075,7 @@ tests "hone.link" {
         app := fx.project("");
         file_utils.write_text(app + "/../b_next_door/settings.json", "{ \"package\": \"github.com/a/b\" }");
         fx.commands(app).link("github.com/a/b", "../b_next_door");
-        expect(fx.files(app).read_links().at_or_default("github.com/a/b", "")).should_be("../b_next_door");
+        expect(fx.files(app).read_links().get_or("github.com/a/b", "")).should_be("../b_next_door");
         expect(file_utils.read_text(app + "/packages.local")).should_contain("\"github.com/a/b\": \"../b_next_door\"");
     }
 
@@ -1498,9 +1498,9 @@ tests "hone.locked" {
         fx.publish("github.com/a/b", "1.0.0", "");
         app := fx.project("");
         fx.adopt(app, "github.com/a/b");
-        entry := fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", ""));
+        entry := fx.files(app).read_lock().get_or("github.com/a/b", new lock_entry("", "", ""));
         file_utils.write_text(app + "/packages.lock", "{\n  \"github.com/a/b\": { \"version\": \"1.0.0\", \"sha256\": \"" + entry.sha256 + "\" }\n}\n");
-        expect(fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", "")).url).should_be("");
+        expect(fx.files(app).read_lock().get_or("github.com/a/b", new lock_entry("", "", "")).url).should_be("");
         fx.commands(app).install_all(false);
         expect(file_utils.read_text(app + "/packages.lock")).should_contain("\"url\": \"https://github.com/a/b/tree/v1.0.0\"");
     }
@@ -1573,7 +1573,7 @@ tests "hone.locked" {
         app := fx.project("");
         fx.adopt(app, "github.com/a/top");
         kept := new list<lock_entry>();
-        kept.add(fx.files(app).read_lock().at_or_default("github.com/a/top", new lock_entry("", "", "")));
+        kept.add(fx.files(app).read_lock().get_or("github.com/a/top", new lock_entry("", "", "")));
         fx.files(app).write_lock(kept);
         said := fixture.error_of() { fx.commands(app).install_all(true); };
         expect(said).should_contain("the lock does not list github.com/a/base 1.3.0 (needed by github.com/a/top 2.0.0)");
