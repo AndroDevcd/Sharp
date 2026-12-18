@@ -44,6 +44,8 @@ import (
  *                              the ones that name something (E0920, E0923 - E0925)
  *      asm_globals.sharp       $module#__srt_global[name]: the globals of a module (E0923);
  *                              the address of an overloaded function (W1042)
+ *      asm_roles.sharp         what the operands of the newer instructions must be: a local, a
+ *                              number or reference field, a label, a small number (E0927)
  *
  *      C++ comparison: compiler/functions/statements/asm_statement.cpp
  *      (`compile_asm_member_address`, `compile_asm_literal`). It creates a
@@ -68,6 +70,7 @@ def analyse_asm(context: analysis_context, node: long) : bound_statement {
                 instruction.operands.add(asm_operand(context, operand, block));
                 operand = tree.next_sibling!![operand];
             }
+            check_asm_roles(context, line, instruction);
         }
         block.instructions.add(instruction);
         line = tree.next_sibling!![line];

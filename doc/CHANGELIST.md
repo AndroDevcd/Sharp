@@ -21,6 +21,7 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+- An `asm` block can write every instruction of the virtual machine: the fast slot forms (`add_s [total], [total], [step]`), the jumps on a slot or a small number (`jlt_k [i], 10, @again`), the field forms, the jump and value tables, `wdiv`, `dexp` and the rest. Fields are named, never written as numbers: `getf_s [x], [p], $point[x]` finds where the compiler packed `x` and how big it is. An operand that is not what the instruction takes (a field holding an object where a number field is needed, a number too big for the instruction) is reported where it is written.
 
 ##### Version 0.7.14 (December 17, 2026)
     # Language

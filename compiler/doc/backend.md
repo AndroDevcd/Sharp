@@ -199,7 +199,7 @@ compiler/
         loops/                      while, do-while, for, foreach; what can be looped over (E0609, E0610)
         jumps/                      return, break, continue; what a jump passes on the way out (E0602 - E0607)
         exceptions/                 throw, try / catch / finally, lock (E0612 - E0615, W1019)
-        assembly/                   asm blocks: labels and operands (E0920 - E0926); the globals of a
+        assembly/                   asm blocks: labels and operands (E0920 - E0927); the globals of a
                                     module (`$m#__srt_global[name]`), overloaded addresses (W1042)
       flow/                         the flow analysis, a pass of its own: can execution go on after each
                                     statement; E0605 (with the path), W1002                         (stage 8)
@@ -3686,6 +3686,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0924` | `asm` in a lambda: `[name]` is a local of the function around the lambda [LI] |
 | `E0925` | `asm`: `[name]` is a local that is not in the stack frame - a lambda captures it, or it is `localized` [SF] |
 | `E0926` | `asm`: a number wider than 32 bits, the widest operand of any instruction (`movi ebx, 5000000000`; the C++ compiler cuts it to its low 32 bits without a word). The limit is the signed range, so `0xFFFFFFFF` is refused too. For `movi` the help gives the line to write: the number in a local, read with `loadl <register>, [big]` (not `movi <register>, [big]`, which is the local's place in the frame) [SF] [completeness fixes] |
+| `E0927` | `asm`: an operand of one of the newer instructions is not what that instruction takes - a local where the slot forms read a slot (`add_s [total], [total], [step]`), a NUMBER field for `getf_s` / `putf_s` and a REFERENCE field for `getobj_s` / `putobj_s` (a `localized` field is no field of an object), a label, a number, a number from -127 to 127 (`jlt_k`), a class. The message names the operand and what the instruction takes |
 | `E0930` | two `main` functions [WP] |
 | `E0931` | the program has no `main` in its own files, and a library it is built with has one: a library's `main` is never the entry point (`sharp_program.side_of`) [WP] |
 | `E0933` | a tests build (`-tests`) with nothing to run: no test declaration (a `main` runs no tests); said without a place (main.sharp, `report_no_tests`) [tests] |

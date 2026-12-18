@@ -1,0 +1,31 @@
+// expect: E0927 E0927 E0927 E0927 E0927 E0927
+mod app;
+
+/*
+ * The newer asm instructions say what each operand must be (E0927, asm_roles.sharp);
+ * one mistake per line. The C++ compiler has none of these instructions.
+ */
+
+class point {
+    x : long;
+    next : point?;
+}
+
+localized per_fiber : long = 0;
+
+def roles() {
+    total : long = 0;
+    p := new point();
+    asm {
+        add_s 5, [total], [total]               // E0927 a number where a local is
+        getf_s [total], [p], $point[next]       // E0927 a reference field: getobj_s takes those
+        getobj_s [total], [p], $point[x]        // E0927 a number field: getf_s takes those
+        jlt_k [total], 500, @end                // E0927 500 does not fit in the instruction
+        jnz_s [total], 5                        // E0927 a number where a label is
+        putf_s [p], [per_fiber], [total]        // E0927 a localized field is no field of an object
+    .end:
+        nop
+    }
+}
+
+def main() { roles(); }

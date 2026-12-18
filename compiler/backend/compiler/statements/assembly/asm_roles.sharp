@@ -1,0 +1,100 @@
+mod backend.compiler.statements.assembly;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    frontend.syntax.assembly,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.type_system,
+    backend.types.typed_tree.statements,
+    backend.compiler.context
+)
+
+/**
+ * WHAT EACH OPERAND MUST BE (E0927)
+ *
+ * The instructions the first compiler did not have say exactly what each operand is
+ * (frontend/syntax/assembly/asm_instructions.sharp): the parser only knows that it is
+ * written like a value; here what it names is checked against its letter.
+ *
+ *      S   a local variable                add_s [total], [total], [step]
+ *      F   a number field                  getf_s [x], [p], $point[x]      its place and size come from the compiler
+ *      O   a reference field               getobj_s [n], [node], $node[next]
+ *      J   a label                         jnz_s [more], @again
+ *      K   a number from -127 to 127       jlt_k [i], 10, @again
+ *      N   a number                        iadd_s [i], [i], 1
+ *      C   a class                         is ebx, $thread
+ *
+ * A `localized` field is no field of an object (it is a slot of every fiber: mov_abs / load_abs).
+ */
+def check_asm_roles(context: analysis_context, line: long, instruction: bound_asm_instruction) {
+    letters_of : string? = asm_operands(instruction.mnemonic);
+    if(letters_of == null) { return; }
+    letters : char[] = letters_of!!.data!!;
+    count : long = sizeof(letters);
+    if(count > 0 && letters[count - 1] == '*') { count--; }
+    operand_node : long = context.tree.first_child!![line];
+    for(i : long = 0; i < instruction.operands.size() && operand_node >= 0; i++) {
+        letter : long = letters[i < count ? i : count - 1];
+        if(letter >= 'a' && letter <= 'z') { letter = letter - 32; }
+        problem : string = role_problem(letter, instruction.operands.at(i));
+        if(sizeof(problem.data) > 0) {
+            d := problem_over(context, "E0927", "operand " + (i + 1) + " of `" + instruction.mnemonic + "` must be "
+                              + describe_operand(letter) + ": " + problem, operand_node);
+            d.with_label("expected " + describe_operand(letter));
+            d.with_note("`" + instruction.mnemonic + "` takes " + describe_operands(letters_of!!));
+            report(context, d);
+        }
+        operand_node = context.tree.next_sibling!![operand_node];
+    }
+}
+
+/** why the operand is not what the letter asks for; "" when it is */
+def role_problem(letter: long, operand: bound_asm_operand) : string {
+    kind : long = operand.kind;
+    if(letter == 'S') {
+        if(kind != ASM_LOCAL) { return "this is " + operand_description(operand); }
+        return "";
+    }
+    if(letter == 'F' || letter == 'O') {
+        if(kind != ASM_FIELD) { return "this is " + operand_description(operand); }
+        field := operand.field!!;
+        if(field.has(FLAG_LOCALIZED)) { return "`" + field.name + "` is `localized`: a slot of every fiber, not part of an object"; }
+        number : bool = field.value_type != null && field.value_type!!.is_number();
+        if(letter == 'F' && !number) { return "`" + field.name + "` holds a reference (`getobj_s` / `putobj_s` take those)"; }
+        if(letter == 'O' && number) { return "`" + field.name + "` holds a number (`getf_s` / `putf_s` take those)"; }
+        return "";
+    }
+    if(letter == 'J') {
+        if(kind != ASM_LABEL) { return "this is " + operand_description(operand); }
+        return "";
+    }
+    if(letter == 'K') {
+        if(kind != ASM_NUMBER) { return "this is " + operand_description(operand); }
+        if(operand.number < 0 - 127 || operand.number > 127) { return "" + operand.number + " does not fit in the instruction"; }
+        return "";
+    }
+    if(letter == 'N') {
+        if(kind != ASM_NUMBER) { return "this is " + operand_description(operand); }
+        return "";
+    }
+    if(letter == 'C') {
+        if(kind != ASM_CLASS) { return "this is " + operand_description(operand); }
+        return "";
+    }
+    return "";
+}
+
+def operand_description(operand: bound_asm_operand) : string {
+    kind : long = operand.kind;
+    if(kind == ASM_REGISTER) { return "a register"; }
+    if(kind == ASM_NUMBER) { return "a number"; }
+    if(kind == ASM_TEXT) { return "a text"; }
+    if(kind == ASM_LABEL) { return "a label"; }
+    if(kind == ASM_LOCAL) { return "a local variable"; }
+    if(kind == ASM_FIELD) { return "a field"; }
+    if(kind == ASM_FUNCTION) { return "a function"; }
+    if(kind == ASM_CLASS) { return "a class"; }
+    return "something else";
+}

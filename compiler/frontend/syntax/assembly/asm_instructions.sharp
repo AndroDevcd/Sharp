@@ -14,15 +14,33 @@ import (
  *      A       an assembler operand        a literal (also negative: -1),  @label,
  *                                          [name] (a local or member),  $type,  $type[member]
  *
+ * The instructions the first compiler did not have - the slot forms, the jumps on a slot, the tables -
+ * say more exactly what each operand must be (written like A; analysis checks it, E0927):
+ *
+ *      S       a local variable, [count]: the instruction reads or writes its slot in the frame
+ *      F       a NUMBER field, [total] or $point[x]: its place and size are worked out by the compiler
+ *      O       a REFERENCE field (an object, an array), [next] or $node[next]
+ *      J       a label, @again
+ *      K       a small number, -127 .. 127 (it is kept inside the instruction)
+ *      N       a number
+ *      C       a class, $thread
+ *
+ * A lower-case letter is an operand that may be left out (with its comma), and a `*` after the last
+ * letter repeats it: as many more as are written.
+ *
  *      movi  RA        movi ebx, 12            movi adx, [count]
  *      int   L         int 0x45
  *      nop   (none)    nop
+ *      add_s SSS       add_s [total], [total], [step]
+ *      getf_s SSF      getf_s [x], [p], $point[x]
+ *      jlt_k SKJk      jlt_k [i], 10, @again               jlt_k [i], 10, @done, false
+ *      jtab_s SNJ*     jtab_s [n], 0, @zero, @one, @two
  *
- * GENERATED from the instruction list of the C++ compiler
- * (parser::parseAssemblyInstruction in lib/grammar/frontend/parser/Parser.cpp),
- * so the two compilers accept exactly the same instructions. Do not edit the
- * table by hand: when an instruction is added to the runtime, add it there
- * and here in the same form.
+ * The first part of the table was generated from the instruction list of the C++
+ * compiler (parser::parseAssemblyInstruction in lib/grammar/frontend/parser/Parser.cpp),
+ * so both accept those instructions alike; the instructions after it exist in this
+ * compiler only. When an instruction is added to the runtime, add it here and in
+ * backend/finalizer/bytecode/asm_table.sharp.
  *
  * asm_operands(name) gives the operand letters of an instruction, or null
  * when there is no instruction with that name.
@@ -212,5 +230,43 @@ def build_asm_table() : hash_map<string, string> {
     table.put("strhash", "RA");
     table.put("streq", "RAA");
     table.put(".", "");
+
+    // ---- every other instruction of the VM (runtime/opcode/opcode.h), with the operands it really takes
+    table.put("ill", "");
+    table.put("dexp", "RRR");                                   // result, base, exponent
+    table.put("wdiv", "RRR");                                   // result, dividend, divisor
+    table.put("is", "RC");
+    table.put("mov_abs", "A");                                  // a `localized` variable: its slot in the fiber
+    table.put("load_abs", "A");
+    table.put("smovr4", "SS");
+    // the slot forms: result first, as in the language
+    names : string[] = { "add_s", "sub_s", "mul_s", "and_s", "or_s", "xor_s", "shl_s", "shr_s",
+                         "dadd_s", "dsub_s", "dmul_s", "ddiv_s",
+                         "aload8_s", "aloadu8_s", "aload16_s", "aloadu16_s", "aload32_s", "aloadu32_s", "aload64_s",
+                         "astore8_s", "astore16_s", "astore32_s", "astore64_s", "agetobj_s" };
+    foreach(name in names) { table.put(name, "SSS"); }
+    pairs : string[] = { "i2d_s", "d2i_s", "sizeof_s", "isnull_s", "not_s", "mov8_s", "mov16_s", "mov32_s",
+                         "movu8_s", "movu16_s", "movu32_s", "movobj_s", "classof_s" };
+    foreach(name in pairs) { table.put(name, "SS"); }
+    jumps : string[] = { "jlt_s", "jgt_s", "jle_s", "jge_s", "jeq_s", "jne_s",
+                         "djlt_s", "djgt_s", "djle_s", "djge_s", "djeq_s", "djne_s" };
+    foreach(name in jumps) { table.put(name, "SSJl"); }       // jump when true, or when false: `, false`
+    constant_jumps : string[] = { "jlt_k", "jgt_k", "jle_k", "jge_k", "jeq_k", "jne_k",
+                                  "djlt_k", "djgt_k", "djle_k", "djge_k", "djeq_k", "djne_k" };
+    foreach(name in constant_jumps) { table.put(name, "SKJl"); }
+    with_number : string[] = { "iadd_s", "isub_s", "imul_s", "iand_s", "ior_s", "ixor_s", "ishl_s", "ishr_s",
+                               "idiv_s", "imod_s", "dmath_s" };
+    foreach(name in with_number) { table.put(name, "SSN"); }
+    table.put("getf_s", "SSF");                                 // result, object, field
+    table.put("putf_s", "SFS");                                 // object, field, value
+    table.put("getobj_s", "SSO");
+    table.put("putobj_s", "SOS");
+    table.put("jnz_s", "SJ");
+    table.put("jz_s", "SJ");
+    table.put("jnull_s", "SJl");                                // jump when null, or when not: `, false`
+    table.put("returnval_s", "S");
+    table.put("returnobj_s", "S");
+    table.put("jtab_s", "SNJ*");                                // the value, the lowest, a label for each value from it
+    table.put("vtab_s", "SSNNN*");                              // result, value, the lowest, the other, a number for each
     return table;
 }
