@@ -146,6 +146,10 @@ class overload_result {
     tied : list<call_candidate>;                    // no single winner: the best ones, equally good
     rejected : list<call_candidate>;                // the candidates that cannot take the arguments
     applicable_count : long = 0;
+    // The candidates that take every argument as it is, when a lambda that waits for its types is among the
+    // arguments and there is more than one: `best` is the first of them, and what the lambda gives may
+    // choose another (overloads.sharp: chosen_by_lambda_result). Null in every other call.
+    exact_with_lambda : list<call_candidate>?;
     type_argument_problem : string = "";            // E0515 .. E0518: what was wrong with the type arguments, if anything
 
     overload_result() {

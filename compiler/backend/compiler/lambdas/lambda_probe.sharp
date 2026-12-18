@@ -1,0 +1,105 @@
+mod backend.compiler.lambdas;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.compiler.context,
+    backend.compiler.conversions,
+    backend.compiler.expressions
+)
+
+/**
+ * WHAT A WAITING LAMBDA WOULD GIVE - asked without making the lambda
+ *
+ *      def sorted_by(number: (T)(double)) : list<T>
+ *      def sorted_by(text: (T)(string)) : list<T>
+ *
+ *      people.sorted_by { it.age }         a number: the first
+ *      people.sorted_by { it.name }        text: the second
+ *
+ * Both functions take a lambda with one parameter, and both give it the same
+ * thing; they differ only in what they want BACK. The lambda waits for the
+ * function to be chosen (its body needs the parameter's type), so which one
+ * is meant has to be read off the body before it is analysed for real
+ * (overloads/overloads.sharp, `chosen_by_lambda_result`).
+ *
+ * This is a PROBE: the type of the one expression the body is, worked out
+ * with the lambda's parameters as plain locals of a context that is thrown
+ * away. Nothing of it is kept - no function is made for the lambda, nothing
+ * is added to the function around it - and the chosen function then has the
+ * lambda analysed as always, against its parameter's type. A message the
+ * probe gives is the message the real analysis gives at the same place, and
+ * the report of a place is never repeated (context/reporting.sharp).
+ *
+ * It answers only where that is safe to do. Null ("cannot say": the first
+ * candidate stays, as before this existed) for
+ *   - a body that is statements (`{ x -> if(x > 2) { return 1; } return "a"; }`):
+ *     its result is known from its `return`s, which only the real analysis reads;
+ *   - a body that holds another lambda: analysing that one makes a function;
+ *   - a lambda whose written parameters are not the ones it is given.
+ * A result written on the lambda (`{ x -> (string) ... }`) is the answer at once.
+ */
+
+/**
+ * @param node        the argument (the lambda, perhaps in parentheses)
+ * @param parameters  the types the candidates pass to the lambda
+ */
+def probed_result_of(context: analysis_context, node: long, parameters: list<resolved_type>) : resolved_type? {
+    lambda : long = lambda_node_of(context, node);
+    form := read_lambda_form(context, lambda);
+    if(form.has_result == 1) { return form.result; }
+    if(form.single_expression < 0) { return null; }
+    if(form.has_arrow == 1 && form.names.size() != parameters.size()) { return null; }
+    if(form.has_arrow == 0 && parameters.size() > 1) { return null; }
+
+    tree : syntax_tree = context.tree;
+    expression : long = tree.first_child!![form.single_expression];
+    if(expression < 0 || holds_a_lambda(tree, expression) == 1) { return null; }
+
+    // the same place as the code around the lambda - the same function, so reading a local
+    // of it from here is no capture - with a scope of its own for the lambda's parameters
+    probe := new analysis_context(context.session, context.file);
+    probe.class_of = context.class_of;
+    probe.function = context.function;
+    probe.field = context.field;
+    probe.accessor_of = context.accessor_of;
+    probe.definition = context.definition;
+    probe.environment = context.environment;
+    probe.is_static = context.is_static;
+    probe.alias_count = context.alias_count;
+    probe.scope = new local_scope(context.scope, context.function);
+
+    if(form.has_arrow == 1) {
+        for(i : long = 0; i < form.names.size(); i++) {
+            type : resolved_type = parameters.at(i);
+            if(form.is_typed[i] == 1) { type = form.written_types.at(i); }
+            variable := new local_variable(form.names.at(i), type, probe.unit, form.name_nodes[i]);
+            variable.is_parameter = 1;
+            probe.declare(variable);
+        }
+    } else if(parameters.size() == 1) {
+        it := new local_variable("it", parameters.at(0), probe.unit, lambda);
+        it.is_parameter = 1;
+        it.is_hidden = 1;
+        probe.declare(it);
+    }
+
+    found := analyse_expression(probe, expression, null);
+    if(found.type.kind == RT_NIL || found.type.kind == RT_ERROR) { return found.type; }
+    return lambda_result_of(context.session, as_value(probe, found));
+}
+
+/** is a lambda written anywhere inside the expression at `node`? */
+def holds_a_lambda(tree: syntax_tree, node: long) : long {
+    if(tree.kinds!![node] == N_LAMBDA) { return 1; }
+    child : long = tree.first_child!![node];
+    while(child >= 0) {
+        if(holds_a_lambda(tree, child) == 1) { return 1; }
+        child = tree.next_sibling!![child];
+    }
+    return 0;
+}

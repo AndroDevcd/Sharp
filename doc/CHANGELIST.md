@@ -36,6 +36,13 @@ not know the language: what can be done now, or what behaves differently.
           given there is handed over as it is. A generic function takes its type from the items: with
           `def gathered<T>(items: T...) : list<T>`, `gathered(1, 2, 3)` is a `list<int>` and `gathered("a", "b")` a
           `list<string>`.
+        * The type a block gives back no longer has to be written for a function of a generic class:
+          `people.map { it.name }` (it was `people.map<string>() { it.name }`), `people.group_by { it.city }`.
+        * Functions of one name that differ only in what they want back from a block are told apart by the block:
+          with `key_of(p, number: (person)(double))` and `key_of(p, text: (person)(string))`, `key_of(p) { it.age }`
+          is the first and `key_of(p) { it.name }` the second. Before, the first was always taken and the second
+          call was an error. A block of several statements, and functions of which one wants nothing back, still
+          mean the first.
         * A function that implements another (an override, a function of an interface) has the defaults of the
           function it implements and writes none of its own (E0522).
         * `f(name = value)` is still an assignment and an error; its message now shows the call written with colons.

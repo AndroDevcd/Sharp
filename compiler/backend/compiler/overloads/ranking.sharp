@@ -117,6 +117,7 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
     for(i : long = 0; i < applicable.size(); i++) {
         if(is_exact(applicable.at(i))) {
             result.best = applicable.at(i);
+            if(has_lambda == 1) { result.exact_with_lambda = exact_after(applicable, i); }
             return;
         }
     }
@@ -137,6 +138,20 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
         return;
     }
     result.tied = remaining;
+}
+
+/** the exact candidates from position `first` on, when there is more than that one; else null */
+def exact_after(applicable: list<call_candidate>, first: long) : list<call_candidate>? {
+    exact : list<call_candidate>? = null;
+    for(i : long = first + 1; i < applicable.size(); i++) {
+        if(is_exact(applicable.at(i)) == 0) { continue; }
+        if(exact == null) {
+            exact = new list<call_candidate>();
+            exact!!.add(applicable.at(first));
+        }
+        exact!!.add(applicable.at(i));
+    }
+    return exact;
 }
 
 /** step 3: does the candidate take every argument as it is? */

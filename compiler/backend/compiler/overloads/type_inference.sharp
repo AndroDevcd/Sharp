@@ -312,7 +312,7 @@ def unify_lambda_results(context: analysis_context, function: sharp_function, ar
             part := written!!.parameters.at(j);
             if(mentions_unknown(function, part, found)) { known = false; }
             else {
-                environment : type_environment? = function.environment;
+                environment : type_environment? = environment_around(function);
                 if(mentions_type_parameter(function, part)) { environment = known_so_far(context, function, found); }
                 type := resolve_written_type(context.prog, part, environment, context.session.problems);
                 if(type.is_open_type == 1 || type.kind == RT_ERROR) { known = false; }
@@ -337,7 +337,18 @@ def known_so_far(context: analysis_context, function: sharp_function, found: res
         if(found[i] == null) { arguments.add(context.session.types.error_type); }
         else { arguments.add(found[i]); }
     }
-    return new type_environment(function.type_parameters, arguments, function.environment, null);
+    return new type_environment(function.type_parameters, arguments, environment_around(function), null);
+}
+
+/**
+ * What the type parameters AROUND the function stand for: its own environment,
+ * or - a function of a generic class's instance, `list<person>.map<R>` - its
+ * class's, where `T` is `person`. (As context_of_function has it for the body.)
+ */
+def environment_around(function: sharp_function) : type_environment? {
+    if(function.environment != null) { return function.environment; }
+    if(function.owner != null) { return function.owner!!.environment; }
+    return null;
 }
 
 /** does the written type hold one of the function's type parameters that is not known yet? */

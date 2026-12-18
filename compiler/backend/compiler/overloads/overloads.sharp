@@ -7,7 +7,9 @@ import (
     backend.types.program,
     backend.types.type_system,
     backend.types.typed_tree,
-    backend.compiler.context
+    backend.compiler.context,
+    backend.compiler.conversions,
+    backend.compiler.lambdas
 )
 
 /**
@@ -64,6 +66,9 @@ def resolve_overload(context: analysis_context, functions: list<sharp_function>,
     }
     candidates = without_the_other_main(context, candidates);
     choose_overload(context.session, candidates, arguments, receiver, result);
+    if(result.best != null && result.exact_with_lambda != null) {
+        result.best = chosen_by_lambda_result(context, result.exact_with_lambda!!, arguments);
+    }
     if(result.best != null && has_error_argument(arguments) == 1
        && is_a_guess(context.session, candidates, arguments, result.best!!)) {
         // no winner after all: the callers say nothing about a tie when an argument is unknown,
@@ -72,6 +77,106 @@ def resolve_overload(context: analysis_context, functions: list<sharp_function>,
         result.best = null;
     }
     return result;
+}
+
+/**
+ * SEVERAL FUNCTIONS THAT DIFFER ONLY IN WHAT THEY WANT BACK FROM A LAMBDA
+ *
+ *      def sorted_by(number: (T)(double))      def sorted_by(text: (T)(string))
+ *
+ *      people.sorted_by { it.age }             the first: the block gives a number
+ *      people.sorted_by { it.name }            the second: it gives text
+ *
+ * A lambda that waits for its types fits every function type with its number
+ * of parameters, so each of `exact` takes the call as it is, and the first
+ * was chosen. Here what the lambda GIVES is asked (lambdas/lambda_probe.sharp)
+ * and the candidate whose parameter wants that back is taken instead:
+ * the one that wants exactly that type, else the one the type converts to
+ * best (an `int` to `(T)(double)` before `(T)(string)`).
+ *
+ * The first candidate stays - the call means what it meant before - whenever
+ * the question has no single answer:
+ *   - more than one lambda waits, or the lambda is not for the same kind of
+ *     parameter in every candidate (a function type, not open);
+ *   - the candidates give the lambda different things (its body could then
+ *     mean something else in each);
+ *   - they all want the same back (nothing to choose);
+ *   - one of them wants NOTHING back (`each(work: (t)())` beside `each(pick: (t)(long))`): a
+ *     block's value may be dropped on purpose, so its having one says nothing there;
+ *   - the probe cannot say what the lambda gives (lambda_probe.sharp says when);
+ *   - what it gives converts to none of them (the first then reports it), or
+ *     to several equally well.
+ */
+def chosen_by_lambda_result(context: analysis_context, exact: list<call_candidate>, arguments: list<call_argument>) : call_candidate {
+    first : call_candidate = exact.at(0);
+
+    // the one lambda that waits
+    at : long = 0 - 1;
+    for(i : long = 0; i < arguments.size(); i++) {
+        argument := arguments.at(i);
+        if(argument.is_lambda == 0) { continue; }
+        if(argument.named != null || argument.request_node >= 0 || at >= 0) { return first; }
+        at = i;
+    }
+    if(at < 0) { return first; }
+
+    // every candidate gives it the same and wants a result; do they want different ones?
+    given : resolved_type? = first.parameter_type(at);
+    if(!is_plain_function_type(given) || wants_nothing_back(given!!)) { return first; }
+    differ : long = 0;
+    for(i : long = 1; i < exact.size(); i++) {
+        wanted := exact.at(i).parameter_type(at);
+        if(!is_plain_function_type(wanted) || wants_nothing_back(wanted!!) || !same_parameter_types(given!!, wanted!!)) { return first; }
+        if(same_resolved_type(given!!.result!!, wanted!!.result!!) == 0) { differ = 1; }
+    }
+    if(differ == 0) { return first; }
+
+    gives := probed_result_of(context, arguments.at(at).node, given!!.parameters!!);
+    if(gives == null || gives!!.kind == RT_ERROR || gives!!.kind == RT_NIL) { return first; }
+
+    best : call_candidate? = null;
+    best_score : long = 0;
+    tied : long = 0;
+    for(i : long = 0; i < exact.size(); i++) {
+        score : long = result_score(context.session, gives!!, exact.at(i).parameter_type(at)!!.result!!);
+        if(score < 0) { continue; }
+        if(best == null || score < best_score) {
+            best = exact.at(i);
+            best_score = score;
+            tied = 0;
+        } else if(score == best_score) {
+            tied = 1;
+        }
+    }
+    if(best == null || tied == 1) { return first; }
+    return best!!;
+}
+
+/** a function type a lambda can be laid over: not an array of them, not one still open */
+def is_plain_function_type(type: resolved_type?) : bool {
+    return type != null && type!!.kind == RT_FUNCTION && type!!.is_array == 0 && type!!.is_open_type == 0 && type!!.parameters != null;
+}
+
+/** do two function types pass the same things to the function? */
+def same_parameter_types(a: resolved_type, b: resolved_type) : bool {
+    if(a.parameters!!.size() != b.parameters!!.size()) { return false; }
+    for(i : long = 0; i < a.parameters!!.size(); i++) {
+        if(same_resolved_type(a.parameters!!.at(i), b.parameters!!.at(i)) == 0) { return false; }
+    }
+    return true;
+}
+
+/** does the function type want nothing back from the function it is given? */
+def wants_nothing_back(type: resolved_type) : bool {
+    return type.result == null || type.result!!.kind == RT_NIL;
+}
+
+/** how well what a lambda gives suits what a parameter wants back; lower is better, -1: it does not suit */
+def result_score(session: analysis_session, gives: resolved_type, wanted: resolved_type) : long {
+    if(same_resolved_type(gives, wanted) == 1) { return 0; }
+    how := find_conversion(session, gives, wanted, 0);
+    if(!how.converts()) { return 0 - 1; }
+    return 1 + score_of(how, 0) * 1000 + score_of(how, 1);
 }
 
 /**

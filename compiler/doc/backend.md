@@ -2060,6 +2060,27 @@ After the winner is known: each argument is wrapped in its conversion; an
 untyped lambda argument gets its parameter and result types from the winning
 parameter and is analysed then (7.14).
 
+**What a block gives back.** Two things are read off a lambda argument
+before it is analysed against its parameter:
+
+- *A type parameter only its result can tell.* `def map<R>(made_of: (T)(R))`
+  called as `people.map { it.name }`: the lambda is analysed with its
+  parameters known and its result left open, and that result is `R`
+  (`type_inference.sharp`: `unify_lambda_results`). The parameters are known
+  from the other arguments or from the class the function belongs to: for a
+  function of `list<person>`, `T` is `person` (`environment_around`).
+- *Which of several functions is meant, when they differ only in what they
+  want back.* `key_of(p, number: (person)(double))` beside
+  `key_of(p, text: (person)(string))`: a waiting lambda fits both, and the
+  first used to be taken. Now what the lambda gives is asked first
+  (`lambdas/lambda_probe.sharp`: the type of the one expression its body is,
+  worked out in a context that is thrown away) and the candidate that wants
+  that back is chosen - exactly that type, else the best conversion
+  (`overloads.sharp`: `chosen_by_lambda_result`). The first candidate stays,
+  as before, whenever that has no single answer: the body is statements or
+  holds another lambda, the candidates give the lambda different things, one
+  of them wants nothing back, or the result suits none or several equally.
+
 **While lambdas are still pending (stage 7).** A lambda argument takes part
 by its number of parameters only. If the candidates that remain after step 2
 differ in what they want from a lambda argument, the call is not decided and
