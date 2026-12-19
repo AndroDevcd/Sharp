@@ -133,10 +133,10 @@ class instant {
         return new instant(secs + seconds, nano_part);
     }
 
-    def plus_millis(millis: long): instant { return plus(duration.of_millis(millis)); }
+    def plus_mills(mills: long): instant { return plus(duration.of_mills(mills)); }
     def plus_nanos(nanos: long): instant { return of_epoch_second(secs, nano_part + nanos); }
     def minus_seconds(seconds: long): instant { return plus_seconds(0 - seconds); }
-    def minus_millis(millis: long): instant { return plus_millis(0 - millis); }
+    def minus_mills(mills: long): instant { return plus_mills(0 - mills); }
     def minus_nanos(nanos: long): instant { return plus_nanos(0 - nanos); }
 
     /** the time from this instant to `other`: positive when `other` is later. Exact. */
@@ -150,7 +150,7 @@ class instant {
     }
 
     /** this instant rounded down to a whole millisecond */
-    def truncated_to_millis(): instant {
+    def truncated_to_mills(): instant {
         return new instant(secs, nano_part - (nano_part % 1000000));
     }
 

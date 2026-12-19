@@ -154,7 +154,7 @@ tests "suite.library.time.formatter" {
         expect(date_time_formatter.iso_date_time().format(dt)).named("iso_date_time").should_be("2024-02-29T13:05:09");
         expect(date_time_formatter.iso_offset_date_time().format(plus2)).named("iso_offset_date_time").should_be("2024-02-29T13:05:09+02:00");
         expect(date_time_formatter.iso_offset_date_time().format(at_utc)).named("iso_offset_date_time at UTC").should_be("2024-02-29T13:05:09Z");
-        expect(date_time_formatter.iso_offset_date_time_millis().format(at_utc)).named("iso_offset_date_time_millis").should_be("2024-02-29T13:05:09.250Z");
+        expect(date_time_formatter.iso_offset_date_time_mills().format(at_utc)).named("iso_offset_date_time_mills").should_be("2024-02-29T13:05:09.250Z");
         expect(date_time_formatter.basic_iso_date().format(dt)).named("basic_iso_date").should_be("20240229");
         expect(date_time_formatter.iso_ordinal_date().format(dt)).named("iso_ordinal_date").should_be("2024-060");
         expect(date_time_formatter.iso_week_date().format(dt)).named("iso_week_date").should_be("2024-W09-4");
@@ -247,7 +247,7 @@ tests "suite.library.time.formatter" {
         expect(iso.parse_offset_date_time("2024-02-29T15:00:00+02:00").offset().total_seconds()).named("its offset").should_be(7200);
         expect(iso.parse_instant("2024-02-29T13:00:00Z").epoch_second()).named("parse Z").should_be(1709211600);
         expect(date_time_formatter.of_pattern("yyyyMMdd HHmm Z").parse_instant("20240229 0800 -0500").epoch_second()).named("parse a basic offset with Z").should_be(1709211600);
-        expect(date_time_formatter.iso_offset_date_time_millis().parse_instant("1970-01-01T00:00:01.500Z").to_epoch_milli()).named("parse millis and offset").should_be(1500);
+        expect(date_time_formatter.iso_offset_date_time_mills().parse_instant("1970-01-01T00:00:01.500Z").to_epoch_milli()).named("parse mills and offset").should_be(1500);
     }
 
     // ---- the raw fields
@@ -289,7 +289,7 @@ tests "suite.library.time.formatter" {
         test "what it looks like" { expect(round.format(odd)).should_be("Sunday 20 July 1969, 08:17:40.123456789 PM"); }
         test "date_time round trip" { expect_true(round.parse_date_time(round.format(odd)) == odd); }
     }
-    test "offset round trip" { expect_true(iso.parse_offset_date_time(iso.format(west)).same_fields(west.plus(duration.of_millis(0 - 250)))); }
+    test "offset round trip" { expect_true(iso.parse_offset_date_time(iso.format(west)).same_fields(west.plus(duration.of_mills(0 - 250)))); }
     test "ordinal round trip" { expect_true(date_time_formatter.iso_ordinal_date().parse_date(date_time_formatter.iso_ordinal_date().format(date.of(2023, 12, 31))) == date.of(2023, 12, 31)); }
 
     // ---- text that does not match

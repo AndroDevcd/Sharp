@@ -103,7 +103,7 @@ tests "suite.library.log.log_formats" {
             out := new string_writer();
             clocked(new text_handler(out)).info("hello world", new attr[] {
                 attr.text("path", "/u/7"), attr.integer("n", 5), attr.number("r", 0.25), attr.flag("ok", true),
-                attr.millis("took", 12), attr.moment("at", 1790000000000)
+                attr.mills("took", 12), attr.moment("at", 1790000000000)
             });
             expect(contents(out)).should_be(stamp() + "level=INFO msg=\"hello world\" path=/u/7 n=5 r=0.25 ok=true took=12ms at=2026-09-21T14:13:20.000Z\n");
         }
@@ -249,7 +249,7 @@ tests "suite.library.log.log_formats" {
         test "duration attributes come from nanoseconds, milliseconds and a std.time duration" {
             out := new string_writer();
             new slog(plain_text(out)).info("m", new attr[] {
-                attr.nanos("a", 250), attr.millis("b", 1500), attr.elapsed("c", duration.of_seconds(61)), attr.elapsed("d", duration.of_millis(5))
+                attr.nanos("a", 250), attr.mills("b", 1500), attr.elapsed("c", duration.of_seconds(61)), attr.elapsed("d", duration.of_mills(5))
             });
             expect(contents(out)).should_be("level=INFO msg=m a=250ns b=1.5s c=1m1s d=5ms\n");
         }
@@ -288,7 +288,7 @@ tests "suite.library.log.log_formats" {
             out := new string_writer();
             clocked(new json_handler(out)).info("hello world", new attr[] {
                 attr.text("path", "/u/7"), attr.integer("n", 5), attr.number("r", 0.25), attr.flag("ok", true), attr.flag("no", false),
-                attr.millis("took", 12), attr.moment("at", 1790000000000)
+                attr.mills("took", 12), attr.moment("at", 1790000000000)
             });
             expect(contents(out)).should_be("{\"time\":\"2026-09-21T14:13:20.123Z\",\"level\":\"INFO\",\"msg\":\"hello world\",\"path\":\"/u/7\",\"n\":5,\"r\":0.25,\"ok\":true,\"no\":false,\"took\":12000000,\"at\":\"2026-09-21T14:13:20.000Z\"}\n");
         }

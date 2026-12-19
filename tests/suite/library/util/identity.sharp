@@ -40,9 +40,9 @@ def example_randomness(): long[] {
     return data;
 }
 
-/* the ulid for `millis` after 1970 with every byte of randomness `fill` */
-def ulid_at(millis: double, fill: double): ulid {
-    return ulid.from_time(instant.of_epoch_milli(millis), randomness_of(fill));
+/* the ulid for `mills` after 1970 with every byte of randomness `fill` */
+def ulid_at(mills: double, fill: double): ulid {
+    return ulid.from_time(instant.of_epoch_milli(mills), randomness_of(fill));
 }
 
 /* -1, 0 or 1 for a pair of version texts */
@@ -373,7 +373,7 @@ tests "suite.library.util.identity" {
         // random ulids: only what always holds - well formed, in the order they were made, and in
         // one millisecond each one is the next() of the one before
         test "200 random ulids are well formed, increasing and monotonic within a millisecond" {
-            started := instant.now().truncated_to_millis();
+            started := instant.now().truncated_to_mills();
             previous := ulid.random();
             well_formed : double = 1;
             increasing : double = 1;

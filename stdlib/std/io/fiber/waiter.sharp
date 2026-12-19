@@ -336,7 +336,7 @@ class waiter {
      */
     def park_for(ms: double) {
         owner := fib!!;
-        deadline : double = now_millis() + ms;
+        deadline : double = now_mills() + ms;
         nap : double = 1;
         // (the first round: the clock was read a line ago - all of `ms` is left)
         remaining : double = ms;
@@ -366,7 +366,7 @@ class waiter {
                     }
                 }
                 delay_unless_woken(self, remaining);
-                remaining = deadline - now_millis();
+                remaining = deadline - now_mills();
             }
         }
 
@@ -393,6 +393,6 @@ class waiter {
     // the runtime calls
     // ------------------------------------------------------------------------------
 
-// (suspend_unless_woken, delay_unless_woken, unsuspend_raw, state_raw, yield_os_thread, yield_fiber, sleep_raw, now_millis: platform/kernel/threads/waiter.sharp)
+// (suspend_unless_woken, delay_unless_woken, unsuspend_raw, state_raw, yield_os_thread, yield_fiber, sleep_raw, now_mills: platform/kernel/threads/waiter.sharp)
 
 }

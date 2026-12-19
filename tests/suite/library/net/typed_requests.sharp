@@ -162,7 +162,7 @@ tests "suite.library.net.typed_requests" {
         patient := http.GET("https://desk.example/slow") { it.silence_timeout(duration.of_seconds(20)); };
         expect(patient.text()).named("a request that waits 20 s for an answer 15 s late").should_be("late");
         expect_throws<http_timeout>() { http.GET("https://desk.example/slow") { it.silence_timeout(duration.of_seconds(10)); }; };
-        expect(new http_request("GET", "https://desk.example/slow").silence_timeout(duration.of_millis(1500)).wait)
+        expect(new http_request("GET", "https://desk.example/slow").silence_timeout(duration.of_mills(1500)).wait)
             .named("whole milliseconds of the duration").should_be(1500);
 
         service := new desk();

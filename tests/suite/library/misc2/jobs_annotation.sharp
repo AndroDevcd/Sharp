@@ -33,10 +33,10 @@ tests "suite.library.misc2.jobs_annotation" {
         work.schedule_on(on);
         expect(on.jobs().size()).named("the two functions with @cron / @every").should_be(2);
 
-        clock.advance_millis(60000);
+        clock.advance_mills(60000);
         on.run_due();
         expect(work.beats).named("@every(60000): once after a minute").should_be(1);
-        clock.advance_millis(3 * 60 * 60 * 1000);
+        clock.advance_mills(3 * 60 * 60 * 1000);
         on.run_due();
         expect(work.backups).named("@cron at 03:00: once when three o'clock has come").should_be(1);
     }

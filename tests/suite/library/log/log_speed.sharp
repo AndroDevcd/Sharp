@@ -86,7 +86,7 @@ tests "suite.library.log.log_speed" {
         l := new slog(h);
         started : long = nano_time();
         for(i : long = 0; i < 50000; i++) {
-            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.mills("took", 12) });
         }
         note("logfmt, 3 attributes: " + rate(50000, started) + " lines/s");
         expect(out.lines).should_be(50000);
@@ -97,7 +97,7 @@ tests "suite.library.log.log_speed" {
         l := new slog(new json_handler(out));
         started : long = nano_time();
         for(i : long = 0; i < 50000; i++) {
-            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.mills("took", 12) });
         }
         note("json, 3 attributes: " + rate(50000, started) + " lines/s");
         expect(out.lines).should_be(50000);
@@ -117,7 +117,7 @@ tests "suite.library.log.log_speed" {
         l := new slog(a);
         started : long = nano_time();
         for(i : long = 0; i < 50000; i++) {
-            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.mills("took", 12) });
         }
         caller : long = rate(50000, started);
         a.flush();

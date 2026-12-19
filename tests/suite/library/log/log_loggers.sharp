@@ -456,7 +456,7 @@ tests "suite.library.log.log_loggers" {
             out := new string_writer();
             h := new console_handler(out).colors(false);
             l := new slog(h).set_clock({ -> 1790000000123 });
-            l.info("request done", new attr[] { attr.text("path", "/u/7"), attr.millis("took", 12) });
+            l.info("request done", new attr[] { attr.text("path", "/u/7"), attr.mills("took", 12) });
             l.error("boom");
             expect(contents(out)).should_be("14:13:20.123 INFO  request done path=/u/7 took=12ms\n14:13:20.123 ERROR boom\n");
         }

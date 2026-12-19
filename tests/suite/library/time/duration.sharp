@@ -25,8 +25,8 @@ tests "suite.library.time.duration" {
     negative : duration;    // minus that
     tiny : duration;        // 123456789 ns
     before_each {
-        a = duration.of_millis(1500);
-        b = duration.of_millis(700);
+        a = duration.of_mills(1500);
+        b = duration.of_mills(700);
         d = duration.of_seconds(93784, 500000000);
         negative = duration.of_seconds(0 - 93784, 0 - 500000000);
         tiny = duration.of_nanos(123456789);
@@ -39,8 +39,8 @@ tests "suite.library.time.duration" {
         expect(duration.of_minutes(2).seconds()).named("of_minutes").should_be(120);
         expect(duration.of_hours(2).seconds()).named("of_hours").should_be(7200);
         expect(duration.of_days(2).seconds()).named("of_days").should_be(172800);
-        expect(duration.of_millis(1500).seconds()).named("of_millis: seconds").should_be(1);
-        expect(duration.of_millis(1500).nanos()).named("of_millis: nanos").should_be(500000000);
+        expect(duration.of_mills(1500).seconds()).named("of_mills: seconds").should_be(1);
+        expect(duration.of_mills(1500).nanos()).named("of_mills: nanos").should_be(500000000);
         expect(duration.of_micros(2000001).seconds()).named("of_micros: seconds").should_be(2);
         expect(duration.of_micros(2000001).nanos()).named("of_micros: nanos").should_be(1000);
         expect(duration.of_nanos(3000000007).seconds()).named("of_nanos: seconds").should_be(3);
@@ -56,8 +56,8 @@ tests "suite.library.time.duration" {
 
     // ---- negative durations: seconds round down, nanos stay 0 .. 999,999,999
     test "negative durations" {
-        expect(duration.of_millis(0 - 1500).seconds()).named("-1500 ms: seconds").should_be(0 - 2);
-        expect(duration.of_millis(0 - 1500).nanos()).named("-1500 ms: nanos").should_be(500000000);
+        expect(duration.of_mills(0 - 1500).seconds()).named("-1500 ms: seconds").should_be(0 - 2);
+        expect(duration.of_mills(0 - 1500).nanos()).named("-1500 ms: nanos").should_be(500000000);
         expect(duration.of_nanos(0 - 1).seconds()).named("-1 ns: seconds").should_be(0 - 1);
         expect(duration.of_nanos(0 - 1).nanos()).named("-1 ns: nanos").should_be(999999999);
         expect(duration.of_seconds(3, 0 - 1).seconds()).named("of_seconds(3, -1): seconds").should_be(2);
@@ -79,39 +79,39 @@ tests "suite.library.time.duration" {
 
     // ---- arithmetic
     test "arithmetic" {
-        expect(a.plus(b).to_millis()).named("plus carries nanos into seconds").should_be(2200);
+        expect(a.plus(b).to_mills()).named("plus carries nanos into seconds").should_be(2200);
         expect(a.plus(b).seconds()).named("plus: seconds").should_be(2);
         expect(a.plus(b).nanos()).named("plus: nanos").should_be(200000000);
-        expect(a.minus(b).to_millis()).named("minus").should_be(800);
-        expect(b.minus(a).to_millis()).named("minus below zero").should_be(0 - 800);
+        expect(a.minus(b).to_mills()).named("minus").should_be(800);
+        expect(b.minus(a).to_mills()).named("minus below zero").should_be(0 - 800);
         expect(duration.of_seconds(2).minus(duration.of_nanos(1)).seconds()).named("minus borrows: seconds").should_be(1);
         expect(duration.of_seconds(2).minus(duration.of_nanos(1)).nanos()).named("minus borrows: nanos").should_be(999999999);
-        expect((a + b).to_millis()).named("operator +").should_be(2200);
-        expect((a - b).to_millis()).named("operator -").should_be(800);
-        expect((a * 3).to_millis()).named("operator *").should_be(4500);
-        expect((a / 3).to_millis()).named("operator /").should_be(500);
-        expect(a.multiplied_by(0 - 2).to_millis()).named("multiplied_by a negative").should_be(0 - 3000);
-        expect(a.multiplied_by(0).to_millis()).named("multiplied_by 0").should_be(0);
+        expect((a + b).to_mills()).named("operator +").should_be(2200);
+        expect((a - b).to_mills()).named("operator -").should_be(800);
+        expect((a * 3).to_mills()).named("operator *").should_be(4500);
+        expect((a / 3).to_mills()).named("operator /").should_be(500);
+        expect(a.multiplied_by(0 - 2).to_mills()).named("multiplied_by a negative").should_be(0 - 3000);
+        expect(a.multiplied_by(0).to_mills()).named("multiplied_by 0").should_be(0);
         expect(duration.of_nanos(999999999).multiplied_by(3).seconds()).named("multiplied_by carries: seconds").should_be(2);
         expect(duration.of_nanos(999999999).multiplied_by(3).nanos()).named("multiplied_by carries: nanos").should_be(999999997);
-        expect(duration.of_seconds(3).divided_by(2).to_millis()).named("divided_by 2").should_be(1500);
+        expect(duration.of_seconds(3).divided_by(2).to_mills()).named("divided_by 2").should_be(1500);
         expect(duration.of_seconds(10).divided_by(3).seconds()).named("divided_by 3: seconds").should_be(3);
         expect(duration.of_seconds(10).divided_by(3).nanos()).named("divided_by 3: nanos (rounded down)").should_be(333333333);
-        expect(duration.of_seconds(3).divided_by(0 - 2).to_millis()).named("divided_by a negative").should_be(0 - 1500);
+        expect(duration.of_seconds(3).divided_by(0 - 2).to_mills()).named("divided_by a negative").should_be(0 - 1500);
         expect(duration.of_hours(1).divided_by(7).seconds()).named("1 hour / 7: seconds").should_be(514);
         expect(duration.of_hours(1).divided_by(7).nanos()).named("1 hour / 7: nanos").should_be(285714285);
         expect(duration.of_minutes(90).divided_by(duration.of_hours(1))).named("duration / duration").should_be(1.5);
-        expect(a.negated().to_millis()).named("negated").should_be(0 - 1500);
+        expect(a.negated().to_mills()).named("negated").should_be(0 - 1500);
         expect(a.negated().negated() == a, "negated twice is the original");
-        expect(duration.of_millis(0 - 1500).abs().to_millis()).named("abs of a negative").should_be(1500);
-        expect(a.abs().to_millis()).named("abs of a positive").should_be(1500);
-        expect(a.plus_hours(1).to_millis()).named("plus_hours").should_be(3601500);
-        expect(a.plus_minutes(1).to_millis()).named("plus_minutes").should_be(61500);
-        expect(a.plus_seconds(1).to_millis()).named("plus_seconds").should_be(2500);
-        expect(a.plus_millis(0 - 500).to_millis()).named("plus_millis").should_be(1000);
+        expect(duration.of_mills(0 - 1500).abs().to_mills()).named("abs of a negative").should_be(1500);
+        expect(a.abs().to_mills()).named("abs of a positive").should_be(1500);
+        expect(a.plus_hours(1).to_mills()).named("plus_hours").should_be(3601500);
+        expect(a.plus_minutes(1).to_mills()).named("plus_minutes").should_be(61500);
+        expect(a.plus_seconds(1).to_mills()).named("plus_seconds").should_be(2500);
+        expect(a.plus_mills(0 - 500).to_mills()).named("plus_mills").should_be(1000);
         expect(a.plus_nanos(500000000).seconds()).named("plus_nanos").should_be(2);
         expect(duration.zero.plus_days(1).seconds()).named("plus_days").should_be(86400);
-        expect(a.with_seconds(10).to_millis()).named("with_seconds keeps nanos").should_be(10500);
+        expect(a.with_seconds(10).to_mills()).named("with_seconds keeps nanos").should_be(10500);
         expect(a.with_nanos(1).nanos()).named("with_nanos keeps seconds").should_be(1);
     }
     test "the operands are unchanged" {
@@ -121,7 +121,7 @@ tests "suite.library.time.duration" {
         a.negated();
         a.plus_hours(1);
         a.with_seconds(10);
-        expect(a.to_millis()).should_be(1500);
+        expect(a.to_mills()).should_be(1500);
     }
 
     // ---- beyond what one number could hold: 300 years in nanoseconds is over 2^53
@@ -137,20 +137,20 @@ tests "suite.library.time.duration" {
     // ---- comparing
     test "comparing two durations" {
         expect(duration.of_minutes(1) == duration.of_seconds(60), "==");
-        expect(duration.of_millis(1000) == duration.of_nanos(1000000000), "== across units");
+        expect(duration.of_mills(1000) == duration.of_nanos(1000000000), "== across units");
         expect(!(a == b), "== different");
         expect(a != b, "!=");
         expect(b < a, "<");
         expect(!(a < b), "< the other way");
         expect(b <= a, "<=");
-        expect(a <= duration.of_millis(1500), "<= equal");
+        expect(a <= duration.of_mills(1500), "<= equal");
         expect(a > b, ">");
         expect(a >= b, ">=");
         expect(duration.of_seconds(1, 1) > duration.of_seconds(1), "nanos decide when seconds are equal");
         expect(duration.of_nanos(0 - 1) < duration.zero, "a negative is less than zero");
-        expect(duration.of_seconds(0 - 2) < duration.of_millis(0 - 1500), "-2 s is less than -1.5 s");
+        expect(duration.of_seconds(0 - 2) < duration.of_mills(0 - 1500), "-2 s is less than -1.5 s");
         expect(b.compare_to(a)).named("compare_to less").should_be(0 - 1);
-        expect(a.compare_to(duration.of_millis(1500))).named("compare_to equal").should_be(0);
+        expect(a.compare_to(duration.of_mills(1500))).named("compare_to equal").should_be(0);
         expect(a.compare_to(b)).named("compare_to greater").should_be(1);
     }
 
@@ -161,20 +161,20 @@ tests "suite.library.time.duration" {
         expect(d.to_hours()).named("to_hours").should_be(26);
         expect(d.to_minutes()).named("to_minutes").should_be(1563);
         expect(d.to_seconds()).named("to_seconds").should_be(93784);
-        expect(d.to_millis()).named("to_millis").should_be(93784500);
+        expect(d.to_mills()).named("to_mills").should_be(93784500);
         expect(d.to_micros()).named("to_micros").should_be(93784500000);
         expect(d.to_nanos()).named("to_nanos").should_be(93784500000000);
         expect(d.to_fractional_seconds()).named("to_fractional_seconds").should_be(93784.5);
         expect(d.hours_part()).named("hours_part").should_be(2);
         expect(d.minutes_part()).named("minutes_part").should_be(3);
         expect(d.seconds_part()).named("seconds_part").should_be(4);
-        expect(d.millis_part()).named("millis_part").should_be(500);
+        expect(d.mills_part()).named("mills_part").should_be(500);
         expect(d.nanos_part()).named("nanos_part").should_be(500000000);
         expect(duration.of_seconds(90).to_minutes()).named("90 s is 1 minute").should_be(1);
         expect(duration.of_seconds(0 - 90).to_minutes()).named("-90 s is -1 minute").should_be(0 - 1);
-        expect(duration.of_millis(0 - 500).to_seconds()).named("-0.5 s is 0 whole seconds").should_be(0);
-        expect(duration.of_millis(0 - 1500).to_seconds()).named("-1500 ms to_seconds").should_be(0 - 1);
-        expect(duration.of_millis(0 - 1500).to_millis()).named("-1500 ms to_millis").should_be(0 - 1500);
+        expect(duration.of_mills(0 - 500).to_seconds()).named("-0.5 s is 0 whole seconds").should_be(0);
+        expect(duration.of_mills(0 - 1500).to_seconds()).named("-1500 ms to_seconds").should_be(0 - 1);
+        expect(duration.of_mills(0 - 1500).to_mills()).named("-1500 ms to_mills").should_be(0 - 1500);
         expect(duration.of_micros(0 - 1500).to_micros()).named("-1.5 ms to_micros").should_be(0 - 1500);
         expect(duration.of_hours(0 - 36).to_days()).named("-36 h to_days").should_be(0 - 1);
         expect(duration.of_seconds(0 - 3723).minutes_part()).named("parts ignore the sign").should_be(2);
@@ -187,14 +187,14 @@ tests "suite.library.time.duration" {
         expect(text(duration.of_minutes(5))).named("minutes").should_be("5m");
         expect(text(duration.of_hours(3))).named("hours").should_be("3h");
         expect(text(duration.of_days(2))).named("days").should_be("2d");
-        expect(text(duration.of_millis(3723500))).named("h m s with a fraction").should_be("1h 2m 3.5s");
+        expect(text(duration.of_mills(3723500))).named("h m s with a fraction").should_be("1h 2m 3.5s");
         expect(text(duration.of_hours(60))).named("days and hours").should_be("2d 12h");
         expect(text(d)).named("all four units").should_be("1d 2h 3m 4.5s");
-        expect(text(duration.of_millis(1))).named("a millisecond").should_be("0.001s");
+        expect(text(duration.of_mills(1))).named("a millisecond").should_be("0.001s");
         expect(text(duration.of_nanos(1))).named("a nanosecond").should_be("0.000000001s");
-        expect(text(duration.of_millis(1250))).named("no trailing zeros").should_be("1.25s");
+        expect(text(duration.of_mills(1250))).named("no trailing zeros").should_be("1.25s");
         expect(text(duration.of_minutes(0 - 90))).named("negative").should_be("-1h 30m");
-        expect(text(duration.of_millis(0 - 500))).named("negative fraction").should_be("-0.5s");
+        expect(text(duration.of_mills(0 - 500))).named("negative fraction").should_be("-0.5s");
         expect("took $a").named("interpolation").should_be("took 1.5s");
     }
 
@@ -203,43 +203,43 @@ tests "suite.library.time.duration" {
         expect(duration.zero.to_iso_string()).named("iso zero").should_be("PT0S");
         expect(duration.of_seconds(45).to_iso_string()).named("iso seconds").should_be("PT45S");
         expect(duration.of_minutes(5).to_iso_string()).named("iso minutes").should_be("PT5M");
-        expect(duration.of_millis(3723500).to_iso_string()).named("iso h m s").should_be("PT1H2M3.5S");
+        expect(duration.of_mills(3723500).to_iso_string()).named("iso h m s").should_be("PT1H2M3.5S");
         expect(duration.of_days(2).to_iso_string()).named("iso has no days").should_be("PT48H");
-        expect(duration.of_millis(1).to_iso_string()).named("iso millisecond").should_be("PT0.001S");
+        expect(duration.of_mills(1).to_iso_string()).named("iso millisecond").should_be("PT0.001S");
         expect(duration.of_minutes(0 - 90).to_iso_string()).named("iso negative").should_be("PT-1H-30M");
-        expect(duration.of_millis(0 - 500).to_iso_string()).named("iso negative fraction").should_be("PT-0.5S");
+        expect(duration.of_mills(0 - 500).to_iso_string()).named("iso negative fraction").should_be("PT-0.5S");
         expect(duration.of_seconds(3601).to_iso_string()).named("iso hours and seconds").should_be("PT1H1S");
     }
 
     // ---- parsing the ISO form
     test "parsing the ISO form" {
-        expect(duration.parse("PT1H2M3.5S").to_millis()).named("parse PT1H2M3.5S").should_be(3723500);
+        expect(duration.parse("PT1H2M3.5S").to_mills()).named("parse PT1H2M3.5S").should_be(3723500);
         expect(duration.parse("PT45S").to_seconds()).named("parse PT45S").should_be(45);
         expect(duration.parse("PT0S").to_nanos()).named("parse PT0S").should_be(0);
         expect(duration.parse("P2D").to_hours()).named("parse days").should_be(48);
         expect(duration.parse("P2DT12H").to_hours()).named("parse days and time").should_be(60);
         expect(duration.parse("PT48H").to_days()).named("parse PT48H").should_be(2);
         expect(duration.parse("PT0.000000001S").to_nanos()).named("parse a fraction with 9 digits").should_be(1);
-        expect(duration.parse("PT1,5S").to_millis()).named("parse a comma fraction").should_be(1500);
+        expect(duration.parse("PT1,5S").to_mills()).named("parse a comma fraction").should_be(1500);
         expect(duration.parse("PT-1H-30M").to_minutes()).named("parse signed parts").should_be(0 - 90);
         expect(duration.parse("-PT1H30M").to_minutes()).named("parse a leading minus").should_be(0 - 90);
         expect(duration.parse("-PT-10S").to_seconds()).named("parse minus of a minus").should_be(10);
         expect(duration.parse("PT1H-30M").to_minutes()).named("parse mixed signs").should_be(30);
         expect(duration.parse("pt1h2m3s").to_seconds()).named("parse lower case").should_be(3723);
-        expect(duration.parse("PT-0.5S").to_millis()).named("parse PT-0.5S").should_be(0 - 500);
+        expect(duration.parse("PT-0.5S").to_mills()).named("parse PT-0.5S").should_be(0 - 500);
     }
 
     // ---- parsing the readable form
     test "parsing the readable form" {
-        expect(duration.parse("1h 2m 3.5s").to_millis()).named("parse 1h 2m 3.5s").should_be(3723500);
+        expect(duration.parse("1h 2m 3.5s").to_mills()).named("parse 1h 2m 3.5s").should_be(3723500);
         expect(duration.parse("2d 12h").to_hours()).named("parse 2d 12h").should_be(60);
         expect(duration.parse("1h30m").to_minutes()).named("parse without spaces").should_be(90);
         expect(duration.parse("-1h 30m").to_minutes()).named("parse -1h 30m").should_be(0 - 90);
-        expect(duration.parse("250ms").to_millis()).named("parse 250ms").should_be(250);
+        expect(duration.parse("250ms").to_mills()).named("parse 250ms").should_be(250);
         expect(duration.parse("10us").to_nanos()).named("parse 10us").should_be(10000);
         expect(duration.parse("5ns").to_nanos()).named("parse 5ns").should_be(5);
         expect(duration.parse("0s").to_nanos()).named("parse 0s").should_be(0);
-        expect(duration.parse("1m 500ms").to_millis()).named("parse 1m 500ms").should_be(60500);
+        expect(duration.parse("1m 500ms").to_mills()).named("parse 1m 500ms").should_be(60500);
     }
 
     // ---- round trips

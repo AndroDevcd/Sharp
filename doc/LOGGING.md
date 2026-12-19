@@ -10,7 +10,7 @@ import ( std.io, std.log )
 
 l := new slog(new json_handler(new rotating_writer("logs/app.log").by_size(10000000, 5).daily(14)));
 
-l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.mills("took", 12) });
 //  {"time":"2026-12-10T09:30:00.123Z","level":"INFO","msg":"request done","path":"/users/7","status":200,"took":12000000}
 
 each := l.with(new attr[] { attr.text("service", "billing") });      // a logger that adds this to every line
@@ -24,7 +24,7 @@ log.info("starting", attr.integer("port", 8080));                    // the defa
 | class | what it is |
 |---|---|
 | `slog` | the logger: `debug/info/warn/error/trace`, `log(level, ...)`, `with(attrs)`, `group(name)`, `enabled(level)`, `flush()`, `close()` |
-| `attr` | one typed attribute: `text integer number flag elapsed nanos millis moment problem group lazy` |
+| `attr` | one typed attribute: `text integer number flag elapsed nanos mills moment problem group lazy` |
 | `log_level` | the levels (plain numbers, Go's numbers plus trace): trace -8, debug -4, info 0, warn 4, error 8; `name()`, `of()` |
 | `log_record` | what a logger gives a handler: time, level, message, attributes, source |
 | `log_handler` | the interface of a handler: `enabled(level)`, `handle(record)`, `flush()`, `close()` |

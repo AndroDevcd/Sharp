@@ -3,7 +3,7 @@ mod suite.library.time.measure;
 import ( std.testing, std.time, std.io )
 
 /**
- * std.time: measure_time and measure_millis (std/time/clocks/measure.sharp).
+ * std.time: measure_time and measure_mills (std/time/clocks/measure.sharp).
  *
  * With a manual_clock the numbers are exact; the real clock is only checked
  * for what always holds.
@@ -19,10 +19,10 @@ tests "suite.library.time.measure" {
         took : duration;
         before_each {
             hand = new manual_clock();
-            took = measure_time(hand, { -> hand.advance_millis(1250); });
+            took = measure_time(hand, { -> hand.advance_mills(1250); });
         }
 
-        test "exactly what the clock moved" { expect(took.to_millis()).should_be(1250); }
+        test "exactly what the clock moved" { expect(took.to_mills()).should_be(1250); }
         test "as text" { expect(took.to_string()!!).should_be("1.25s"); }
         test "in other units" { expect_true(took.to_micros() == 1250000 && took.to_nanos() == 1250000000 && took.to_seconds() == 1); }
         test "a block that takes no time" { expect_true(measure_time(hand, { -> nothing(); }).is_zero()); }
@@ -45,16 +45,16 @@ tests "suite.library.time.measure" {
     }
     test "a sleep of 30 ms takes at least about that" {
         slept := measure_time { thread.sleep(30); };
-        expect_true(slept.to_millis() >= 25 && slept.to_seconds() < 60);
+        expect_true(slept.to_mills() >= 25 && slept.to_seconds() < 60);
     }
-    test "measure_millis" {
-        millis : double = measure_millis { thread.sleep(30); };
-        expect_true(millis >= 25 && millis < 60000);
+    test "measure_mills" {
+        mills : double = measure_mills { thread.sleep(30); };
+        expect_true(mills >= 25 && mills < 60000);
     }
 
     // the readings of the system clock agree with each other
-    test "system_clock: millis, micros and nanos are one clock" {
-        clock_ms : double = system_clock.instance.millis();
+    test "system_clock: mills, micros and nanos are one clock" {
+        clock_ms : double = system_clock.instance.mills();
         expect_true(clock_ms > 1577836800000 && system_clock.instance.micros() >= clock_ms * 1000 && system_clock.instance.nanos() >= clock_ms * 1000000);
     }
     test "system_clock.local_field" {

@@ -18,22 +18,22 @@ def fails_twice() {
 tests "suite.library.testing.sleeps" {
     test "a thread's sleep moves the test's time and is over at once" {
         time := test_time();
-        before : double = time.millis();
-        started : long = real_millis();
+        before : double = time.mills();
+        started : long = real_mills();
         thread.sleep(60000);
-        expect(time.millis() - before).named("the time moved").should_be(60000);
-        expect(real_millis() - started).named("no real wait").should_be_below(5000);
+        expect(time.mills() - before).named("the time moved").should_be(60000);
+        expect(real_mills() - started).named("no real wait").should_be_below(5000);
         expect(time.sleeps()).should_be({ 60000 });
     }
 
     test "the waits of a retry are written down, in order, with no real wait" {
         time := test_time();
         tries = 0;
-        started : long = real_millis();
+        started : long = real_mills();
         retry.times(4).exponential(200, 2, 0).run({ -> fails_twice(); });
         expect(tries).named("tries").should_be(3);
         expect(time.sleeps()).named("waits").should_be({ 200, 400 });
-        expect(real_millis() - started).named("no real wait").should_be_below(5000);
+        expect(real_mills() - started).named("no real wait").should_be_below(5000);
     }
 
     test "a delay outside a coroutine is written down too" {
@@ -42,9 +42,9 @@ tests "suite.library.testing.sleeps" {
         expect(time.sleeps()).should_be({ 250 });
     }
 
-    test "per_thread: each thread's sleeps move its own time, and latest_millis is the furthest" {
+    test "per_thread: each thread's sleeps move its own time, and latest_mills is the furthest" {
         time := test_time().per_thread();
-        start : double = time.millis();
+        start : double = time.mills();
         workers := new list<thread>();
         for(i : long = 0; i < 4; i++) {
             one := new thread("worker", retrying_worker);
@@ -52,8 +52,8 @@ tests "suite.library.testing.sleeps" {
             workers.add(one);
         }
         foreach(one in workers) { one.join(); }
-        expect(time.latest_millis() - start).named("each thread saw 1,400 ms").should_be(1400);
-        expect(time.millis()).named("the shared time did not move").should_be(start);
+        expect(time.latest_mills() - start).named("each thread saw 1,400 ms").should_be(1400);
+        expect(time.mills()).named("the shared time did not move").should_be(start);
         expect(time.sleeps().size()).named("every wait written down").should_be(12);
     }
 }
@@ -67,6 +67,6 @@ def retrying_worker(args: object[]) : int {
 }
 
 /** the real clock, to show that nothing waited for real */
-def real_millis() : long {
+def real_mills() : long {
     return vm.time_in_nanoseconds() / 1000000;
 }

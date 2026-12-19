@@ -991,9 +991,9 @@ tests "suite.library.sql.postgres_server" {
             server := server_started();
             c := connected(server);
             c.listen("quiet");
-            started := system_clock.instance.millis();
+            started := system_clock.instance.mills();
             expect_true(c.wait_for_notification(200) == null);
-            expect_true(system_clock.instance.millis() - started >= 150);
+            expect_true(system_clock.instance.mills() - started >= 150);
             expect_true(c.ping());
             c.close();
             server.stop();

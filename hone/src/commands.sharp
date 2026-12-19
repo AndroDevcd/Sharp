@@ -266,31 +266,119 @@ class hone_commands {
             return;
         }
 
-        plan := new list<update_step>();
-        foreach(address in targets) {
-            have := newest_have.at(address)!!;
-            newest := semver.newest(semver.of_tags(context.host.tags(package_address.parse(address))));
-            if(newest != null && newest!!.is_newer_than(have)) { plan.add(new update_step(address, have, newest!!)); }
-        }
-        if(plan.size() == 0) {
-            say(name != null ? targets.at(0) + " " + newest_have.at(targets.at(0))!!.text() + " is the newest version" : "everything is up to date");
+        if(name == null) {
+            update_all(targets, newest_have);
             return;
         }
-        major : bool = false;
-        foreach(step in plan) {
-            say(step.address + " " + step.old_version.text() + " -> " + step.new_version.text() + (step.is_major() ? "   MAJOR VERSION CHANGE: code written for " + step.old_version.major + ".x may need changes" : ""));
-            if(step.is_major()) { major = true; }
+
+        // one named package: what it moves to, and done
+        address : string = targets.at(0);
+        have := newest_have.at(address)!!;
+        newest := semver.newest(semver.of_tags(context.host.tags(package_address.parse(address))));
+        if(newest == null || !newest!!.is_newer_than(have)) {
+            say(address + " " + have.text() + " is the newest version");
+            return;
         }
-        if((name == null || major) && !context.ask("install " + (plan.size() == 1 ? "this update" : "these " + plan.size() + " updates") + "?")) {
+        step := new update_step(address, have, newest!!);
+        say(step.shown(0));
+        if(step.is_major() && !context.ask("install this update?")) {
             say("nothing was changed");
             return;
         }
-        foreach(step in plan) {
-            wanted := new dictionary<string, string>();
-            wanted.put(step.address, step.new_version.text());
-            warn(machine_resolver().resolve(wanted));
-            say("installed " + step.address + " " + step.new_version.text() + " (" + step.old_version.text() + " is still installed)");
+        wanted := new dictionary<string, string>();
+        wanted.put(step.address, step.new_version.text());
+        warn(machine_resolver().resolve(wanted));
+        say("installed " + step.address + " " + step.new_version.text() + " (" + step.old_version.text() + " is still installed)");
+    }
+
+    /**
+     * `hone update all` (and `hone update` with no name) outside a project, in four parts:
+     *
+     *      checking 15 packages ...
+     *
+     *        github.com/a/barcode   0.1.0 -> 0.2.0             only what WILL move, with where it moves to;
+     *        github.com/a/yaml      0.1.3 -> 0.2.0             what is up to date is counted, not listed
+     *        13 packages are up to date
+     *
+     *      install these 2 updates? [y/N] y                    asked once
+     *
+     *      [1/2] github.com/a/barcode 0.2.0 ... updated        one line for each as it is done; a failure does
+     *      [2/2] github.com/a/yaml 0.2.0 ... FAILED: ...       not stop the ones after it
+     *
+     *      1 updated, 1 failed, 13 up to date                  the report, with every failure again and why
+     *
+     * A package whose versions could not be asked for (GitHub did not answer for it) is a failure of the report
+     * too. When anything failed the command ends as an error (exit code 1), after the report.
+     */
+    private def update_all(targets: list<string>, newest_have: dictionary<string, semver>) {
+        say("checking " + counted(targets.size(), "package") + " ...");
+        plan := new list<update_step>();
+        failures := new list<string>();
+        help : string = "";
+        widest : long = 0;
+        foreach(address in targets) {
+            have := newest_have.at(address)!!;
+            try {
+                newest := semver.newest(semver.of_tags(context.host.tags(package_address.parse(address))));
+                if(newest != null && newest!!.is_newer_than(have)) {
+                    plan.add(new update_step(address, have, newest!!));
+                    if(address.size() > widest) { widest = address.size(); }
+                }
+            } catch(wrong: hone_error) {
+                failures.add(address + ": could not be checked: " + wrong.get_message());
+                if(help == "") { help = wrong.help; }
+            }
         }
+        current : long = targets.size() - plan.size() - failures.size();
+        if(plan.size() == 0 && failures.size() == 0) {
+            say(targets.size() == 1 ? "1 package is up to date" : "all " + targets.size() + " packages are up to date");
+            return;
+        }
+
+        if(plan.size() > 0) {
+            say("");
+            foreach(step in plan) { say("  " + step.shown(widest)); }
+            if(current > 0) { say("  " + counted(current, "package") + (current == 1 ? " is" : " are") + " up to date"); }
+            say("");
+            if(!context.ask("install " + (plan.size() == 1 ? "this update" : "these " + plan.size() + " updates") + "?")) {
+                say("nothing was changed");
+                return;
+            }
+            say("");
+        }
+
+        updated : long = 0;
+        at : long = 0;
+        foreach(step in plan) {
+            at++;
+            line : string = "[" + at + "/" + plan.size() + "] " + step.address + " " + step.new_version.text() + " ... ";
+            try {
+                wanted := new dictionary<string, string>();
+                wanted.put(step.address, step.new_version.text());
+                answer := machine_resolver().resolve(wanted);
+                say(line + "updated");
+                warn(answer);
+                updated++;
+            } catch(wrong: hone_error) {
+                say(line + "FAILED: " + wrong.get_message());
+                failures.add(step.address + " " + step.new_version.text() + ": " + wrong.get_message());
+                if(help == "") { help = wrong.help; }
+            }
+        }
+
+        say("");
+        report : string = "" + updated + " updated";
+        if(failures.size() > 0) { report = report + ", " + failures.size() + " failed"; }
+        say(report + ", " + current + " up to date");
+        if(failures.size() == 0) { return; }
+        say("failed:");
+        foreach(failure in failures) { say("  " + failure); }
+        throw new hone_error(counted(failures.size(), "package") + " could not be updated").with_help(help);
+    }
+
+    /** "1 package", "4 packages" */
+    private static def counted(n: long, what: string) : string {
+        return "" + n + " " + what + (n == 1 ? "" : "s");
     }
 
     /** `hone update [package]` in a project: the newest version inside each range (the one named, or all), and the lock written */
@@ -649,4 +737,18 @@ class update_step {
     }
 
     def is_major() : bool { return !old_version.same_major(new_version); }
+
+    /**
+     * "github.com/a/b 1.0.0 -> 1.4.0", with the warning of a new major version behind it. `width`: the address is
+     * filled out to that many characters, so the versions of several lines stand under each other (0: as it is).
+     */
+    def shown(width: long) : string {
+        line : string = address;
+        for(i : long = address.size(); i < width; i++) { line = line + " "; }
+        line = line + " " + old_version.text() + " -> " + new_version.text();
+        if(is_major()) {
+            line = line + "   MAJOR VERSION CHANGE: code written for " + old_version.major + ".x may not build with " + new_version.major + ".x";
+        }
+        return line;
+    }
 }

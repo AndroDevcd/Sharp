@@ -186,7 +186,7 @@ stable class test_run {
     // timing (SHARP_TEST_TIMES=1, -test-times [n]): how many of the slowest tests to print at the end; 0: no report
     private static times_wanted : long = 0;
     private static time_names : list<string> = new list<string>();      // "group > test" of every test that ran ...
-    private static time_millis : list<long> = new list<long>();     // ... and how long it took (same position)
+    private static time_mills : list<long> = new list<long>();     // ... and how long it took (same position)
 
     // fast mode (SHARP_TEST_FAST=1, -test-fast): a test or group with `@slow` is left out and counted
     private static fast : long = 0;
@@ -934,7 +934,7 @@ stable class test_run {
         inside_test = 1;
         program_exit.ends_the_test = 1;          // exit() ends this test, not the run (std, program_exit)
         test_began : long = 0;
-        if(times_wanted > 0) { test_began = real_millis(); }
+        if(times_wanted > 0) { test_began = real_mills(); }
         notes.clear();
         running = name;
         running_info = info;
@@ -949,7 +949,7 @@ stable class test_run {
         began : long = 0;
         if(to_editor()) {
             tell_editor("testStarted name='" + escaped(name) + "'" + place);
-            began = real_millis();
+            began = real_mills();
         }
 
         // the groups' preparation (the outermost group's first), the test itself, the groups'
@@ -1063,7 +1063,7 @@ stable class test_run {
         running_info = null;
         if(times_wanted > 0) {
             time_names.add(group_name + " > " + name);
-            time_millis.add(real_millis() - test_began);
+            time_mills.add(real_mills() - test_began);
         }
         replacements.clear();                   // the stand-ins a test provided end with it (mock.sharp)
         subject_parts.forget();                 // ... and so do its subjects (subject.sharp)
@@ -1087,7 +1087,7 @@ stable class test_run {
                 // (an editor's test view has passed, failed and ignored: a flaky failure is neither of the first two)
                 tell_editor("testStdOut name='" + escaped(name) + "' out='" + escaped(problem) + "|n'");
                 tell_editor("testIgnored name='" + escaped(name) + "' message='" + escaped("flaky: " + in_short(problem)) + "'");
-                tell_editor("testFinished name='" + escaped(name) + "' duration='" + (real_millis() - began) + "'");
+                tell_editor("testFinished name='" + escaped(name) + "' duration='" + (real_mills() - began) + "'");
             } else {
                 if(quiet == 1) { println("  " + painted("flaky", magenta) + " " + group_name + " > " + name + flaky_said); }
                 else { println(room + "  " + painted("flaky", magenta) + " " + name + flaky_said); }
@@ -1111,7 +1111,7 @@ stable class test_run {
                 failures.add(group_name + " > " + name);
                 tell_editor("testFailed name='" + escaped(name) + "'" + failure_for_editor(problem));
             }
-            tell_editor("testFinished name='" + escaped(name) + "' duration='" + (real_millis() - began) + "'");
+            tell_editor("testFinished name='" + escaped(name) + "' duration='" + (real_mills() - began) + "'");
         } else if(went_wrong == 0) {
             passed = passed + 1;
             if(quiet == 0) {
@@ -1239,20 +1239,20 @@ stable class test_run {
             best : long = 0 - 1;
             for(i : long = 0; i < time_names.size(); i++) {
                 if(taken_has(taken, i)) { continue; }
-                if(best < 0 || time_millis.at(i) > time_millis.at(best)) { best = i; }
+                if(best < 0 || time_mills.at(i) > time_mills.at(best)) { best = i; }
             }
             if(best < 0) { break; }
             taken.add(best);
-            println("  " + seconds_text(time_millis.at(best)) + "  " + time_names.at(best));
+            println("  " + seconds_text(time_mills.at(best)) + "  " + time_names.at(best));
             shown = shown + 1;
         }
         // the groups, by their first two (suite.library) and first three (suite.library.net) names
-        total_millis : list<long> = new list<long>();
+        total_mills : list<long> = new list<long>();
         keys : list<string> = new list<string>();
-        all_millis : long = 0;
+        all_mills : long = 0;
         for(i : long = 0; i < time_names.size(); i++) {
             named : string = time_names.at(i);
-            all_millis = all_millis + time_millis.at(i);
+            all_mills = all_mills + time_mills.at(i);
             // the test's group is what stands before " > "; the test counts for the group's first two and first three names
             group_end : long = index_of(named, " > ");
             if(group_end < 0) { continue; }
@@ -1264,23 +1264,23 @@ stable class test_run {
                 prefix : string = part(named, 0, c);
                 found : long = 0 - 1;
                 for(k : long = 0; k < keys.size(); k++) { if(keys.at(k) == prefix) { found = k; break; } }
-                if(found < 0) { keys.add(prefix); total_millis.add(time_millis.at(i)); }
-                else { total_millis.put(found, total_millis.at(found) + time_millis.at(i)); }
+                if(found < 0) { keys.add(prefix); total_mills.add(time_mills.at(i)); }
+                else { total_mills.put(found, total_mills.at(found) + time_mills.at(i)); }
             }
         }
         println("");
-        println("all tests together: " + seconds_text(all_millis) + " s");
+        println("all tests together: " + seconds_text(all_mills) + " s");
         println("time per group (seconds, the time of the tests in it, the groups inside included):");
         done : list<long> = new list<long>();
         for(shown_groups : long = 0; shown_groups < 300 && shown_groups < keys.size(); shown_groups++) {
             best : long = 0 - 1;
             for(i : long = 0; i < keys.size(); i++) {
                 if(taken_has(done, i)) { continue; }
-                if(best < 0 || total_millis.at(i) > total_millis.at(best)) { best = i; }
+                if(best < 0 || total_mills.at(i) > total_mills.at(best)) { best = i; }
             }
             if(best < 0) { break; }
             done.add(best);
-            println("  " + seconds_text(total_millis.at(best)) + "  " + keys.at(best));
+            println("  " + seconds_text(total_mills.at(best)) + "  " + keys.at(best));
         }
         println("");
     }
@@ -1291,12 +1291,12 @@ stable class test_run {
     }
 
     /** milliseconds as "  12.345" */
-    private static def seconds_text(millis: long) : string {
-        if(millis < 0) { millis = 0; }
-        rest : long = millis % 1000;
+    private static def seconds_text(mills: long) : string {
+        if(mills < 0) { mills = 0; }
+        rest : long = mills % 1000;
         tail : string = "" + rest;
         while(tail.size() < 3) { tail = "0" + tail; }
-        whole : string = "" + (millis / 1000);
+        whole : string = "" + (mills / 1000);
         while(whole.size() < 6) { whole = " " + whole; }
         return whole + "." + tail;
     }
@@ -1476,7 +1476,7 @@ stable class test_run {
     }
 
     /** the real time in milliseconds: how long a test took is real time, whatever a test did to the clock (test_time()) */
-    private static def real_millis() : long {
+    private static def real_mills() : long {
         return new time_hal().nanos() / 1000000;
     }
 

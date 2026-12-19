@@ -9,8 +9,8 @@ mod std.time;
  *
  *     c := new manual_clock(instant.of_epoch_second(1000));
  *     watch := stopwatch.started(c);
- *     c.advance(duration.of_millis(1500));
- *     watch.elapsed().to_millis()      // exactly 1500
+ *     c.advance(duration.of_mills(1500));
+ *     watch.elapsed().to_mills()      // exactly 1500
  *
  * It may also be told to tick by itself: with `auto_advance(step)` every call
  * of `now()` moves the clock forward by `step` AFTER returning the current
@@ -62,9 +62,9 @@ class manual_clock : clock {
         return self;
     }
 
-    /** moves the clock forward by `millis` milliseconds (back when negative) */
-    def advance_millis(millis: long): manual_clock {
-        return advance(duration.of_millis(millis));
+    /** moves the clock forward by `mills` milliseconds (back when negative) */
+    def advance_mills(mills: long): manual_clock {
+        return advance(duration.of_mills(mills));
     }
 
     /** moves the clock forward by `seconds` whole seconds (back when negative) */

@@ -103,13 +103,13 @@ tests "suite.library.time.time_of_day" {
         expect(ttext(time_of_day.of(10, 0).plus(duration.of_minutes(90)))).named("plus(duration)").should_be("11:30:00");
         expect(ttext(time_of_day.of(10, 0).plus(duration.of_hours(25)))).named("plus a duration of 25 hours").should_be("11:00:00");
         expect(ttext(time_of_day.of(0, 30).minus(duration.of_hours(1)))).named("minus(duration)").should_be("23:30:00");
-        expect(ttext(t + duration.of_millis(1750))).named("+ duration with a fraction").should_be("13:45:32");
-        expect(ttext(t - duration.of_millis(250))).named("- duration").should_be("13:45:30");
+        expect(ttext(t + duration.of_mills(1750))).named("+ duration with a fraction").should_be("13:45:32");
+        expect(ttext(t - duration.of_mills(250))).named("- duration").should_be("13:45:30");
     }
     test "the original is unchanged" {
         t.plus_hours(12);
         t.plus_nanos(750000000);
-        t.minus(duration.of_millis(250));
+        t.minus(duration.of_mills(250));
         expect(ttext(t)).should_be("13:45:30.250");
     }
 
@@ -207,7 +207,7 @@ tests "suite.library.time.time_of_day" {
         expect(dtext(dt.minus_years(24))).named("minus_years").should_be("2000-02-28T23:30:00");
         expect(dtext(dt.plus(duration.of_minutes(45)))).named("date_time plus(duration)").should_be("2024-02-29T00:15:00");
         expect(dtext(dt.minus(duration.of_hours(48)))).named("date_time minus(duration)").should_be("2024-02-26T23:30:00");
-        expect(dtext(dt + duration.of_millis(1800500))).named("date_time + duration with a fraction").should_be("2024-02-29T00:00:00.500");
+        expect(dtext(dt + duration.of_mills(1800500))).named("date_time + duration with a fraction").should_be("2024-02-29T00:00:00.500");
         expect(dtext(dt - duration.of_nanos(1))).named("date_time - duration").should_be("2024-02-28T23:29:59.999999999");
         expect(dtext(dt.plus(period.of(1, 1, 1)))).named("plus(period)").should_be("2025-03-29T23:30:00");
         expect(dtext(dt.minus(period.of_days(28)))).named("minus(period)").should_be("2024-01-31T23:30:00");

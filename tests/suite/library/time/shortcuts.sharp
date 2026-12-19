@@ -15,15 +15,15 @@ tests "suite.library.time.shortcuts" {
     test "duration.of adds the named parts" {
         expect(duration.of(hours: 1, minutes: 30)).named("hours and minutes").should_be(duration.of_minutes(90));
         expect(duration.of(days: 2)).named("days alone").should_be(duration.of_days(2));
-        expect(duration.of(seconds: 2, millis: 500)).named("seconds and milliseconds").should_be(duration.of_millis(2500));
+        expect(duration.of(seconds: 2, mills: 500)).named("seconds and milliseconds").should_be(duration.of_mills(2500));
         expect(duration.of(micros: 3, nanos: 4)).named("microseconds and nanoseconds").should_be(duration.of_nanos(3004));
         expect(duration.of(1, 2, 3, 4, 5, 6, 7).to_string()!!).named("every part, by position").should_be(
             (duration.of_days(1) + duration.of_hours(2) + duration.of_minutes(3) + duration.of_seconds(4)
-                + duration.of_millis(5) + duration.of_micros(6) + duration.of_nanos(7)).to_string()!!);
+                + duration.of_mills(5) + duration.of_micros(6) + duration.of_nanos(7)).to_string()!!);
         expect(duration.of(minutes: 30, hours: 1)).named("the names in any order").should_be(duration.of_minutes(90));
         expect(duration.of(days: 1, hours: -1)).named("a negative part is taken off").should_be(duration.of_hours(23));
-        expect(duration.of(millis: -1500)).named("a negative small part").should_be(duration.of_millis(-1500));
-        expect(duration.of(millis: 90000, nanos: 2000000000)).named("small parts of more than a second carry").should_be(duration.of_seconds(92));
+        expect(duration.of(mills: -1500)).named("a negative small part").should_be(duration.of_mills(-1500));
+        expect(duration.of(mills: 90000, nanos: 2000000000)).named("small parts of more than a second carry").should_be(duration.of_seconds(92));
         expect(duration.of().is_zero(), "no parts: the zero duration");
     }
 
@@ -98,10 +98,10 @@ tests "suite.library.time.shortcuts" {
 
     test "retry takes its waits as durations" {
         expect(retry.times(9).fixed(duration.of(seconds: 2)).wait_after(3)).named("fixed").should_be(2000);
-        expect(retry.times(9).linear(duration.of(millis: 250), duration.of(seconds: 1)).wait_after(2)).named("linear, the second wait").should_be(500);
-        expect(retry.times(9).linear(duration.of(millis: 250), duration.of(seconds: 1)).wait_after(8)).named("linear, capped").should_be(1000);
-        expect(retry.times(9).exponential(duration.of(millis: 100), 2, duration.of(seconds: 10)).wait_after(4)).named("exponential, the fourth wait").should_be(800);
-        expect(retry.times(9).exponential(duration.of(millis: 100), 2, duration.of(seconds: 10)).wait_after(20)).named("exponential, capped").should_be(10000);
+        expect(retry.times(9).linear(duration.of(mills: 250), duration.of(seconds: 1)).wait_after(2)).named("linear, the second wait").should_be(500);
+        expect(retry.times(9).linear(duration.of(mills: 250), duration.of(seconds: 1)).wait_after(8)).named("linear, capped").should_be(1000);
+        expect(retry.times(9).exponential(duration.of(mills: 100), 2, duration.of(seconds: 10)).wait_after(4)).named("exponential, the fourth wait").should_be(800);
+        expect(retry.times(9).exponential(duration.of(mills: 100), 2, duration.of(seconds: 10)).wait_after(20)).named("exponential, capped").should_be(10000);
         expect(retry.times(9).per_try(duration.of(seconds: 3)).per_try_limit()).named("per_try").should_be(3000);
         expect(retry.times(9).fixed(50).wait_after(1)).named("milliseconds as before").should_be(50);
 
@@ -109,7 +109,7 @@ tests "suite.library.time.shortcuts" {
         clock := new manual_clock();
         sleeps := new recording_sleeper(clock);
         expect_throws<io_exception>() {
-            retry.times(9).fixed(duration.of(seconds: 1)).max_elapsed(duration.of(millis: 2500))
+            retry.times(9).fixed(duration.of(seconds: 1)).max_elapsed(duration.of(mills: 2500))
                 .use_clock(clock).use_sleeper(sleeps).call({ -> (long) return fails_always(); });
         };
         expect(sleeps.waits.size()).named("max_elapsed: the waits before it gave up").should_be(2);

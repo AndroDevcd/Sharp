@@ -11,7 +11,7 @@ import ( std.io, std.time, std.math )
  *          attr.integer("status", 200),                  // a whole number
  *          attr.number("ratio", 0.25),                   // any number
  *          attr.flag("cached", true),                    // true / false
- *          attr.millis("took", 12),                      // a duration: text "12ms", json 12000000 (nanoseconds, like Go)
+ *          attr.mills("took", 12),                      // a duration: text "12ms", json 12000000 (nanoseconds, like Go)
  *          attr.moment("started", 1790000000000),        // a time (milliseconds since 1970): "2026-09-21T12:53:20.000Z"
  *          attr.problem("error", caught),                // an exception: its message, and its stack trace as "error_stack"
  *          attr.group("user", new attr[] { attr.text("name", "ann"), attr.integer("id", 7) }),   // nested: user.name=ann
@@ -97,7 +97,7 @@ class attr {
     }
 
     /** a duration of `value` milliseconds */
-    static def millis(key: string, value: long) : attr {
+    static def mills(key: string, value: long) : attr {
         return nanos(key, value * 1000000);
     }
 

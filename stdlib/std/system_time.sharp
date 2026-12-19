@@ -51,20 +51,20 @@ class time_hal : time_source {
  * A TIME FOR TESTS: it stands still until the test moves it.
  *
  *      time := test_time();                    // std.testing: it is 2000-01-01T00:00:00Z
- *      time.set_millis(1764547509123);         // now it is 2025-12-01T00:05:09.123Z
+ *      time.set_mills(1764547509123);         // now it is 2025-12-01T00:05:09.123Z
  *
  *      utc_mills()                             // 1764547509123
  *      date_time.now()                         // 2025-12-01T00:05:09.123 (std.time)
  *
  *      time.advance_seconds(60);               // a minute later
- *      time.advance_millis(250);
+ *      time.advance_mills(250);
  *
  * It starts at midnight UTC on 1 January 2000 - the same on every machine and
  * on every run, which is the point - unless the test says another time.
  */
 class mock_time_hal : time_source {
     /** 2000-01-01T00:00:00Z, in milliseconds since 1970 */
-    static const start_millis : double = 946684800000;
+    static const start_mills : double = 946684800000;
 
     // counted in whole nanoseconds: a `double` holds whole numbers exactly up to 2^53 only,
     // and the nanoseconds of any present-day date are far beyond that
@@ -78,9 +78,9 @@ class mock_time_hal : time_source {
     /** it is 2000-01-01T00:00:00Z */
     mock_time_hal() { latest = self; }
 
-    /** it is `millis` milliseconds after 1970-01-01T00:00:00Z */
-    mock_time_hal(millis: double) {
-        now_nanos = nanos_of(millis);
+    /** it is `mills` milliseconds after 1970-01-01T00:00:00Z */
+    mock_time_hal(mills: double) {
+        now_nanos = nanos_of(mills);
         latest = self;
     }
 
@@ -96,21 +96,21 @@ class mock_time_hal : time_source {
     }
 
     /** what time it is, in milliseconds since 1970 */
-    def millis() : double {
+    def mills() : double {
         whole : long = now_nanos / 1000000;
         part : double = now_nanos - whole * 1000000;
         return whole + part / 1000000;
     }
 
-    /** from now on it is `millis` milliseconds after 1970-01-01T00:00:00Z */
-    def set_millis(millis: double) : self { now_nanos = nanos_of(millis); return moved(); }
+    /** from now on it is `mills` milliseconds after 1970-01-01T00:00:00Z */
+    def set_mills(mills: double) : self { now_nanos = nanos_of(mills); return moved(); }
 
     /** it is that much later (a negative amount: earlier) */
-    def advance_millis(amount: double) : self { now_nanos = now_nanos + nanos_of(amount); return moved(); }
-    def advance_seconds(amount: double) : self { return advance_millis(amount * 1000); }
-    def advance_minutes(amount: double) : self { return advance_millis(amount * 60000); }
-    def advance_hours(amount: double) : self { return advance_millis(amount * 3600000); }
-    def advance_days(amount: double) : self { return advance_millis(amount * 86400000); }
+    def advance_mills(amount: double) : self { now_nanos = now_nanos + nanos_of(amount); return moved(); }
+    def advance_seconds(amount: double) : self { return advance_mills(amount * 1000); }
+    def advance_minutes(amount: double) : self { return advance_mills(amount * 60000); }
+    def advance_hours(amount: double) : self { return advance_mills(amount * 3600000); }
+    def advance_days(amount: double) : self { return advance_mills(amount * 86400000); }
 
     /**
      * The waits the program asked for while this time was in place, in milliseconds and in order:
@@ -129,38 +129,38 @@ class mock_time_hal : time_source {
     }
 
     /** a wait the program asked for, written down (delay(): std.io.coroutines) */
-    def note_wait(millis: double) {
-        lock(waits_guard) { waits.add(millis); }
+    def note_wait(mills: double) {
+        lock(waits_guard) { waits.add(mills); }
     }
 
     /**
      * A thread's sleep under this time (thread.sleep): written down, and the time moved by it at
      * once - nobody waits for it in real time. It ends when it was asked to, on the test's clock.
      */
-    def slept(millis: double) {
-        note_wait(millis);
+    def slept(mills: double) {
+        note_wait(mills);
         if(apart == 1) {
             // each thread on its own: only this thread's time moves
             me : object = vm.current_thread() as object;
             lock(waits_guard) {
                 at : long = threads.index_of(me);
-                if(at < 0) { threads.add(me); ahead.add(nanos_of(millis)); }
-                else { ahead.put(at, ahead.at(at) + nanos_of(millis)); }
+                if(at < 0) { threads.add(me); ahead.add(nanos_of(mills)); }
+                else { ahead.put(at, ahead.at(at) + nanos_of(mills)); }
             }
             return;
         }
-        advance_millis(millis);         // (not under the lock: moving the time wakes the delays waiting on it)
+        advance_mills(mills);         // (not under the lock: moving the time wakes the delays waiting on it)
     }
 
     /**
      * EVERY THREAD ON ITS OWN: from now on a thread's sleep moves the time of that thread alone, so
      * several threads that each wait can each read exact times - four workers that each retry
      * with waits of 200, 400 and 800 ms each see 1,400 ms pass. Moving the time (advance_..., set_...)
-     * moves every thread. The time the threads reached, the latest of them: latest_millis().
+     * moves every thread. The time the threads reached, the latest of them: latest_mills().
      *
      *      time := test_time().per_thread();
      *      run_workers(4);                             // each retries: sleeps 200, 400, 800
-     *      expect(time.latest_millis() - start).should_be(1400);
+     *      expect(time.latest_mills() - start).should_be(1400);
      *
      * (Without it every thread shares one time, and four workers waiting 1,400 ms each move it 5,600 ms.)
      */
@@ -169,8 +169,8 @@ class mock_time_hal : time_source {
         return self;
     }
 
-    /** the latest time a thread has reached (per_thread()), in milliseconds since 1970; without per_thread() simply millis() */
-    def latest_millis() : double {
+    /** the latest time a thread has reached (per_thread()), in milliseconds since 1970; without per_thread() simply mills() */
+    def latest_mills() : double {
         most : long = 0;
         lock(waits_guard) {
             for(i : long = 0; i < ahead.size(); i++) {
@@ -199,9 +199,9 @@ class mock_time_hal : time_source {
     private waits_guard : object = new _object_();
 
     /** milliseconds as nanoseconds: the whole milliseconds multiplied as a whole number, the part of one beside them */
-    private def nanos_of(millis: double) : long {
-        whole : long = millis;
-        part : long = (millis - whole) * 1000000;
+    private def nanos_of(mills: double) : long {
+        whole : long = mills;
+        part : long = (mills - whole) * 1000000;
         return whole * 1000000 + part;
     }
 }

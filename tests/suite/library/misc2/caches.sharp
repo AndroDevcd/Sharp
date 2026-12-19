@@ -204,29 +204,29 @@ tests "suite.library.misc2.caches" {
             clock := new manual_clock();
             c := new cache<string, string>(10).expire_after_write(1000).use_clock(clock);
             c.put("a", "1");
-            clock.advance_millis(999);
+            clock.advance_mills(999);
             expect(c.at("a")!!).should_be("1");
-            clock.advance_millis(1);
+            clock.advance_mills(1);
             expect(c.at("a")).should_be(null);
         }
         test "reading does not extend expire_after_write" {
             clock := new manual_clock();
             c := new cache<string, string>(10).expire_after_write(1000).use_clock(clock);
             c.put("a", "1");
-            clock.advance_millis(600);
+            clock.advance_mills(600);
             c.at("a");
-            clock.advance_millis(600);
+            clock.advance_mills(600);
             expect(c.at("a")).should_be(null);
         }
         test "reading extends expire_after_access" {
             clock := new manual_clock();
             c := new cache<string, string>(10).expire_after_access(1000).use_clock(clock);
             c.put("a", "1");
-            clock.advance_millis(600);
+            clock.advance_mills(600);
             c.at("a");
-            clock.advance_millis(600);
+            clock.advance_mills(600);
             expect(c.at("a")!!).should_be("1");
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             expect(c.at("a")).should_be(null);
         }
         test "an entry with a lifetime of its own" {
@@ -234,7 +234,7 @@ tests "suite.library.misc2.caches" {
             c := new cache<string, string>(10).expire_after_write(10000).use_clock(clock);
             c.put("short", "1", 100);
             c.put("long", "2");
-            clock.advance_millis(200);
+            clock.advance_mills(200);
             expect(c.at("short")).should_be(null);
             expect(c.at("long")!!).should_be("2");
         }
@@ -242,7 +242,7 @@ tests "suite.library.misc2.caches" {
             clock := new manual_clock();
             c := new cache<string, string>(10).expire_after_write(100).use_clock(clock);
             c.put("a", "1");
-            clock.advance_millis(100);
+            clock.advance_mills(100);
             expect(c.peek("a")).should_be(null);
             expect_false(c.contains_key("a"));
         }
@@ -251,9 +251,9 @@ tests "suite.library.misc2.caches" {
             c := new cache<string, string>(10).expire_after_write(100).use_clock(clock);
             c.put("a", "1");
             c.put("b", "2");
-            clock.advance_millis(50);
+            clock.advance_mills(50);
             c.put("c", "3");
-            clock.advance_millis(60);
+            clock.advance_mills(60);
             expect(c.purge_expired()).should_be(2);
             expect(c.size()).should_be(1);
         }
@@ -261,7 +261,7 @@ tests "suite.library.misc2.caches" {
             clock := new manual_clock();
             c := new cache<string, string>(0).expire_after_write(100).use_clock(clock);
             for(i : long = 0; i < 200; i++) { c.put("old" + i, "x"); }
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             for(i : long = 0; i < 300; i++) { c.put("new" + i, "y"); }
             expect_true(c.size() < 300 + 100);
         }
@@ -270,7 +270,7 @@ tests "suite.library.misc2.caches" {
             log := new gone_log();
             c := new cache<string, string>(10).expire_after_write(100).use_clock(clock).on_evict({ k: string, v: string, w: string -> log.add(k, v, w); });
             c.put("a", "1");
-            clock.advance_millis(100);
+            clock.advance_mills(100);
             c.at("a");
             expect(log.text()).should_be("a=1:expired");
             expect(c.stats().expirations).should_be(1);
@@ -284,10 +284,10 @@ tests "suite.library.misc2.caches" {
         }
         test "the clock moving backwards does not expire anything" {
             clock := new manual_clock();
-            clock.advance_millis(5000);
+            clock.advance_mills(5000);
             c := new cache<string, string>(10).expire_after_write(1000).use_clock(clock);
             c.put("a", "1");
-            clock.advance_millis(0 - 3000);
+            clock.advance_mills(0 - 3000);
             expect(c.at("a")!!).should_be("1");
         }
     }
@@ -347,7 +347,7 @@ tests "suite.library.misc2.caches" {
             clock := new manual_clock();
             c := new cache<string, string>(10).expire_after_write(100).use_clock(clock);
             c.load("a", { k: string -> "one" });
-            clock.advance_millis(200);
+            clock.advance_mills(200);
             expect(c.load("a", { k: string -> "two" })).should_be("two");
         }
         test "a failing loader throws, caches nothing, and the next call tries again" {
@@ -548,9 +548,9 @@ tests "suite.library.misc2.caches" {
             clock := new manual_clock();
             s := new expiring_set<string>(1000).use_clock(clock);
             expect_true(s.add("a"));
-            clock.advance_millis(999);
+            clock.advance_mills(999);
             expect_true(s.contains("a"));
-            clock.advance_millis(1);
+            clock.advance_mills(1);
             expect_false(s.contains("a"));
         }
         test "add says whether it was new" {
@@ -558,23 +558,23 @@ tests "suite.library.misc2.caches" {
             s := new expiring_set<string>(1000).use_clock(clock);
             expect_true(s.add("a"));
             expect_false(s.add("a"));
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             expect_true(s.add("a"));
         }
         test "adding again gives a new lifetime" {
             clock := new manual_clock();
             s := new expiring_set<string>(1000).use_clock(clock);
             s.add("a");
-            clock.advance_millis(800);
+            clock.advance_mills(800);
             s.add("a");
-            clock.advance_millis(800);
+            clock.advance_mills(800);
             expect_true(s.contains("a"));
         }
         test "a member with a lifetime of its own" {
             clock := new manual_clock();
             s := new expiring_set<string>(1000).use_clock(clock);
             s.add("brief", 10);
-            clock.advance_millis(20);
+            clock.advance_mills(20);
             expect_false(s.contains("brief"));
         }
         test "size does not count the expired and remove works" {
@@ -582,9 +582,9 @@ tests "suite.library.misc2.caches" {
             s := new expiring_set<string>(100).use_clock(clock);
             s.add("a");
             s.add("b");
-            clock.advance_millis(50);
+            clock.advance_mills(50);
             s.add("c");
-            clock.advance_millis(60);
+            clock.advance_mills(60);
             expect(s.size()).should_be(1);
             expect_true(s.remove("c"));
             expect_false(s.remove("c"));

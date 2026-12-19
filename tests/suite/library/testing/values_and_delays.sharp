@@ -138,18 +138,18 @@ tests "suite.library.testing.values_and_delays" {
             slow := launch { -> delay(300); order.add("slow"); };
             fast := launch { -> delay(100); order.add("fast"); };
             wait_for_delays(2);
-            time.advance_millis(100);
+            time.advance_mills(100);
             fast.join();
-            time.advance_millis(200);
+            time.advance_mills(200);
             slow.join();
             expect(order.size()).should_be(2);
             expect(order.at(0)).should_be("fast");
         }
         test "a delay in the test's own lines moves the clock itself" {
             time := test_time();
-            before : double = time.millis();
+            before : double = time.mills();
             delay(5000);
-            expect(time.millis() - before).should_be(5000);
+            expect(time.mills() - before).should_be(5000);
         }
         test "a delay that is cancelled ends with the cancellation" {
             test_time();

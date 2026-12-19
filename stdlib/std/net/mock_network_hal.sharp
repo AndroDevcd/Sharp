@@ -257,7 +257,7 @@ class mock_network_hal : http_engine, network_system {
             took : long = outcome.delay_ms;
             if(took > patience) { took = patience; }
             test_time := replacements.find<time_source>();
-            if(test_time != null && test_time!! is mock_time_hal) { (test_time!! as mock_time_hal).advance_millis(took); }
+            if(test_time != null && test_time!! is mock_time_hal) { (test_time!! as mock_time_hal).advance_mills(took); }
             if(outcome.delay_ms > patience) {
                 throw new http_timeout(said + ": the server did not answer within " + patience + " ms (the route answers after "
                     + outcome.delay_ms + " ms: it.respond.after(...))");

@@ -53,9 +53,9 @@ tests "suite.library.net.client_settings" {
         hub := net.server("https://hops.example");
         hub.GET("/start") { it.respond.after(15000).text("late"); };
         time := test_time();
-        before : double = time.millis();
+        before : double = time.mills();
         expect(new hops_api().start().text()).named("waits 30 s: it comes").should_be("late");
-        expect(time.millis() - before).named("15 s of the test's time went by").should_be(15000);
+        expect(time.mills() - before).named("15 s of the test's time went by").should_be(15000);
         hasty := new hops_api();
         hasty.silence_timeout(10000);
         expect_throws<http_timeout>() { hasty.start(); };

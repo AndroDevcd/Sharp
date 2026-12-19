@@ -12,6 +12,18 @@
  *
  *     <home> is  %LOCALAPPDATA%\Sharp  on Windows and  ~/.sharp  elsewhere, or what SHARP_HOME names.
  *
+ * Since hone keeps the versions of Sharp side by side (`hone sharp install / use`), the folder is laid out so:
+ *
+ *     <home>/current                            one line: the version in use (0.8.0)
+ *     <home>/versions/0.8.0/sharp(.exe)         that version's VM, and sdb(.exe) beside it
+ *     <home>/versions/0.8.0/compiler/           its compilers
+ *     <home>/versions/0.8.0/lib/                its standard library
+ *     <home>/bin/                               the starters (sharp, sharpc, hone), which read `current`
+ *
+ * The plugin uses the version `current` names, as the command line does; when that file is missing or
+ * names a version that is not there, the newest version installed. An installation of the first shape
+ * (from before the versions) is still found.
+ *
  * The plugin starts the VM on the compiler DIRECTLY - no shell, no WSL, no script - both to check the
  * program after a save and to build and run it (sharp.ide.execution). When several compilers are in
  * the folder (an update installed over an older one) the highest version is taken.
@@ -34,7 +46,7 @@ data class SharpToolchain(
     val library: String,
     /** The language version, read from the compiler's file name: `0.4.0`. */
     val version: String,
-    /** sdb, the debugger (`<home>/bin/sdb`), when the installation has one: releases before 0.5.6 have none. */
+    /** sdb, the debugger (beside the VM), when the installation has one: releases before 0.5.6 have none. */
     val debugger: String? = null,
 )
 
@@ -69,10 +81,42 @@ object SharpToolchains {
     fun at(home: String): SharpToolchain? {
         val root = normalise(home)
         if (root.isEmpty()) return null
-        val vm = listOf("$root/bin/sharp.exe", "$root/bin/sharp").firstOrNull { Files.isRegularFile(Paths.get(it)) } ?: return null
-        val library = "$root/lib"
+        versionFolderInUse(root)?.let { folder -> inFolder(root, folder, folder)?.let { return it } }
+        return inFolder(root, root, "$root/bin")
+    }
+
+    /**
+     * `<home>/versions/<the version in use>` of an installation that keeps its versions side by side, or null
+     * when `home` is not one. The version is the one `<home>/current` names; without that file, or when it
+     * names a version that is not installed, the newest folder of `versions` that holds a whole Sharp.
+     */
+    private fun versionFolderInUse(root: String): String? {
+        val versions = Paths.get("$root/versions")
+        if (!Files.isDirectory(versions)) return null
+        val current = try {
+            Files.readAllLines(Paths.get("$root/current")).firstOrNull()?.trim().orEmpty()
+        } catch (_: java.io.IOException) {
+            ""
+        }
+        if (current.isNotEmpty() && inFolder(root, "$root/versions/$current", "$root/versions/$current") != null) {
+            return "$root/versions/$current"
+        }
+        val names = try {
+            Files.list(versions).use { stream -> stream.filter { Files.isDirectory(it) }.map { it.fileName.toString() }.toList() }
+        } catch (_: java.io.IOException) {
+            return null
+        }
+        return names.sortedWith { a, b -> compareVersions(b, a) }
+            .map { "$root/versions/$it" }
+            .firstOrNull { inFolder(root, it, it) != null }
+    }
+
+    /** The Sharp whose `compiler` and `lib` are in `folder` and whose VM and debugger are in `programs`, or null when it is not whole. */
+    private fun inFolder(root: String, folder: String, programs: String): SharpToolchain? {
+        val vm = listOf("$programs/sharp.exe", "$programs/sharp").firstOrNull { Files.isRegularFile(Paths.get(it)) } ?: return null
+        val library = "$folder/lib"
         if (!Files.isDirectory(Paths.get(library))) return null
-        val compilers = Paths.get("$root/compiler")
+        val compilers = Paths.get("$folder/compiler")
         if (!Files.isDirectory(compilers)) return null
         val names = try {
             Files.list(compilers).use { stream -> stream.map { it.fileName.toString() }.toList() }
@@ -87,11 +131,11 @@ object SharpToolchains {
         return SharpToolchain(
             home = root,
             vm = vm,
-            compiler = "$root/compiler/$newest",
-            unoptimizedCompiler = unoptimized?.let { "$root/compiler/$it" },
+            compiler = "$folder/compiler/$newest",
+            unoptimizedCompiler = unoptimized?.let { "$folder/compiler/$it" },
             library = library,
             version = version,
-            debugger = listOf("$root/bin/sdb.exe", "$root/bin/sdb").firstOrNull { Files.isRegularFile(Paths.get(it)) },
+            debugger = listOf("$programs/sdb.exe", "$programs/sdb").firstOrNull { Files.isRegularFile(Paths.get(it)) },
         )
     }
 
