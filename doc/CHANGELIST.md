@@ -21,6 +21,9 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Tools
+        * hone 0.2.4: `hone update all` updates every installed package (in a project: every package of it), which
+          `hone update` with no name already did; the word says it out loud.
 
 ##### Version 0.8.0 (December 18, 2026)
     # Language

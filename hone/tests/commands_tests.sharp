@@ -612,6 +612,22 @@ tests "hone.update" {
         expect_true(fx.context.cache.has(package_address.parse("github.com/a/two"), "1.2.0"));
     }
 
+    test "`update all` on the command line is update with no name" {
+        fx := new fixture();
+        fx.publish("github.com/a/one", "1.0.0", "");
+        fx.publish("github.com/a/two", "1.0.0", "");
+        fx.commands(fx.root).install_package("github.com/a/one");
+        fx.commands(fx.root).install_package("github.com/a/two");
+        fx.publish("github.com/a/one", "1.1.0", "");
+        fx.publish("github.com/a/two", "1.2.0", "");
+        fx.context.out.lines().clear();
+        expect(hone_cli.run(new string[] { "update", "all", "--yes", "-p", fx.root }, fx.context)).should_be(0);
+        expect(fx.said()).should_contain("github.com/a/one 1.0.0 -> 1.1.0");
+        expect(fx.said()).should_contain("github.com/a/two 1.0.0 -> 1.2.0");
+        expect_true(fx.context.cache.has(package_address.parse("github.com/a/one"), "1.1.0"));
+        expect_true(fx.context.cache.has(package_address.parse("github.com/a/two"), "1.2.0"));
+    }
+
     test "a minor update of one named package asks nothing" {
         fx := new fixture();
         fx.publish("github.com/a/b", "1.0.0", "");
