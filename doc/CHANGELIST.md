@@ -21,6 +21,14 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.8.1 (December 19, 2026)
+    # Standard library
+        * **Breaking:** `millis` is spelled `mills` in every name, as `utc_mills()` already was: `to_mills()`,
+          `of_mills(...)`, `plus_mills`, `minus_mills`, `clock.mills()`, `elapsed_mills()`, `remaining_mills()`,
+          `measure_mills { }`, `advance_mills` / `set_mills` / `latest_mills` of the test time, `attr.mills(...)` and the
+          rest, and a parameter called `millis` is `mills` (it matters when the argument is given by name). The old
+          spelling is gone.
     # Tools
         * hone 0.2.4: `hone update all` updates every installed package (in a project: every package of it), which
           `hone update` with no name already did; the word says it out loud. Outside a project it now says how many
@@ -28,6 +36,13 @@ not know the language: what can be done now, or what behaves differently.
           counted: "11 packages are up to date"), asks once, prints a line for each as it is done (`[2/4] ... updated`)
           and ends with a report: `3 updated, 1 failed, 11 up to date`. An update that fails no longer stops the ones
           after it: it is in the report with its reason, and the command then ends as an error.
+        * CLion plugin 0.5.24: the plugin finds a Sharp that hone installed (the versions side by side in
+          `versions/<version>/`), and uses the version in use, as the command line does. Before, it looked only for
+          the older layout, found nothing, and every check ended in "Sharp analysis failed".
+
+    runtime version: 4.1.9r21
+    compiler version: 0.8.1
+    debugger (sdb) version: 0.3.4
 
 ##### Version 0.8.0 (December 18, 2026)
     # Language
