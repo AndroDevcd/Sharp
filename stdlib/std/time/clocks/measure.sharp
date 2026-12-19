@@ -5,12 +5,12 @@ mod std.time;
  *
  *      took := measure_time { sort(items); };
  *      println("sorting took " + took.to_string());        // "sorting took 1.25s"
- *      took.to_millis()                                    // the same as a number
+ *      took.to_mills()                                    // the same as a number
  *
- *      ms := measure_millis { sort(items); };              // the number at once
+ *      ms := measure_mills { sort(items); };              // the number at once
  *
  * What comes back is a `duration`, so no unit has to be chosen beforehand:
- * to_millis(), to_micros(), to_nanos() and to_fractional_seconds() read it
+ * to_mills(), to_micros(), to_nanos() and to_fractional_seconds() read it
  * in any of them.
  *
  * The time is the system clock's (see `system_clock`: it can jump when the
@@ -31,6 +31,6 @@ def measure_time(time_source: clock, block: ()()) : duration {
 }
 
 /** how long the block took in whole milliseconds */
-def measure_millis(block: ()()) : long {
-    return measure_time(system_clock.instance, block).to_millis();
+def measure_mills(block: ()()) : long {
+    return measure_time(system_clock.instance, block).to_mills();
 }

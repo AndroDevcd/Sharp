@@ -3,12 +3,12 @@ mod std.system;
 import ( std.io, std.di )
 
 mutate signals {
-    /** wait up to `millis` for a watched signal: which one came, or 0 */
-    private static def take(millis: long) : long {
+    /** wait up to `mills` for a watched signal: which one came, or 0 */
+    private static def take(mills: long) : long {
         came : long = 0;
 
         asm {
-            loadl ebx, [millis]
+            loadl ebx, [mills]
             int 0x64
             smovr2 [came], ebx
         }

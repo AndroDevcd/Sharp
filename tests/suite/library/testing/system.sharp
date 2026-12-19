@@ -16,9 +16,9 @@ tests "suite.library.testing.system" {
             expect(first).should_be(946684800000);
             expect(second).should_be(first);
         }
-        test "set_millis: utc_mills and the clocks of std.time agree" {
+        test "set_mills: utc_mills and the clocks of std.time agree" {
             time := test_time();
-            time.set_millis(1764547509123);
+            time.set_mills(1764547509123);
             expect(utc_mills()).should_be(1764547509123);
             at := date_time.now();
             expect(at.year()).should_be(2025);
@@ -34,9 +34,9 @@ tests "suite.library.testing.system" {
         }
         test "advance moves it on" {
             time := test_time(1000);
-            time.advance_millis(250).advance_seconds(2).advance_minutes(1);
+            time.advance_mills(250).advance_seconds(2).advance_minutes(1);
             expect(utc_mills()).should_be(1000 + 250 + 2000 + 60000);
-            expect(time.millis()).should_be(63250);
+            expect(time.mills()).should_be(63250);
         }
         test "nano_time follows too" {
             time := test_time(5);
@@ -45,30 +45,30 @@ tests "suite.library.testing.system" {
         test "a present-day time is read back to the millisecond" {
             // (its nanoseconds are beyond what a decimal holds exactly: counted in whole numbers)
             time := test_time();
-            time.set_millis(1764547509042);
+            time.set_mills(1764547509042);
             expect(utc_mills()).should_be(1764547509042);
-            expect(time.millis()).should_be(1764547509042);
+            expect(time.mills()).should_be(1764547509042);
             expect(instant.now().to_epoch_milli()).should_be(1764547509042);
             expect(nano_time() == 1764547509042000000);
             wrong : long = 0;
             for(i : long = 0; i < 3000; i++) {
-                time.set_millis(1764547509000 + i * 7);
+                time.set_mills(1764547509000 + i * 7);
                 if(utc_mills() != 1764547509000 + i * 7) { wrong++; }
             }
             expect(wrong).should_be(0);
         }
         test "a thousand steps of one millisecond are one second" {
             time := test_time(1764547509000);
-            for(i : long = 0; i < 1000; i++) { time.advance_millis(1); }
+            for(i : long = 0; i < 1000; i++) { time.advance_mills(1); }
             expect(utc_mills()).should_be(1764547510000);
             expect(instant.now().to_epoch_milli()).should_be(1764547510000);
         }
         test "a part of a millisecond, and going back" {
             time := test_time(10);
-            time.advance_millis(0.5);
+            time.advance_mills(0.5);
             expect(nano_time()).should_be(10500000);
-            expect(time.millis()).should_be(10.5);
-            time.advance_millis(0 - 0.5).advance_seconds(0 - 1);
+            expect(time.mills()).should_be(10.5);
+            time.advance_mills(0 - 0.5).advance_seconds(0 - 1);
             expect(utc_mills()).should_be(0 - 990);
         }
         test "a stopwatch measures the test's time, not the real one" {

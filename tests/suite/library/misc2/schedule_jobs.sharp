@@ -29,7 +29,7 @@ class bench {
     }
 
     def advance(ms: long) : long {
-        clock.advance_millis(ms);
+        clock.advance_mills(ms);
         return jobs.run_due();
     }
 }
@@ -85,7 +85,7 @@ tests "suite.library.misc2.schedule_jobs" {
         }
         test "the period stays on the grid however long a run takes" {
             b := new bench();
-            job := b.jobs.fixed_rate("rate", 1000, { -> b.clock.advance_millis(300); });
+            job := b.jobs.fixed_rate("rate", 1000, { -> b.clock.advance_mills(300); });
             b.advance(1000);
             expect(job.next_run_ms()).should_be(2000);
         }
@@ -99,7 +99,7 @@ tests "suite.library.misc2.schedule_jobs" {
     tests "fixed_delay" {
         test "the delay counts from the end of a run" {
             b := new bench();
-            job := b.jobs.fixed_delay("delay", 1000, { -> b.clock.advance_millis(400); });
+            job := b.jobs.fixed_delay("delay", 1000, { -> b.clock.advance_mills(400); });
             b.advance(1000);
             expect(job.runs()).should_be(1);
             expect(job.next_run_ms()).should_be(2400);
@@ -109,11 +109,11 @@ tests "suite.library.misc2.schedule_jobs" {
             runner := new manual_runner();
             jobs := new scheduler().use_clock(clock).use_runner(runner);
             job := jobs.fixed_delay("delay", 1000, { -> });
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             expect(jobs.run_due()).should_be(1);
             expect_true(job.is_running());
             expect(job.next_run_ms()).should_be(-2);
-            clock.advance_millis(5000);
+            clock.advance_mills(5000);
             expect(jobs.run_due()).should_be(0);
             expect(runner.run_all()).should_be(1);
             expect_false(job.is_running());
@@ -134,9 +134,9 @@ tests "suite.library.misc2.schedule_jobs" {
             runner := new manual_runner();
             jobs := new scheduler().use_clock(clock).use_runner(runner);
             job := jobs.fixed_rate("rate", 1000, { -> });
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             expect(jobs.run_due()).should_be(0);
             expect(job.skipped()).should_be(1);
             expect(runner.count()).should_be(1);
@@ -149,11 +149,11 @@ tests "suite.library.misc2.schedule_jobs" {
             jobs := new scheduler().use_clock(clock).use_runner(runner);
             ticks := new tally();
             job := jobs.fixed_rate("rate", 1000, { -> ticks.hit(); }).overlap(overlap_policy.queue);
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
             expect(runner.count()).should_be(1);
             expect(job.skipped()).should_be(1);
@@ -167,9 +167,9 @@ tests "suite.library.misc2.schedule_jobs" {
             runner := new manual_runner();
             jobs := new scheduler().use_clock(clock).use_runner(runner);
             job := jobs.fixed_rate("rate", 1000, { -> }).overlap(overlap_policy.parallel);
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
             expect(runner.count()).should_be(2);
             expect(job.skipped()).should_be(0);
@@ -238,7 +238,7 @@ tests "suite.library.misc2.schedule_jobs" {
             runner := new manual_runner();
             jobs := new scheduler().use_clock(clock).use_runner(runner);
             job := jobs.fixed_delay("d", 100, { -> });
-            clock.advance_millis(100);
+            clock.advance_mills(100);
             jobs.run_due();
             job.cancel();
             runner.run_all();
@@ -257,9 +257,9 @@ tests "suite.library.misc2.schedule_jobs" {
             runner := new manual_runner();
             jobs := new scheduler().use_clock(clock).use_runner(runner);
             job := jobs.fixed_rate("rate", 1000, { -> }).overlap(overlap_policy.queue);
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
             job.cancel();
             runner.run_all();
@@ -337,9 +337,9 @@ tests "suite.library.misc2.schedule_jobs" {
             jobs := new scheduler().use_clock(clock).use_runner(runner);
             ticks := new tally();
             jobs.fixed_rate("rate", 1000, { -> ticks.hit(); }).overlap(overlap_policy.queue);
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
-            clock.advance_millis(1000);
+            clock.advance_mills(1000);
             jobs.run_due();
             jobs.stop_now();
             runner.run_all();

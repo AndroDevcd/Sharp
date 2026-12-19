@@ -332,14 +332,14 @@ tests "suite.library.sql.sql_pool" {
         test "a wait that runs out is a db_pool_error that says what was waited for" {
             f := fixture_with_timeout("pool_w3", 100);
             held := f.pool.acquire();
-            started := system_clock.instance.millis();
+            started := system_clock.instance.mills();
             try {
                 f.pool.acquire();
                 expect(false, "should throw");
             } catch(problem: db_pool_error) {
                 expect(problem.get_message()).should_contain("100 ms");
             }
-            expect_true(system_clock.instance.millis() - started >= 90);
+            expect_true(system_clock.instance.mills() - started >= 90);
             expect(f.pool.stats().timeouts).should_be(1);
             expect(f.pool.stats().waiting).should_be(0);
             f.pool.release(held);

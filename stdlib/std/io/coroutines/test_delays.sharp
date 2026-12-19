@@ -27,7 +27,7 @@ import (
  *
  * WHAT A DELAY DOES HERE. In a coroutine it notes the time it wants (the
  * clock's time now, plus ms) and sleeps. Every time the test moves the clock
- * (advance_..., set_millis), the delays whose time has come are woken. Two
+ * (advance_..., set_mills), the delays whose time has come are woken. Two
  * that are woken by one move then run side by side: to have one finish before
  * the other, move the clock in two steps and join the first between them.
  *
@@ -93,7 +93,7 @@ class test_delays : time_watcher {
         if(state == 3) {        // waiter.TIMED_OUT: ten real seconds, and the clock was never moved far enough
             left : double = (mine.wanted - clock.nanos()) / 1000000;
             throw new illegal_state_exception("delay(" + ms + ") waits on the test's clock (test_time()), and the clock was not moved far enough: "
-                + "it is still " + left + " ms short. Move it with time.advance_millis(...) once the code has reached its delay (wait_for_delays(1))");
+                + "it is still " + left + " ms short. Move it with time.advance_mills(...) once the code has reached its delay (wait_for_delays(1))");
         }
         return state;
     }

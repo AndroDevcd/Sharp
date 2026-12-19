@@ -36,11 +36,11 @@ mutate gc {
         }
     }
 
-    private static def memory_hook(command: long, millis: long) : long {
+    private static def memory_hook(command: long, mills: long) : long {
         answer : long = 0;
         asm {
             loadl ebx, [command]
-            loadl ecx, [millis]
+            loadl ecx, [mills]
             int 0x68
             smovr2 [answer], ebx
         }

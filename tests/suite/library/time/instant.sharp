@@ -60,7 +60,7 @@ tests "suite.library.time.instant" {
         expect(instant.of_epoch_milli(0 - 1).nano()).named("-1 ms: nanos").should_be(999000000);
         expect(instant.of_epoch_milli(0 - 1500).epoch_second()).named("-1500 ms: seconds").should_be(0 - 2);
         expect(instant.of_epoch_milli(0 - 1500).nano()).named("-1500 ms: nanos").should_be(500000000);
-        expect(instant.of_epoch_milli(0 - 1500).to_epoch_milli()).named("-1500 ms back to millis").should_be(0 - 1500);
+        expect(instant.of_epoch_milli(0 - 1500).to_epoch_milli()).named("-1500 ms back to mills").should_be(0 - 1500);
     }
 
     // ---- to_epoch_milli
@@ -94,26 +94,26 @@ tests "suite.library.time.instant" {
     test "arithmetic" {
         expect(itext(t + duration.of_hours(11))).named("+ 11 hours").should_be("2024-03-01T00:00:00Z");
         expect(itext(t - duration.of_days(1))).named("- 1 day").should_be("2024-02-28T13:00:00Z");
-        expect(itext(t.plus(duration.of_millis(1500)))).named("plus(duration) with nanos").should_be("2024-02-29T13:00:01.500Z");
+        expect(itext(t.plus(duration.of_mills(1500)))).named("plus(duration) with nanos").should_be("2024-02-29T13:00:01.500Z");
         expect(itext(t.minus(duration.of_nanos(1)))).named("minus(duration) borrows").should_be("2024-02-29T12:59:59.999999999Z");
         expect(itext(t.plus(duration.of_seconds(0 - 3600)))).named("plus a negative duration").should_be("2024-02-29T12:00:00Z");
         expect(t.plus_seconds(60).epoch_second()).named("plus_seconds").should_be(1709211660);
         expect(t.minus_seconds(60).epoch_second()).named("minus_seconds").should_be(1709211540);
-        expect(t.plus_millis(2500).to_epoch_milli()).named("plus_millis").should_be(1709211602500);
-        expect(t.minus_millis(1).to_epoch_milli()).named("minus_millis").should_be(1709211599999);
+        expect(t.plus_mills(2500).to_epoch_milli()).named("plus_mills").should_be(1709211602500);
+        expect(t.minus_mills(1).to_epoch_milli()).named("minus_mills").should_be(1709211599999);
         expect(t.plus_nanos(1000000001).epoch_second()).named("plus_nanos carries").should_be(1709211601);
         expect(t.plus_nanos(1000000001).nano()).named("plus_nanos carries: nanos").should_be(1);
         expect(t.minus_nanos(1).nano()).named("minus_nanos borrows: nanos").should_be(999999999);
     }
     test "the original is unchanged" {
-        t.plus(duration.of_millis(1500));
+        t.plus(duration.of_mills(1500));
         t.minus(duration.of_nanos(1));
         t.plus_seconds(60);
         t.plus_nanos(1000000001);
         expect(itext(t)).should_be("2024-02-29T13:00:00Z");
     }
     test "truncated_to_seconds" { expect(itext(instant.of_epoch_second(5, 999999999).truncated_to_seconds())).should_be("1970-01-01T00:00:05Z"); }
-    test "truncated_to_millis" { expect(instant.of_epoch_second(5, 123456789).truncated_to_millis().nano()).should_be(123000000); }
+    test "truncated_to_mills" { expect(instant.of_epoch_second(5, 123456789).truncated_to_mills().nano()).should_be(123000000); }
 
     // ---- exact differences, also where one number of nanoseconds could not hold the value
     test "exact differences" {
@@ -123,7 +123,7 @@ tests "suite.library.time.instant" {
         expect(a != b, "they are different instants");
         expect(a < b, "and ordered");
         expect(duration.between(instant.epoch, t).seconds()).named("between: seconds").should_be(1709211600);
-        expect(duration.between(instant.of_epoch_second(1, 900000000), instant.of_epoch_second(2, 100000000)).to_millis()).named("between over a second boundary").should_be(200);
+        expect(duration.between(instant.of_epoch_second(1, 900000000), instant.of_epoch_second(2, 100000000)).to_mills()).named("between over a second boundary").should_be(200);
         expect(duration.between(t, t + duration.of_days(1)).to_hours()).named("a day apart").should_be(24);
     }
 

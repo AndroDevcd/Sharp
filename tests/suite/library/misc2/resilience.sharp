@@ -236,7 +236,7 @@ tests "suite.library.misc2.resilience" {
             expect_throws<io_exception>() {
                 retry.times(10).fixed(10).max_elapsed(1000).use_clock(clock).use_sleeper(sleeps).call({ -> (string)
                     attempts.next();
-                    clock.advance_millis(600);
+                    clock.advance_mills(600);
                     throw new io_exception("slow");
                 });
             };
@@ -321,7 +321,7 @@ tests "suite.library.misc2.resilience" {
             }
             expect(ran.count()).should_be(0);
             expect(wait).should_be(5000);
-            w.clock.advance_millis(1200);
+            w.clock.advance_mills(1200);
             try {
                 w.breaker.call<long>({ -> ran.next() });
             } catch(e: circuit_open_exception) {
@@ -333,9 +333,9 @@ tests "suite.library.misc2.resilience" {
             w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(1); });
             w.bad();
             w.bad();
-            w.clock.advance_millis(999);
+            w.clock.advance_mills(999);
             expect(w.breaker.state()).should_be(circuit_state.open);
-            w.clock.advance_millis(1);
+            w.clock.advance_mills(1);
             expect(w.breaker.state()).should_be(circuit_state.half_open);
             expect(w.good()).should_be("fine");
             expect(w.breaker.state()).should_be(circuit_state.closed);
@@ -345,10 +345,10 @@ tests "suite.library.misc2.resilience" {
             w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(1); });
             w.bad();
             w.bad();
-            w.clock.advance_millis(1000);
+            w.clock.advance_mills(1000);
             expect(w.bad()).should_be("failed");
             expect(w.breaker.state()).should_be(circuit_state.open);
-            w.clock.advance_millis(500);
+            w.clock.advance_mills(500);
             expect(w.breaker.state()).should_be(circuit_state.open);
             expect(w.breaker.stats().times_opened).should_be(2);
         }
@@ -356,7 +356,7 @@ tests "suite.library.misc2.resilience" {
             w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(3); });
             w.bad();
             w.bad();
-            w.clock.advance_millis(1000);
+            w.clock.advance_mills(1000);
             w.good();
             w.good();
             expect(w.breaker.state()).should_be(circuit_state.half_open);
@@ -367,7 +367,7 @@ tests "suite.library.misc2.resilience" {
             w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(1); });
             w.bad();
             w.bad();
-            w.clock.advance_millis(1000);
+            w.clock.advance_mills(1000);
             inner := "";
             w.breaker.call<string>({ -> (string)
                 try {
@@ -397,7 +397,7 @@ tests "suite.library.misc2.resilience" {
             w := new breaker_world({ b: circuit_breaker -> b.window(100).window_ms(1000).minimum_calls(3).failure_rate(60); });
             w.bad();
             w.bad();
-            w.clock.advance_millis(1500);
+            w.clock.advance_mills(1500);
             w.bad();
             expect(w.breaker.state()).should_be(circuit_state.closed);
             w.bad();
@@ -414,7 +414,7 @@ tests "suite.library.misc2.resilience" {
         }
         test "a slow success can count as a failure" {
             w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).slow_after(100); });
-            slow := { -> (string) w.clock.advance_millis(500); return "late"; };
+            slow := { -> (string) w.clock.advance_mills(500); return "late"; };
             expect(w.breaker.call(slow)).should_be("late");
             expect(w.breaker.call(slow)).should_be("late");
             expect(w.breaker.state()).should_be(circuit_state.open);
@@ -459,7 +459,7 @@ tests "suite.library.misc2.resilience" {
         test "force_open stays open and force_closed stays closed until reset" {
             w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(100); });
             w.breaker.force_open();
-            w.clock.advance_millis(100000);
+            w.clock.advance_mills(100000);
             expect(w.breaker.state()).should_be(circuit_state.open);
             w.breaker.force_closed();
             for(i : long = 0; i < 10; i++) { w.bad(); }

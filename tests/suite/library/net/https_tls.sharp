@@ -400,7 +400,7 @@ tests "suite.library.net.https_tls" {
             dripper := tcp_socket.connect("127.0.0.1", server.port());
             made := new char[1];
             made[0] = 22;
-            started : double = system_clock.instance.millis();
+            started : double = system_clock.instance.mills();
             try {
                 for(i : long = 0; i < 40; i++) {
                     dripper.write(made);
@@ -412,7 +412,7 @@ tests "suite.library.net.https_tls" {
             dripper.close();
             server.close();
             expect(tls_rig.failures).should_be(1);
-            expect_true(system_clock.instance.millis() - started < 3000);
+            expect_true(system_clock.instance.mills() - started < 3000);
         }
     }
 

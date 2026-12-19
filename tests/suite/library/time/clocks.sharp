@@ -25,7 +25,7 @@ def start_time(): instant {
 /** a manual_clock that moves 250 ms every time it is read */
 def ticking_clock(): manual_clock {
     ticking := new manual_clock(start_time());
-    ticking.auto_advance(duration.of_millis(250));
+    ticking.auto_advance(duration.of_mills(250));
     return ticking;
 }
 
@@ -36,11 +36,11 @@ def leap_day_clock(): fixed_clock {
 
 /** laps of 100, 250 and 50 ms */
 def take_three_laps(c: manual_clock, watch: stopwatch) {
-    c.advance_millis(100);
+    c.advance_mills(100);
     watch.lap();
-    c.advance_millis(250);
+    c.advance_mills(250);
     watch.lap();
-    c.advance_millis(50);
+    c.advance_mills(50);
     watch.lap();
 }
 
@@ -49,7 +49,7 @@ def take_24_laps(c: manual_clock, watch: stopwatch) {
     take_three_laps(c, watch);
     watch.lap();
     for(i : double = 0; i < 20; i++) {
-        c.advance_millis(1);
+        c.advance_mills(1);
         watch.lap();
     }
 }
@@ -108,16 +108,16 @@ tests "suite.library.time.clocks" {
         c.advance_seconds(10);
         expect(c.now().epoch_second()).should_be(1015);
     }
-    test "advance_millis moves the seconds and the nanos" {
+    test "advance_mills moves the seconds and the nanos" {
         c := new manual_clock(start_time());
         c.advance_seconds(15);
-        c.advance_millis(1500);
+        c.advance_mills(1500);
         expect(c.now().epoch_second()).named("seconds").should_be(1016);
         expect(c.now().nano()).named("nanos").should_be(500000000);
     }
     test "a negative advance moves it back" {
         c := new manual_clock(start_time());
-        c.advance_millis(16500);
+        c.advance_mills(16500);
         c.advance(duration.of_seconds(0 - 16, 0 - 500000000));
         expect(c.now().epoch_second()).should_be(1000);
     }
@@ -206,7 +206,7 @@ tests "suite.library.time.clocks" {
         real := system_clock.instance.now();
         expect_true(real.nano() >= 0 && real.nano() <= 999999999);
     }
-    test "millis() is after 2020-01-01" { expect_true(system_clock.instance.millis() > 1577836800000); }
+    test "mills() is after 2020-01-01" { expect_true(system_clock.instance.mills() > 1577836800000); }
     test "the system clock is a clock" { expect_true(seconds_on(system_clock.instance) > 1577836800); }
     test "instant.now() agrees to within a minute" {
         real := system_clock.instance.now();
@@ -251,46 +251,46 @@ tests "suite.library.time.clocks" {
         }
         test "elapsed while running, and it keeps growing" {
             watch.start();
-            wc.advance_millis(1500);
-            expect(watch.elapsed().to_millis()).named("elapsed").should_be(1500);
-            expect(watch.elapsed_millis()).named("elapsed_millis").should_be(1500);
-            wc.advance_millis(500);
-            expect(watch.elapsed().to_millis()).named("elapsed 500 ms later").should_be(2000);
+            wc.advance_mills(1500);
+            expect(watch.elapsed().to_mills()).named("elapsed").should_be(1500);
+            expect(watch.elapsed_mills()).named("elapsed_mills").should_be(1500);
+            wc.advance_mills(500);
+            expect(watch.elapsed().to_mills()).named("elapsed 500 ms later").should_be(2000);
         }
         test "stop returns the total, and the watch is not running after" {
             watch.start();
-            wc.advance_millis(2000);
-            expect(watch.stop().to_millis()).should_be(2000);
+            wc.advance_mills(2000);
+            expect(watch.stop().to_mills()).should_be(2000);
             expect_false(watch.is_running());
         }
         test "time while stopped does not count" {
             watch.start();
-            wc.advance_millis(2000);
+            wc.advance_mills(2000);
             watch.stop();
             wc.advance_seconds(60);
-            expect(watch.elapsed().to_millis()).should_be(2000);
+            expect(watch.elapsed().to_mills()).should_be(2000);
         }
         test "a second run adds to the first" {
             watch.start();
-            wc.advance_millis(2000);
+            wc.advance_mills(2000);
             watch.stop();
             wc.advance_seconds(60);
             watch.start();
-            wc.advance_millis(250);
-            expect(watch.elapsed().to_millis()).named("while running").should_be(2250);
+            wc.advance_mills(250);
+            expect(watch.elapsed().to_mills()).named("while running").should_be(2250);
             watch.stop();
-            expect(watch.elapsed().to_millis()).named("the total after two runs").should_be(2250);
+            expect(watch.elapsed().to_mills()).named("the total after two runs").should_be(2250);
         }
         test "to_string is the elapsed time" {
             watch.start();
-            wc.advance_millis(2250);
+            wc.advance_mills(2250);
             watch.stop();
             expect(watch.to_string()!!).should_be("2.25s");
         }
 
         test "reset goes back to zero and stops" {
             watch.start();
-            wc.advance_millis(2250);
+            wc.advance_mills(2250);
             watch.stop();
             watch.reset();
             expect(watch.elapsed().to_nanos()).should_be(0);
@@ -309,8 +309,8 @@ tests "suite.library.time.clocks" {
             watch.restart();
             expect_true(watch.is_running());
             expect(watch.elapsed().to_nanos()).named("just after restart").should_be(0);
-            wc.advance_millis(7);
-            expect(watch.elapsed().to_millis()).named("7 ms later").should_be(7);
+            wc.advance_mills(7);
+            expect(watch.elapsed().to_mills()).named("7 ms later").should_be(7);
         }
 
         // wrong use
@@ -349,12 +349,12 @@ tests "suite.library.time.clocks" {
 
         test "no laps yet" { expect(laps.lap_count()).should_be(0); }
         test "each lap is the time since the one before" {
-            lc.advance_millis(100);
-            expect(laps.lap().to_millis()).named("the first lap").should_be(100);
-            lc.advance_millis(250);
-            expect(laps.lap().to_millis()).named("the second lap").should_be(250);
-            lc.advance_millis(50);
-            expect(laps.lap().to_millis()).named("the third lap").should_be(50);
+            lc.advance_mills(100);
+            expect(laps.lap().to_mills()).named("the first lap").should_be(100);
+            lc.advance_mills(250);
+            expect(laps.lap().to_mills()).named("the second lap").should_be(250);
+            lc.advance_mills(50);
+            expect(laps.lap().to_mills()).named("the third lap").should_be(50);
         }
         test "lap_count" {
             take_three_laps(lc, laps);
@@ -362,27 +362,27 @@ tests "suite.library.time.clocks" {
         }
         test "lap_at gives each lap" {
             take_three_laps(lc, laps);
-            expect(laps.lap_at(0).to_millis()).named("lap_at(0)").should_be(100);
-            expect(laps.lap_at(1).to_millis()).named("lap_at(1)").should_be(250);
-            expect(laps.lap_at(2).to_millis()).named("lap_at(2)").should_be(50);
+            expect(laps.lap_at(0).to_mills()).named("lap_at(0)").should_be(100);
+            expect(laps.lap_at(1).to_mills()).named("lap_at(1)").should_be(250);
+            expect(laps.lap_at(2).to_mills()).named("lap_at(2)").should_be(50);
         }
         test "laps() gives them all" {
             take_three_laps(lc, laps);
             expect(sizeof(laps.laps())).named("length").should_be(3);
-            expect(laps.laps()[1].to_millis()).named("laps()[1]").should_be(250);
+            expect(laps.laps()[1].to_mills()).named("laps()[1]").should_be(250);
         }
         test "the laps add up to elapsed" {
             take_three_laps(lc, laps);
-            expect(laps.elapsed().to_millis()).should_be(400);
+            expect(laps.elapsed().to_mills()).should_be(400);
         }
         test "a lap with no time passed" {
             take_three_laps(lc, laps);
-            expect(laps.lap().to_millis()).should_be(0);
+            expect(laps.lap().to_mills()).should_be(0);
         }
         test "more laps than the first array holds" {
             take_24_laps(lc, laps);
             expect(laps.lap_count()).should_be(24);
-            expect(laps.lap_at(23).to_millis()).named("the last of them").should_be(1);
+            expect(laps.lap_at(23).to_mills()).named("the last of them").should_be(1);
         }
         test "lap_at past the end throws" {
             take_24_laps(lc, laps);
@@ -409,7 +409,7 @@ tests "suite.library.time.clocks" {
         test "expires_at" { expect(limit.expires_at().epoch_second()).should_be(1010); }
         test "not passed at the start" { expect_false(limit.has_passed()); }
         test "remaining at the start" { expect(limit.remaining().to_seconds()).should_be(10); }
-        test "remaining_millis" { expect(limit.remaining_millis()).should_be(10000); }
+        test "remaining_mills" { expect(limit.remaining_mills()).should_be(10000); }
         test "not overdue" { expect(limit.overdue_by().to_nanos()).should_be(0); }
         test "remaining after 4 s" {
             dc.advance_seconds(4);
@@ -481,7 +481,7 @@ tests "suite.library.time.clocks" {
         }
 
         test "permits_per_window" { expect(limiter.permits_per_window()).should_be(5); }
-        test "one permit comes back every 200 ms" { expect(limiter.interval().to_millis()).should_be(200); }
+        test "one permit comes back every 200 ms" { expect(limiter.interval().to_mills()).should_be(200); }
         test "starts full" { expect(limiter.available()).should_be(5); }
         test "a burst of 8 gets 5, then nothing is available and the next one is refused" {
             expect(burst(limiter, 8)).named("granted").should_be(5);
@@ -490,17 +490,17 @@ tests "suite.library.time.clocks" {
         }
         test "time until the next permit" {
             burst(limiter, 8);
-            expect(limiter.time_until_available().to_millis()).should_be(200);
+            expect(limiter.time_until_available().to_mills()).should_be(200);
         }
         test "199 ms after: still nothing, 1 ms to go" {
             burst(limiter, 8);
-            rc.advance_millis(199);
+            rc.advance_mills(199);
             expect(limiter.available()).named("available").should_be(0);
-            expect(limiter.time_until_available().to_millis()).named("time_until_available").should_be(1);
+            expect(limiter.time_until_available().to_mills()).named("time_until_available").should_be(1);
         }
         test "200 ms after: one permit, no wait, and it can be taken only once" {
             burst(limiter, 8);
-            rc.advance_millis(200);
+            rc.advance_mills(200);
             expect(limiter.available()).named("available").should_be(1);
             expect(limiter.time_until_available().to_nanos()).named("time_until_available").should_be(0);
             expect_true(limiter.try_acquire());
@@ -508,12 +508,12 @@ tests "suite.library.time.clocks" {
         }
         test "the left-over 50 ms were not lost: a third permit after 150 more" {
             burst(limiter, 8);
-            rc.advance_millis(200);
+            rc.advance_mills(200);
             limiter.try_acquire();
             limiter.try_acquire();
-            rc.advance_millis(450);
+            rc.advance_mills(450);
             expect(limiter.available()).named("450 ms later").should_be(2);
-            rc.advance_millis(150);
+            rc.advance_mills(150);
             expect(limiter.available()).named("150 ms more").should_be(3);
         }
         test "the bucket never holds more than its size" {
@@ -529,8 +529,8 @@ tests "suite.library.time.clocks" {
         }
         test "time until three and five are available" {
             limiter.try_acquire(3);
-            expect(limiter.time_until_available(3).to_millis()).named("three").should_be(200);
-            expect(limiter.time_until_available(5).to_millis()).named("five").should_be(600);
+            expect(limiter.time_until_available(3).to_mills()).named("three").should_be(200);
+            expect(limiter.time_until_available(5).to_mills()).named("five").should_be(600);
         }
         test "a clock set back adds nothing" {
             limiter.try_acquire(3);
@@ -551,7 +551,7 @@ tests "suite.library.time.clocks" {
             if(steady.try_acquire()) {
                 passed_through++;
             }
-            steady_clock.advance_millis(10);
+            steady_clock.advance_mills(10);
         }
         expect(passed_through).should_be(54);
     }
@@ -664,10 +664,10 @@ tests "suite.library.time.clocks" {
 
     test "every 30 ms over one second, polled every 10 ms" {
         fast_clock := new manual_clock(start_time());
-        fast := new interval_timer(duration.of_millis(30), fast_clock);
+        fast := new interval_timer(duration.of_mills(30), fast_clock);
         fired : double = 0;
         for(i : double = 0; i < 100; i++) {
-            fast_clock.advance_millis(10);
+            fast_clock.advance_mills(10);
             fired += fast.poll();
         }
         expect(fired).should_be(33);

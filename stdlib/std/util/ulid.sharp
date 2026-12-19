@@ -96,7 +96,7 @@ class ulid {
         now : long = instant.now().to_epoch_milli();
         lock(guard) {
             made : ulid? = null;
-            if(last != null && now <= last!!.time_millis()) {
+            if(last != null && now <= last!!.time_mills()) {
                 made = last!!.next();
             } else {
                 made = make(now, randomness);
@@ -113,8 +113,8 @@ class ulid {
      * past the 48 bits (the year 10889), or the randomness is not 10 bytes.
      */
     static def from_time(time: instant, randomness: long[]): ulid {
-        millis : long = time.to_epoch_milli();
-        if(millis < 0 || millis > 281474976710655)
+        mills : long = time.to_epoch_milli();
+        if(mills < 0 || mills > 281474976710655)
             throw new illegal_argument_exception("ulid: the time must lie between 1970 and the year 10889");
         if(sizeof(randomness) != 10)
             throw new illegal_argument_exception("ulid: 10 bytes of randomness are needed");
@@ -125,13 +125,13 @@ class ulid {
                 throw new illegal_argument_exception("ulid: a byte must be a whole number in 0 .. 255");
             copy[i] = value;
         }
-        return make(millis, copy);
+        return make(mills, copy);
     }
 
     /** the 16 bytes from a millisecond count (already checked) and 10 bytes of randomness (already checked) */
-    private static def make(millis: long, randomness: long[]): ulid {
+    private static def make(mills: long, randomness: long[]): ulid {
         data := new long[16];
-        rest : long = millis;
+        rest : long = mills;
         for(i : long = 5; i >= 0; i--) {
             data[i] = rest & 255;
             rest = rest >> 8;
@@ -227,17 +227,17 @@ class ulid {
     }
 
     /** the milliseconds since 1970 in the first 48 bits */
-    private def time_millis(): long {
-        millis : long = 0;
+    private def time_mills(): long {
+        mills : long = 0;
         for(i : long = 0; i < 6; i++) {
-            millis = millis * 256 + bytes[i];
+            mills = mills * 256 + bytes[i];
         }
-        return millis;
+        return mills;
     }
 
     /** the moment this ulid was made, to the millisecond (the first 48 bits as an instant) */
     def time(): instant {
-        return instant.of_epoch_milli(time_millis());
+        return instant.of_epoch_milli(time_mills());
     }
 
     /** a copy of the 10 bytes of randomness, most significant first */

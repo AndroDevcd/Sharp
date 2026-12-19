@@ -79,16 +79,16 @@ tests "suite.library.misc2.cached_annotation" {
         time := test_time();
         made.timed_(1);
         made.timed_(2);
-        time.advance_millis(999);
+        time.advance_mills(999);
         made.timed_(1);
         made.timed_(2);
         expect(made.runs).named("inside the window everything kept is read").should_be(2);
-        time.advance_millis(1);
+        time.advance_mills(1);
         made.timed_(1);
         expect(made.runs).named("the window is over: the function ran again").should_be(3);
         made.timed_(2);
         expect(made.runs).named("... for every key: all of the old cache went together").should_be(4);
-        time.advance_millis(500);
+        time.advance_mills(500);
         made.timed_(1);
         expect(made.runs).named("the new window is counted from when it opened").should_be(4);
     }
@@ -146,7 +146,7 @@ tests "suite.library.misc2.cached_annotation" {
         expect(made.runs).named("kept by the store named").should_be(1);
         expect(counting_store.made).named("one store for the window").should_be(1);
         expect(counting_store.closed).named("not closed while the window is open").should_be(0);
-        time.advance_millis(1000);
+        time.advance_mills(1000);
         made.squared_(6);
         expect(counting_store.closed).named("the window is over: close() was called").should_be(1);
         expect(counting_store.made).named("... and a new store made for the next").should_be(2);

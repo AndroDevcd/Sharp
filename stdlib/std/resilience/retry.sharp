@@ -35,7 +35,7 @@ class recording_sleeper : sleeper {
 
     override def pause(milliseconds: long) {
         lock(self) { waits.add(milliseconds); }
-        if(clock_moved != null) { clock_moved!!.advance_millis(milliseconds); }
+        if(clock_moved != null) { clock_moved!!.advance_mills(milliseconds); }
     }
 
     /** the total of the waits */
@@ -160,14 +160,14 @@ class retry {
     }
 
     /** as fixed(milliseconds), the wait given as a duration: fixed(duration.of(seconds: 2)) */
-    def fixed(wait: duration) : self { return fixed(wait.to_millis()); }
+    def fixed(wait: duration) : self { return fixed(wait.to_mills()); }
 
     /** as linear(step_ms, cap_ms), the step and the cap given as durations */
-    def linear(step: duration, cap: duration) : self { return linear(step.to_millis(), cap.to_millis()); }
+    def linear(step: duration, cap: duration) : self { return linear(step.to_mills(), cap.to_mills()); }
 
     /** as exponential(first_ms, multiplier, cap_ms), the first wait and the cap given as durations */
     def exponential(first: duration, multiplier: double, cap: duration) : self {
-        return exponential(first.to_millis(), multiplier, cap.to_millis());
+        return exponential(first.to_mills(), multiplier, cap.to_mills());
     }
 
     private static def check_wait(milliseconds: long) {
@@ -183,7 +183,7 @@ class retry {
     def max_elapsed(milliseconds: long) : self { elapsed_limit = milliseconds; return self; }
 
     /** as max_elapsed(milliseconds), the limit given as a duration (duration.zero: no limit) */
-    def max_elapsed(limit: duration) : self { return max_elapsed(limit.to_millis()); }
+    def max_elapsed(limit: duration) : self { return max_elapsed(limit.to_mills()); }
 
     /**
      * Each try may take at most this many milliseconds in all (0: no limit). In call() and run() a try that
@@ -197,7 +197,7 @@ class retry {
     }
 
     /** as per_try(milliseconds), the limit given as a duration (duration.zero: no limit) */
-    def per_try(limit: duration) : self { return per_try(limit.to_millis()); }
+    def per_try(limit: duration) : self { return per_try(limit.to_mills()); }
 
     /** the limit of one try in milliseconds (per_try), 0 when there is none */
     def per_try_limit() : long { return try_limit; }
