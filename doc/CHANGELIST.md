@@ -23,7 +23,11 @@ not know the language: what can be done now, or what behaves differently.
 ##### Current development (not released)
     # Tools
         * hone 0.2.4: `hone update all` updates every installed package (in a project: every package of it), which
-          `hone update` with no name already did; the word says it out loud.
+          `hone update` with no name already did; the word says it out loud. Outside a project it now says how many
+          packages it is checking, lists only the ones that will move with the version each moves to (the rest are
+          counted: "11 packages are up to date"), asks once, prints a line for each as it is done (`[2/4] ... updated`)
+          and ends with a report: `3 updated, 1 failed, 11 up to date`. An update that fails no longer stops the ones
+          after it: it is in the report with its reason, and the command then ends as an error.
 
 ##### Version 0.8.0 (December 18, 2026)
     # Language

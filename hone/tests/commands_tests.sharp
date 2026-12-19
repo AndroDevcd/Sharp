@@ -565,7 +565,8 @@ tests "hone.update" {
         expect(fx.said()).should_contain("github.com/a/b 1.0.0 is the newest version");
         fx.context.out.lines().clear();
         fx.commands(fx.root).update(null);
-        expect(fx.said()).should_contain("everything is up to date");
+        expect(fx.said()).should_contain("checking 1 package ...");
+        expect(fx.said()).should_contain("1 package is up to date");
     }
 
     test "a new major version is shown with a warning and asks first: no, and nothing is installed" {
@@ -608,8 +609,62 @@ tests "hone.update" {
         expect(fx.said()).should_contain("github.com/a/one 1.0.0 -> 1.1.0");
         expect(fx.said()).should_contain("github.com/a/two 1.0.0 -> 1.2.0");
         expect(fx.said()).should_contain("install these 2 updates? [y/N]");
+        expect(fx.said()).named("a line for each as it is done").should_contain("[1/2] github.com/a/");
+        expect(fx.said()).should_contain(" ... updated");
+        expect(fx.said()).named("the report").should_contain("2 updated, 0 up to date");
         expect_true(fx.context.cache.has(package_address.parse("github.com/a/one"), "1.1.0"));
         expect_true(fx.context.cache.has(package_address.parse("github.com/a/two"), "1.2.0"));
+    }
+
+    test "update all: what is up to date is counted, not listed, and the report says how many of each" {
+        fx := new fixture();
+        fx.publish("github.com/a/moves", "1.0.0", "");
+        fx.publish("github.com/a/stays", "1.0.0", "");
+        fx.publish("github.com/a/also_stays", "2.1.0", "");
+        fx.commands(fx.root).install_package("github.com/a/moves");
+        fx.commands(fx.root).install_package("github.com/a/stays");
+        fx.commands(fx.root).install_package("github.com/a/also_stays");
+        fx.publish("github.com/a/moves", "1.5.0", "");
+        fx.context.out.lines().clear();
+        fx.context.answers.add("y");
+        fx.commands(fx.root).update(null);
+        expect(fx.said()).should_contain("checking 3 packages ...");
+        expect(fx.said()).should_contain("github.com/a/moves 1.0.0 -> 1.5.0");
+        expect(fx.said()).should_contain("2 packages are up to date");
+        expect_false(fx.said().contains("github.com/a/stays"), "a package that is up to date has no line");
+        expect(fx.said()).should_contain("install this update? [y/N]");
+        expect(fx.said()).should_contain("[1/1] github.com/a/moves 1.5.0 ... updated");
+        expect(fx.said()).should_contain("1 updated, 2 up to date");
+    }
+
+    test "update all: an update that fails does not stop the others, and the report names it" {
+        fx := new fixture();
+        fx.publish("github.com/a/broken", "1.0.0", "");
+        fx.publish("github.com/a/fine", "1.0.0", "");
+        fx.commands(fx.root).install_package("github.com/a/broken");
+        fx.commands(fx.root).install_package("github.com/a/fine");
+        fx.publish("github.com/a/broken", "1.1.0", "\"github.com/a/nowhere\": \"1.0.0\"");     // needs a package nobody published
+        fx.publish("github.com/a/fine", "1.1.0", "");
+        fx.context.out.lines().clear();
+        fx.context.answers.add("y");
+        said := fixture.error_of() { fx.commands(fx.root).update(null); };
+        expect(said).named("the command ends as an error").should_contain("1 package could not be updated");
+        expect(fx.said()).should_contain("github.com/a/broken 1.1.0 ... FAILED: ");
+        expect(fx.said()).named("the one after it was still done").should_contain("github.com/a/fine 1.1.0 ... updated");
+        expect(fx.said()).should_contain("1 updated, 1 failed, 0 up to date");
+        expect_true(fx.context.cache.has(package_address.parse("github.com/a/fine"), "1.1.0"));
+    }
+
+    test "update all: the answer no changes nothing" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        fx.commands(fx.root).install_package("github.com/a/b");
+        fx.publish("github.com/a/b", "1.1.0", "");
+        fx.context.out.lines().clear();
+        fx.context.answers.add("n");
+        fx.commands(fx.root).update(null);
+        expect(fx.said()).should_contain("nothing was changed");
+        expect_false(fx.context.cache.has(package_address.parse("github.com/a/b"), "1.1.0"));
     }
 
     test "`update all` on the command line is update with no name" {
