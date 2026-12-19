@@ -1,0 +1,88 @@
+mod std.wraps_writer;
+
+import ( std.generate, std.reflect )
+
+/**
+ * The generator of `@async` (std: async_annotation.sharp says what it is for).
+ *
+ * `@async` wraps a call, so what is written is a LAYER of the function's companion `<name>_`
+ * (std: wraps_annotation.sharp; std.generate: layers.sharp): everything that comes after it - the
+ * next layer, or the function - runs on a coroutine of dispatchers.io(), and the layer returns at
+ * once with the deferred to await (a job for a function that gives nothing). It changes what the
+ * call gives, so it is the top annotation, always (the companion's own generator says so when it
+ * is not).
+ *
+ * WHERE IT IS WRITTEN. A function of an ordinary class gets its layer here directly. For an `@api`
+ * interface nothing is written at the interface - its functions have no body - and for a
+ * `@child_process` class the call that must not wait is the one to the child, which is the
+ * handle's: api_generator and process_generator carry the annotation to the functions of the
+ * client and of the handle they write, and this generator runs again (`@repeat`) over those.
+ *
+ * WHERE IT IS REFUSED, in words, because the annotation would quietly mean nothing: on a route of a
+ * `@server`, in an interface without `@api`, in front of a class that is not a `@child_process`.
+ *
+ * (`@api`, `@server` and `@child_process` are asked for BY NAME: this module is std's and does not
+ * import the modules they are declared in.)
+ */
+@repeat
+class async_generator base generator<async> {
+    /** is the annotation with this full name in front of the class or interface itself? */
+    private static def has_named(target: declared, full_name: string) : bool {
+        placed : class_info? = target.is_interface() ? target.own_mirror : target.mirror;
+        if(placed == null) { return false; }
+        foreach(note in placed!!.annotations()) {
+            if(annotation_lists.name_of(note) == full_name) { return true; }
+        }
+        return false;
+    }
+
+    override def write(target: declared, code: generated_code) {
+        where : string = "";
+        foreach(function in target.functions) {
+            if(function.find<async>() != null) { where = where + (where == "" ? "" : ", ") + "`" + function.name + "`"; }
+        }
+        on_itself : bool = !target.is_module() && target.find<async>() != null;
+        if(on_itself) { where = "the " + target.kind + " itself"; }
+        if(has_named(target, "std.net.api#server")) {
+            code.error(target, "@async (on " + where + ") sends a call off on a coroutine, and `" + target.name + "` is a @server: a server answers every "
+                + "request on its own threads, there is nothing for @async to do there. Take @async off");
+            return;
+        }
+        if(target.is_interface()) {
+            if(has_named(target, "std.net.api#api")) { return; }      // (the client written for it gets the layers)
+            if(!on_itself) { return; }                                 // (on a function only: the companion's generator says it)
+            code.error(target, "@async (on " + where + ") sends a call off on a coroutine, and `" + target.name + "` is an interface without @api: its "
+                + "functions have no body to run. Put @api in front of `" + target.name + "` (the client written for it then gets `<name>_`), or put "
+                + "@async on the function of the class that implements it");
+            return;
+        }
+        if(on_itself && !has_named(target, "std.ipc#child_process")) {
+            code.error(target, "@async in front of the class `" + target.name + "` itself: that is for a @child_process class (every call to the child "
+                + "then has its `<name>_`). Put @async in front of the functions that are to have a companion");
+            return;
+        }
+
+        members := new list<string>();
+        foreach(function in target.functions_with<async>()) {
+            layer := function.layer<async>(target);
+            if(layer == null) { continue; }
+            if(function.gives_nothing()) {
+                members.add(`
+                    ${layer!!.comment}
+                    ${layer!!.head} : std.io.coroutines#job {
+                        return std.io.coroutines#launch_on(std.io.coroutines#dispatchers.io(), { -> ${layer!!.next}; });
+                    }
+                `);
+            } else {
+                gives : string = function.result!!.source;
+                members.add(`
+                    ${layer!!.comment}
+                    ${layer!!.head} : std.io.coroutines#deferred<$gives> {
+                        return std.io.coroutines#deferred_on<$gives>(std.io.coroutines#dispatchers.io(), { -> ($gives) return ${layer!!.next}; });
+                    }
+                `);
+            }
+        }
+        if(members.size() > 0) { code.add_layer(target, generated_code.lines(members)); }
+    }
+}

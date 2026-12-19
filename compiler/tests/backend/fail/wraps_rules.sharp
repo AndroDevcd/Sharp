@@ -1,0 +1,42 @@
+// expect: E0718 E0718 E0718 E0718 E0718
+mod app;
+
+/*
+ * std: annotations that wrap a call (`@wraps`: @retry, @cached, @async ...) add to ONE companion, `<name>_`, each with a
+ * layer of its own. No layer's generator sees the others, so what does not fit is said by the companion's own generator
+ * (std.wraps_writer: companion_generator) at the function - not found later as an error inside written code.
+ */
+import ( std.io, std.net.api, std.cache.cached )
+
+class result_changed_below {
+    @retry(times: 2)
+    @async                                              // E0718: @async gives another result type: it is written first
+    def one() : long { return 1; }
+}
+
+class companion_taken {
+    @retry(times: 2)                                    // E0718: writes two_, and there is one
+    def two() : long { return 2; }
+
+    def two_() : long { return 0; }
+}
+
+class inner_layer_taken {
+    @cached
+    @retry(times: 2)                                    // E0718: writes __three_retry, and there is one
+    def three() : long { return 3; }
+
+    def __three_retry() : long { return 0; }
+}
+
+interface nothing_to_wrap {
+    @retry(times: 2)                                    // E0718: an interface's function has no body to call
+    def four() : long;
+}
+
+stable class takes_nothing_more {
+    @retry(times: 2)                                    // E0718: a stable class takes no added functions
+    def five() : long { return 5; }
+}
+
+def main() { }

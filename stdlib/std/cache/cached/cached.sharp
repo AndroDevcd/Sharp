@@ -3,7 +3,7 @@ mod std.cache.cached;
 import ( std.generate, std.reflect, std.data_class )
 
 /**
- * `@cached` IN FRONT OF A FUNCTION: A COPY OF IT THAT REMEMBERS ITS RESULTS
+ * `@cached` IN FRONT OF A FUNCTION: ITS COMPANION REMEMBERS ITS RESULTS
  *
  *      import ( std.cache.cached )
  *
@@ -12,13 +12,23 @@ import ( std.generate, std.reflect, std.data_class )
  *          def find_user(name: string) : user { return db.sql("select * from users where name = ?").with(name).first<user>()!!; }
  *      }
  *
- *      u := store.find_user_cached("ann");     from the cache, or find_user("ann") once and kept
+ *      u := store.find_user_("ann");           the companion: from the cache, or find_user("ann") once and kept
  *      v := store.find_user("ann");            the function as written: always runs
  *
- * The function gets a companion, `<name>_cached`, with the same parameters
- * and result. The function itself is not changed. A call of the companion
- * makes a KEY from its arguments, gives back what the cache keeps for that
- * key, and otherwise calls the function, keeps the result and returns it.
+ * `@cached` is a WRAPPING annotation (std: wraps_annotation.sharp): it adds
+ * to the function's companion, `<name>_`, which has the same parameters and
+ * result. The function itself is not changed. A call of the companion makes
+ * a KEY from its arguments, gives back what the cache keeps for that key, and
+ * otherwise calls the function, keeps the result and returns it.
+ *
+ * WITH OTHER WRAPPING ANNOTATIONS the companion does what all of them say, in
+ * the order they are written - the top one outermost. `@cached` belongs ABOVE
+ * `@retry`: the cache is looked in first, and only a miss is tried (and tried
+ * again); what the tries finally give is kept.
+ *
+ *      @cached(timeout: 60000)
+ *      @retry(times: 3)
+ *      def find_user(name: string) : user { ... }
  *
  * THE TIMEOUT is the one setting: how long a cache is good for, in
  * milliseconds. The first result kept opens a window of that length; until
@@ -56,6 +66,7 @@ import ( std.generate, std.reflect, std.data_class )
  * A RESULT THAT MAY BE NULL (`: user?`): null is never kept - `retrieve`
  * giving null means "not kept" - so the function runs again the next time.
  */
+@wraps
 annotation cached(timeout: long = 0, store: class_info = default_cache_store<object>) on function
 
 /**
@@ -87,17 +98,20 @@ class default_cache_store<t> base cache_store<t> {
     override def close() { kept.clear(); }
 }
 
-/** writes `<name>_cached` for every function that has `@cached` */
+/**
+ * Writes the `@cached` LAYER of the companion `<name>_` for every function that has `@cached`
+ * (std: wraps_annotation.sharp; std.generate: layers.sharp), and the two fields the layer keeps:
+ * the store and its window. The layer looks in the store; on a miss it runs what comes after it
+ * (`layer.next`: the next layer, or the function) and keeps what that gives.
+ */
+@repeat
 class cached_generator base generator<cached> {
     override def write(target: declared, code: generated_code) {
         members := new list<string>();
         foreach(function in target.functions_with<cached>()) {
+            layer := function.layer<cached>(target);
+            if(layer == null) { continue; }          // (an interface: what is written for it gets the layers)
             asked : cached = function.find<cached>()!!;
-            name : string = function.name + "_cached";
-            if(target.has_member(name)) {
-                code.error_at(target, function, "has @cached, which writes `" + name + "`, and `" + target.name + "` has a `" + name + "` of its own");
-                return;
-            }
             if(function.gives_nothing()) {
                 code.error_at(target, function, "has @cached and gives nothing back: there is no result to keep");
                 return;
@@ -149,28 +163,21 @@ class cached_generator base generator<cached> {
                 store_type = chosen.full_name;
             }
 
-            // the call of the function as written: on this object, or by its name
-            call : string = function.name + "(" + function.argument_list() + ")";
             in_module : bool = target.is_module();
-            if(in_module) { call = target.module + "#" + call; }
-            else if(function.is_static) { call = target.full_name + "." + call; }
-            else { call = "self->" + call; }
-
             store_name : string = target.internal_name(function.name + "_cache");
             gate_name : string = target.internal_name(function.name + "_cache_window");
             field_words : string = in_module ? "" : (function.is_static ? "private static " : "private ");
-            head : string = "def " + name + "(" + function.parameter_list() + ") : " + result.source;
-            if(function.is_static && !in_module) { head = "static " + head; }
+            head : string = layer!!.head + " : " + result.source;
 
             keep : string = store_name + "!!.store(__key, __value);";
             if(result.is_nullable) { keep = "if(__value != null) { " + store_name + "!!.store(__key, __value!!); }"; }
 
             members.add(`
-                /** the cache of ${function.name}_cached, and when its window is over (also what its callers take turns on) */
+                /** the cache of ${function.name}_, and when its window is over (also what its callers take turns on) */
                 $field_words$store_name : $store_type? = null;
                 $field_words$gate_name : std.cache.cached#cache_window = new std.cache.cached#cache_window(${asked.timeout});
 
-                /** ${function.name}, its result kept for the same arguments (@cached) */
+                ${layer!!.comment}
                 $head {
                     __key : std#string = $key;
                     lock($gate_name) {
@@ -184,26 +191,19 @@ class cached_generator base generator<cached> {
                         }
                         __kept := $store_name!!.retrieve(__key);
                         if(__kept != null) { return __kept!!; }
-                        __value := $call;
+                        __value := ${layer!!.next};
                         $keep
                         return __value;
                     }
                 }
             `);
         }
-        if(members.size() == 0) { return; }
-
-        if(target.is_module()) {
-            code.add_for(target, generated_code.lines(members));
-            return;
-        }
-        if(target.refuse_stable(code, "@cached", "a `_cached` function and its cache")) { return; }
-        code.add_to(target, "std.cache.cached#cached_generator", generated_code.lines(members));
+        if(members.size() > 0) { code.add_layer(target, generated_code.lines(members)); }
     }
 }
 
 /**
- * (What a `_cached` function keeps beside its store.) The window of a cache:
+ * (What a `@cached` layer keeps beside its store.) The window of a cache:
  * how long a store is good for, and when the one in use is over. The time is
  * the library's clock (std: time_source), which a test moves.
  */

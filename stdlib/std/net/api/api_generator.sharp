@@ -277,39 +277,24 @@ class api_generator base generator<api> {
             }
         }
 
-        written : string = `
+        // ---- the annotations that wrap the call (@async, @cached, @retry ...: std, wraps_annotation.sharp) go in front of
+        // the client's function, as they are written and in their order: the interface's function has no body to
+        // wrap, this one has. Their generators then write the companion `<name>_` of the client like that of any
+        // class. `@async` in front of the interface is `@async` on every function, on top.
+        wrapping := new list<string>();
+        if(target.has<async>() && !function.has<async>()) { wrapping.add("@std#async"); }
+        foreach(one in function.layers()) { wrapping.add(one.full_text()); }
+        if(wrapping.size() > 0 && target.has_member(function.companion_name())) {
+            code.error(target, where + " has " + wrapping.at(0).replace_all("std#", "") + ", which writes the companion `" + function.companion_name()
+                + "` - and `" + target.name + "` has a `" + function.companion_name() + "` of its own");
+            return "";
+        }
+
+        return `
+            ${join(wrapping, " ")}
             override def ${function.name}($takes)$result {
                 ${generated_code.lines(lines)}
                 $back
-            }
-        `;
-        if(!function.has<async>() && !target.has<async>()) { return written; }
-
-        // ---- @async: the same request, sent by a coroutine; what comes back is waited for when it is wanted
-        later : string = function.name + "_async";
-        if(target.has_member(later)) {
-            code.error(target, where + " is @async, which writes `" + later + "` - and `" + target.name + "` has a `" + later + "` of its own");
-            return "";
-        }
-        if(result == "") {
-            return written + `
-                /** ${function.name}, sent without waiting: \`join()\` waits until it is done */
-                def $later($takes) : std.io.coroutines#job {
-                    ${generated_code.lines(lines)}
-                    return std.io.coroutines#launch_on(std.io.coroutines#dispatchers.io(), { ->
-                        $back
-                    });
-                }
-            `;
-        }
-        gives : string = function.result!!.source;
-        return written + `
-            /** ${function.name}, sent without waiting: \`await()\` gives the answer when it is there */
-            def $later($takes) : std.io.coroutines#deferred<$gives> {
-                ${generated_code.lines(lines)}
-                return std.io.coroutines#deferred_on<$gives>(std.io.coroutines#dispatchers.io()) {
-                    $back
-                };
             }
         `;
     }

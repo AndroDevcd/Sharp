@@ -147,17 +147,40 @@ not know the language: what can be done now, or what behaves differently.
         * `statistics` takes a `list<long>` or `list<double>` as well as a `double[]`: `statistics.median(nums)`.
           `rand_pick` and `rand_shuffle` take any array or list and give back the item's own type: `c :=
           rand_pick(cards);` (`rand_pick_object` and `rand_shuffle_objects` are gone).
-        * `@retry` in front of a function writes `<name>_retry` beside it, the same call tried again when it throws:
-          `@retry(times: 3, backoff: 100) def fetch_report(day: date) : report`, then
-          `source.fetch_report_retry(today)`. The function itself stays one try. `on: { http_exception }` tries again
-          for those exceptions only. Nothing is imported to write it.
-        * `@cached` in front of a function writes `<name>_cached` beside it, which keeps the result for the same
-          arguments: `@cached(timeout: 60000) def find_user(name: string) : user`, then `store.find_user_cached("ann")`.
-          The function itself always runs. `timeout` is how long a cache is good for, in milliseconds: when it is over
-          the cache is closed and an empty one takes its place; without it the cache lasts as long as the object. The
-          results are kept by a `cache_store<t>` (`store`, `retrieve`, `close`): `default_cache_store` in memory unless
-          `store:` names a class of the program's own. An argument is a number, a bool, a string or an object of a
-          `@data` class. (`import (std.cache.cached)`.)
+        * One companion for every annotation that wraps a call: `name_()`. `@cached`, `@retry` and `@async` no longer
+          write a function each; a function with any of them gets `<name>_`, which does what all of them say, in the
+          order they are written - the top one outermost: `@cached(timeout: 60000) @retry(times: 3) def find_user(name:
+          string) : user`, then `store.find_user_("ann")` looks in the cache and on a miss tries up to three times.
+          `find_user("ann")` stays the function as written. The comment on the companion lists the annotations in that
+          order, for completion and hover. What does not fit is an error of the build at the function: an annotation
+          that changes the result type (`@async`) anywhere but on top, a class with a `<name>_` of its own, an interface
+          nothing implements.
+        * `@wraps` in front of an annotation makes it one of them (`@wraps annotation timed on function`): its generator
+          writes one layer with `function.layer<timed>(target)` of std.generate - the layer's head, its comment and the
+          call of what comes next - and it works beside the library's wherever a program writes it. `@changes_result`
+          beside it is for a layer that gives another result type. A generator can read a function's annotations as they
+          are written, in order: `function.written_annotations`.
+        * `@retry` in front of a function: its companion tries the call again when it throws: `@retry(times: 3, backoff:
+          100) def fetch_report(day: date) : report`, then `source.fetch_report_(today)`. `on: { http_exception }` tries
+          again for those exceptions only. Nothing is imported to write it.
+        * `@cached` in front of a function: its companion keeps the result for the same arguments: `@cached(timeout:
+          60000) def find_user(name: string) : user`. `timeout` is how long a cache is good for, in milliseconds: when
+          it is over the cache is closed and an empty one takes its place; without it the cache lasts as long as the
+          object. The results are kept by a `cache_store<t>` (`store`, `retrieve`, `close`): `default_cache_store` in
+          memory unless `store:` names a class of the program's own. An argument is a number, a bool, a string or an
+          object of a `@data` class. (`import (std.cache.cached)`.)
+        * `@async` is an annotation of `std` itself and goes in front of any function: its companion runs the call on a
+          coroutine and returns at once with a deferred (a job for a function that gives nothing): `@async def
+          build(day: date) : report`, then `d := source.build_(today); ... d.await()`. It is written above `@cached` and
+          `@retry`. Nothing is imported to write it. On a route of a `@server`, and in an interface without `@api`, it
+          is still an error of the build.
+        * std.net.api: the client's function without waiting is `<name>_` (it was `<name>_async`):
+          `client.user_("octocat")` gives the deferred. `@cached` and `@retry` go below `@async` in an `@api` interface
+          and the client's companion does all three.
+        * std.ipc: what `start()` and `pool(n)` of a `@child_process` class give back no longer has an `_async` form of
+          every function. A function with `@async` in front has its companion there - `worker.add_(4, 5)` gives the
+          deferred - and `@async` in front of the class gives every public function one. `@cached` and `@retry` work on
+          the calls to the child the same way.
         * `@jobs` in front of a class makes scheduled jobs of its functions: `@cron("0 0 3 * * *") def backup()`,
           `@every(60000) def heartbeat()`; the class gets `start()`, `stop()` and `schedule_on(scheduler)`. (`import
           (std.schedule.jobs)`.)

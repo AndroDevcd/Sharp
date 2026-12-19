@@ -419,6 +419,33 @@ class declared_parameter {
     }
 }
 
+/**
+ * One annotation as it is written in front of a function: `@retry(times: 3)` (declared_function.
+ * written_annotations has them in order).
+ */
+class annotation_written {
+    /** "std#retry" */
+    full_name : string;
+    /** "retry" */
+    name : string;
+    /** "(times: 3)": the values as they are written, from the `(` to its `)`; "" when none are */
+    values : string;
+    /** does it give the wrapped call another result type (`@changes_result`, std)? Set by `layers()` (layers.sharp); false until then */
+    changes_result : bool = false;
+
+    annotation_written(full_name: string, name: string, values: string) {
+        self->full_name = full_name;
+        self->name = name;
+        self->values = values;
+    }
+
+    /** "@retry(times: 3)": as the program has it, to show */
+    def text() : string { return "@" + name + values; }
+
+    /** "@std#retry(times: 3)": with the annotation's module, to write it again in code of any module */
+    def full_text() : string { return "@" + full_name + values; }
+}
+
 /** a function or a constructor of a class */
 class declared_function {
     name : string;
@@ -431,7 +458,19 @@ class declared_function {
     is_constructor : bool;
     /** (the compiler's: where its annotations are read) */
     mirror : function_info?;
+    /**
+     * The annotations in front of it AS THEY ARE WRITTEN, in the order they are written (the first is the
+     * top one). `find<x>()` gives an annotation's values; this is its text and its place among the others -
+     * for a generator that writes the annotation again, or that goes by the order (layers.sharp).
+     */
+    written_annotations : list<annotation_written> = new list<annotation_written>();
     private functions_written : written_values = new written_values();
+
+    /** (the compiler's) the next annotation written in front of this: its full name, its name, its values from `(` to `)` or "" */
+    def annotated(full_name: string, name: string, values: string) : declared_function {
+        written_annotations.add(new annotation_written(full_name, name, values));
+        return self;
+    }
 
     /** @param marks  1 static, 2 private, 4 protected, 8 a constructor - added up */
     declared_function(name: string, result: declared_type?, marks: long, mirror: function_info?) {

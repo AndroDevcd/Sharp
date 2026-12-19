@@ -3,18 +3,20 @@ mod std;
 import ( std.reflect )
 
 /**
- * `@retry` IN FRONT OF A FUNCTION: A COPY OF IT THAT TRIES AGAIN
+ * `@retry` IN FRONT OF A FUNCTION: ITS COMPANION TRIES AGAIN
  *
  *      class reports {
  *          @retry(times: 3, backoff: 100)
  *          def fetch_report(day: date) : report { return http.GET("https://reports.test/${day}").json<report>(); }
  *      }
  *
- *      r := source.fetch_report_retry(today);      up to 3 tries
+ *      r := source.fetch_report_(today);           the companion: up to 3 tries
  *      s := source.fetch_report(today);            the function as written: one try
  *
- * The function gets a companion, `<name>_retry`, with the same parameters
- * and result. The function itself is not changed. A call of the companion
+ * `@retry` is a WRAPPING annotation (wraps_annotation.sharp): it adds to the
+ * function's companion, `<name>_`, which has the same parameters and result.
+ * The function itself is not changed. With `@retry` alone a call of the
+ * companion
  *
  *   1. calls the function; when it returns, that is the result;
  *   2. when it throws, waits and calls again, up to `times` tries in all. The
@@ -30,12 +32,23 @@ import ( std.reflect )
  *      on:         only these exceptions are tried again                   every exception
  *                  (`on: { http_exception }`); any other is thrown at once
  *
+ * WITH OTHER WRAPPING ANNOTATIONS the companion does what all of them say, in
+ * the order they are written - the top one outermost:
+ *
+ *      @cached(timeout: 60000)         a call looks in the cache first;
+ *      @retry(times: 3)                on a miss the function is tried up to 3 times,
+ *      def find_user(...)              and what comes back is kept
+ *
+ * Put `@retry` BELOW `@cached`. The other way round every try would look in
+ * the cache again, which is never what is wanted.
+ *
  * It is the `retry` class of std.resilience at work (`retry.times(n)...call`),
  * so the waits go through its clock and sleeper: under a test's time nothing
  * really waits. A function outside a class gets its companion beside it.
  *
  * Nothing is imported to write it: like `@deprecated` it is an annotation of
- * `std` itself (the generator that writes the companion is std.retry_writer).
+ * `std` itself (the generator that writes its layer is std.wraps_writer).
  */
+@wraps
 annotation retry(times: long = 3, backoff: long = 100, max_wait: long = 10000, fixed: bool = false,
                  on: class_info[] = {}) on function

@@ -1,0 +1,48 @@
+mod std;
+
+/**
+ * `@async` IN FRONT OF A FUNCTION: ITS COMPANION DOES NOT WAIT
+ *
+ *      class reports {
+ *          @async
+ *          def build(day: date) : report { ... }
+ *      }
+ *
+ *      r := source.build(today);               the function as written: waits for the report
+ *      d := source.build_(today);              the companion: returns at once with a deferred<report>
+ *      ...
+ *      r = d.await();                          the report, when it is wanted
+ *
+ * `@async` is a WRAPPING annotation (wraps_annotation.sharp): it adds to the
+ * function's companion, `<name>_`. Its part: everything that comes after it
+ * runs on a coroutine of dispatchers.io(), and the companion returns at once
+ * with the std.io.coroutines#deferred to `await()` - a job to `join()` for a
+ * function that gives nothing. What went wrong is thrown by `await()`.
+ *
+ * IT IS ALWAYS THE TOP ONE. It changes what the call gives (`@changes_result`),
+ * so among the wrapping annotations of a function it is written first; the
+ * others go below it and run on the coroutine:
+ *
+ *      @async                          build_(today) returns at once; on the coroutine
+ *      @cached(timeout: 60000)         the cache is looked in first,
+ *      @retry(times: 3)                and on a miss the function is tried up to 3 times
+ *      def build(day: date) : report { ... }
+ *
+ * WHERE IT GOES
+ *
+ *      a function of a class, or outside one       as above
+ *      a function of an `@api` interface           the client's `<name>_` sends the request without waiting
+ *        ... or the interface itself               every function of the client (std.net.api)
+ *      a function of a `@child_process` class      the handle's `<name>_` sends the call to the child without waiting
+ *        ... or the class itself                   every public function (std.ipc)
+ *
+ * and where it is an error of the build, because it would quietly mean
+ * nothing: on a route of a `@server` (a server answers every request on its
+ * own threads), in an interface without `@api` (no body to run), and in front
+ * of a class that is not a `@child_process`.
+ *
+ * Nothing is imported to write it (the generator that writes its layer is
+ * std.wraps_writer).
+ */
+@wraps @changes_result
+annotation async on class, interface, function

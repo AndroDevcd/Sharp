@@ -3,7 +3,7 @@ mod suite.library.misc2.retry_annotation;
 import ( std.testing )
 
 /**
- * `@retry` in front of a function writes `<name>_retry` beside it: the same
+ * `@retry` in front of a function adds to its companion `<name>_`: the same
  * call, tried again when it throws. The function itself stays one try.
  */
 
@@ -48,7 +48,7 @@ tests "suite.library.misc2.retry_annotation" {
 
     test "the companion tries again until the function returns" {
         made.fails = 2;
-        expect(made.fetch_retry(21)).named("the value of the try that worked").should_be(42);
+        expect(made.fetch_(21)).named("the value of the try that worked").should_be(42);
         expect(made.calls).named("two failed, the third returned").should_be(3);
     }
 
@@ -60,27 +60,27 @@ tests "suite.library.misc2.retry_annotation" {
 
     test "when every try throws, the last exception reaches the caller as it was" {
         made.fails = 10;
-        expect_throws<illegal_state_exception>() { made.fetch_retry(1); };
+        expect_throws<illegal_state_exception>() { made.fetch_(1); };
         expect(made.calls).named("times: tries in all").should_be(3);
     }
 
     test "a function that gives nothing, with the same wait every time" {
         made.fails = 3;
-        made.note_retry();
+        made.note_();
         expect(made.calls).should_be(4);
     }
 
     test "on: only these exceptions are tried again" {
-        expect_throws<illegal_argument_exception>() { made.picky_retry(1); };
+        expect_throws<illegal_argument_exception>() { made.picky_(1); };
         expect(made.calls).named("the listed one: every try").should_be(5);
         made.calls = 0;
-        expect_throws<illegal_state_exception>() { made.picky_retry(2); };
+        expect_throws<illegal_state_exception>() { made.picky_(2); };
         expect(made.calls).named("another one: thrown at once").should_be(1);
     }
 
     test "a function outside a class gets its companion beside it" {
         outside_calls = 0;
-        expect(outside_retry(4)).should_be(5);
+        expect(outside_(4)).should_be(5);
         expect(outside_calls).should_be(2);
     }
 }

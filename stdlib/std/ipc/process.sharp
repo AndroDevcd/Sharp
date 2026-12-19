@@ -9,20 +9,26 @@ import ( std, std.io, std.data, std.di, std.system, platform, platform.kernel )
  *
  *      @child_process
  *      class adder {
+ *          @async
  *          def add(a: long, b: long) : long { return a + b; }
  *      }
  *
  *      worker := adder.start();                // one child process
  *      println(worker.add(2, 3));              // 5: the call is sent, the child runs it, the answer comes back
- *      d := worker.add_async(4, 5);            // at once: a deferred (std.io.coroutines)
+ *      d := worker.add_(4, 5);                 // the companion of an @async function: at once, a deferred
  *      println(d.await());                     // 9
  *      worker.stop();
  *
  *      pool := adder.pool(4);                  // four children (0: one for every processor); a call goes to a free one
  *
- * What start() and pool(n) give back has every public function of the class, an `_async` form of each,
- * stop() (also close()), is_running() and process_ids(). A call never starts a process: it is a message to
- * a child that is running. A child that dies is replaced by a new one.
+ * What start() and pool(n) give back has every public function of the class, stop() (also close()),
+ * is_running() and process_ids(). A call never starts a process: it is a message to a child that is
+ * running. A child that dies is replaced by a new one.
+ *
+ * WITHOUT WAITING, CACHED, TRIED AGAIN. The annotations that wrap a call (std: wraps_annotation.sharp) work
+ * on the calls to the child as on any function: with `@async`, `@cached` or `@retry` in front of a function
+ * of the class, what start() gives back also has its companion `<name>_`, which does what they say around
+ * the call that is SENT. `@async` in front of the class itself: every public function has one.
  *
  * A JOB PROCESS runs its `@entry` function and ends; what the entry returns is the exit code (nothing: 0):
  *

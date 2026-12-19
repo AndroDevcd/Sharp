@@ -1,0 +1,168 @@
+mod std.generate;
+
+import ( std.reflect )
+
+/**
+ * THE LAYERS OF A COMPANION: what the generator of a wrapping annotation uses
+ *
+ * (std: wraps_annotation.sharp says what `@wraps` and the companion `name_()`
+ * are for. This file is the ONE place that knows what the layers are called
+ * and which comes after which - every generator asks here, so no two of them
+ * can disagree.)
+ *
+ *      @cached(timeout: 60000)
+ *      @retry(times: 3)
+ *      def find_user(name: string) : user { ... }
+ *
+ * has two layers, in the order the annotations are written:
+ *
+ *      layer of     its function           what it calls when its own part is done
+ *      @cached      find_user_             __find_user_retry(name)
+ *      @retry       __find_user_retry      self->find_user(name)
+ *
+ * THE NAMES. The FIRST layer is the companion itself: the function's name with
+ * an underscore behind it. Every other layer is `__<function>_<annotation>`,
+ * private. The LAST layer's next call is the function as written - on the
+ * object (`self->`), by its class for a static one, by its module for one
+ * outside a class.
+ *
+ * A GENERATOR asks for its layer and writes it:
+ *
+ *      @repeat
+ *      class retry_generator base generator<retry> {
+ *          override def write(target: declared, code: generated_code) {
+ *              foreach(function in target.functions_with<retry>()) {
+ *                  layer := function.layer<retry>(target);
+ *                  if(layer == null) { continue; }             // an interface: nothing to wrap here
+ *                  result : string = function.result!!.source;
+ *                  code.add_layer(target, `
+ *                      ${layer!!.comment}
+ *                      ${layer!!.head} : $result {
+ *                          return ...call<$result>({ -> ($result) return ${layer!!.next}; });
+ *                      }
+ *                  `);
+ *              }
+ *          }
+ *      }
+ *
+ * It never names another annotation: `next` is whatever comes after it ON
+ * THIS FUNCTION, and that is read from the function's own annotations each
+ * time. `@repeat`, because a generator may write a class whose functions have
+ * the annotation (the client of an `@api` interface does): the layers of that
+ * class are written in the round after.
+ *
+ * WHY NO GENERATOR NEEDS ANOTHER TO HAVE RUN. A layer only WRITES the name of
+ * the next one, as text. Whether a function of that name exists is settled
+ * when the compiler compiles everything the generators wrote, together: then
+ * every layer is there, or the build stops at the call of the one that is
+ * not. So the generators of the layers run in any order.
+ */
+class wrap_layer {
+    /** the function this layer is: "find_user_" for the first layer, "__find_user_retry" for another */
+    name : string = "";
+    /** is it the first layer - the companion itself, the one the program calls? */
+    is_first : bool = false;
+    /**
+     * "def find_user_(name: std#string)": the layer's declaration up to its parameters, with `private` (a layer
+     * that is not the first, in a class) and `static` (as the function is). The result is the generator's to
+     * write behind it: ` : ` and the function's own type, or another for a layer that changes it.
+     */
+    head : string = "";
+    /**
+     * The call that does everything after this layer, to be written where the layer is done with its own
+     * part: "__find_user_retry(name)" - the next layer - or, for the last one, the function as written:
+     * "self->find_user(name)". It gives what the function gives.
+     */
+    next : string = "";
+    /**
+     * The comment for above the layer. On the first layer it says what the companion does - every wrapping
+     * annotation as it is written, outermost first - which is what completion and hover show for `find_user_`.
+     */
+    comment : string = "";
+}
+
+/**
+ * Its annotations that wrap the call (they have `@wraps`, std), in the order they are written: the layers of
+ * its companion, outermost first. Empty for a function with none. `changes_result` of each is filled in.
+ */
+def declared_function.layers() : list<annotation_written> {
+    found := new list<annotation_written>();
+    if(mirror == null) { return found; }
+    wrapping := new list<string>();
+    changing := new list<string>();
+    foreach(note in mirror!!.annotations()) {
+        foreach(carried in note.carries()) {
+            if(carried is wraps) { wrapping.add(annotation_lists.name_of(note)); }
+            if(carried is changes_result) { changing.add(annotation_lists.name_of(note)); }
+        }
+    }
+    foreach(written in written_annotations) {
+        if(!wrapping.contains(written.full_name)) { continue; }
+        written.changes_result = changing.contains(written.full_name);
+        found.add(written);
+    }
+    return found;
+}
+
+/** the name of its companion: "find_user_" */
+def declared_function.companion_name() : string { return name + "_"; }
+
+/** the name of the layer the annotation called `annotation` writes when it is not the first: "__find_user_retry" */
+def declared_function.inner_layer_name(annotation: string) : string { return "__" + name + "_" + annotation; }
+
+/**
+ * The layer the annotation x writes for this function of `target` (wrap_layer: its name, head, next call and
+ * comment). null when there is nothing to write: x is not in front of the function, or `target` is an
+ * interface - its functions have no body to wrap; what is written for the interface (an `@api` client)
+ * carries the annotations to its own functions, and the layers are written there.
+ */
+def declared_function.layer<x>(target: declared) : wrap_layer? {
+    if(target.is_interface()) { return null; }
+    wanted : string = reflect.of<x>().full_name;
+    all := layers();
+    at : long = 0 - 1;
+    for(i : long = 0; i < all.size(); i++) {
+        if(all.at(i).full_name == wanted) { at = i; }
+    }
+    if(at < 0) { return null; }
+
+    in_module : bool = target.is_module();
+    // how a function beside this one is called from a layer: on the object, by the class, by the module
+    reach : string = "self->";
+    if(in_module) { reach = target.module + "#"; }
+    else if(is_static) { reach = target.full_name + "."; }
+
+    made := new wrap_layer();
+    made.is_first = at == 0;
+    made.name = made.is_first ? companion_name() : inner_layer_name(all.at(at).name);
+
+    words : string = "";
+    if(!made.is_first && !in_module) { words = "private "; }
+    if(is_static && !in_module) { words = words + "static "; }
+    made.head = words + "def " + made.name + "(" + parameter_list() + ")";
+
+    if(at + 1 < all.size()) { made.next = reach + inner_layer_name(all.at(at + 1).name) + "(" + argument_list() + ")"; }
+    else { made.next = reach + name + "(" + argument_list() + ")"; }
+
+    if(made.is_first) {
+        lines := new list<string>();
+        lines.add("/**");
+        lines.add(" * " + name + ", with what its annotations add - outermost first:");
+        foreach(one in all) { lines.add(" *      " + one.text().replace_all("*/", "* /")); }
+        lines.add(" * (" + name + " itself is the function as it is written.)");
+        lines.add(" */");
+        made.comment = generated_code.lines(lines);
+    } else {
+        made.comment = "/** the @" + all.at(at).name + " part of " + companion_name() + " */";
+    }
+    return made;
+}
+
+/** the layers a generator wrote for the functions of `target`, added to it (a class: its members; a module: functions beside the others) */
+def generated_code.add_layer(target: declared, body: string) {
+    if(target.is_module()) {
+        add_for(target, body);
+        return;
+    }
+    add_to(target, "a generator of a wrapping annotation (std: wraps_annotation.sharp)", body);
+}

@@ -9,6 +9,7 @@ import ( std, std.testing, std.io, std.ipc, std.time, std.system )
 
 @child_process
 class adder {
+    @async
     def add(a: long, b: long) : long { return a + b; }
     def twice(word: string) : string { return word + word; }
     def counted(n: int_ref) : int_ref { return n.value + 1; }                     // a number class crosses (sendable)
@@ -34,7 +35,7 @@ tests "suite.library.ipc.process" {
         expect(worker.counted(41).value).named("an int").should_be(42);
         expect(worker.tomorrow(date.of(2026, 12, 31)).to_string()!!).named("a date").should_be("2027-01-01");
         expect_true(worker.pid() != process.id());
-        expect(worker.add_async(4, 5).await()).named("async").should_be(9);
+        expect(worker.add_(4, 5).await()).named("the companion of an @async function").should_be(9);
         worker.stop();
         expect_false(worker.is_running());
     }

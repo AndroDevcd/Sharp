@@ -1,0 +1,88 @@
+mod std.wraps_writer;
+
+import ( std.generate, std.reflect )
+
+/**
+ * THE COMPANION'S OWN GENERATOR: it checks, it does not write
+ *
+ * (std: wraps_annotation.sharp says what `@wraps` and the companion `name_()`
+ * are; std.generate: layers.sharp how a layer is written.)
+ *
+ * The companion of a function is written by the generators of its wrapping
+ * annotations, one layer each, and none of them knows the others. Each can
+ * see that ITS layer is right. Nobody among them can see that the layers
+ * FIT - and what does not fit would otherwise show up as a compile error
+ * somewhere inside written code, far from the annotation that caused it.
+ *
+ * This generator is the one that looks at the whole function. It is a
+ * generator for `@wraps` itself, so the compiler hands it every class that
+ * has a function with ANY wrapping annotation (an annotation carries what is
+ * written in front of its declaration). For each such function it reports, at
+ * the function and in words:
+ *
+ *   - an annotation that changes the result type and is not the top one
+ *     (`@retry @async def ...`): the layer above it would be handed a
+ *     `deferred<user>` where it expects a `user`;
+ *   - a class that has a `find_user_` of its own, or a member with the name
+ *     of an inner layer: the companion cannot be written beside it;
+ *   - a `stable` class, which takes no added functions;
+ *   - wrapping annotations in an interface that nothing implements for the
+ *     program: its functions have no body, so there is no call to wrap and
+ *     the annotations would quietly mean nothing. (An interface with an
+ *     annotation of its own - `@api` - is left alone: what is written for it
+ *     carries the annotations to its own functions.)
+ *
+ * WHY IT WRITES NOTHING. The first layer IS the companion (layers.sharp), so
+ * there is no function left for this generator to write: a companion that
+ * only called the first layer would be one call more on every use, for
+ * nothing. The comment on the companion - the annotations in order, which is
+ * what completion shows - comes from the same place as the layers
+ * (`layer.comment`), so it cannot say another order than the code has.
+ *
+ * It runs again over classes later rounds write (`@repeat`), as the layers'
+ * generators do: the client written for an `@api` interface is checked like a
+ * class of the program.
+ */
+@repeat
+class companion_generator base generator<wraps> {
+    override def write(target: declared, code: generated_code) {
+        with_layers := new list<declared_function>();
+        foreach(function in target.functions) {
+            if(function.layers().size() > 0) { with_layers.add(function); }
+        }
+        if(with_layers.size() == 0) { return; }
+
+        if(target.is_interface()) {
+            if(target.own_mirror != null && target.own_mirror!!.annotations().size() > 0) { return; }
+            first := with_layers.at(0);
+            code.error_at(target, first, "has " + first.layers().at(0).text() + ", which wraps a call of the function - and `" + target.name
+                + "` is an interface: its functions have no body to call. Put the annotation on the function of the class that implements it");
+            return;
+        }
+        if(!target.is_module() && target.refuse_stable(code, "an annotation that wraps a call (" + with_layers.at(0).layers().at(0).text() + ")", "the companion `"
+                + with_layers.at(0).companion_name() + "`")) { return; }
+
+        foreach(function in with_layers) {
+            all := function.layers();
+            companion : string = function.companion_name();
+            if(target.has_member(companion)) {
+                code.error_at(target, function, "has " + all.at(0).text() + ", which writes the companion `" + companion + "` - and `" + target.name
+                    + "` has a `" + companion + "` of its own");
+                return;
+            }
+            for(i : long = 1; i < all.size(); i++) {
+                one := all.at(i);
+                if(one.changes_result) {
+                    code.error_at(target, function, "has " + one.text() + " below " + all.at(i - 1).text() + ": @" + one.name
+                        + " gives the call another result type, so nothing can be around it. Write " + one.text() + " first, above the others");
+                    return;
+                }
+                inner : string = function.inner_layer_name(one.name);
+                if(target.has_member(inner)) {
+                    code.error_at(target, function, "has " + one.text() + ", which writes `" + inner + "` - and `" + target.name + "` has a `" + inner + "` of its own");
+                    return;
+                }
+            }
+        }
+    }
+}
