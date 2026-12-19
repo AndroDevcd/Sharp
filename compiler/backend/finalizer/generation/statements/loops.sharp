@@ -110,6 +110,7 @@ def generate_foreach(g: generator, loop: bound_foreach) {
     measured := g.b.emit(IR_LENGTH);
     measured.target = length as int;
     measured.first = array_slot as int;
+    measured.detail = 1;                    // (what a foreach walks is an array)
     more : long = g.b.temp(SLOT_INT);
     g.b.binary(IR_INT_COMPARE, CMP_LT, more, index_slot, length);
     g.b.release(length);

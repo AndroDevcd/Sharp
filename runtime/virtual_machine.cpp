@@ -1151,7 +1151,7 @@ void main_vm_loop(sharp_function *frame)
                     task->ptr->o->put_field(field_arg2 * field_size(field_kind_arg), field_kind_arg, SLOT(field_arg3));
                 )
                 branch
-            SIZEOF_S:   // fp[a] = sizeof the value in fp[b]: elements, characters or fields; 0 for null
+            SIZEOF_S:   // fp[a] = sizeof the value in fp[b]: elements, characters or fields; 0 for null (c = 1, an array by its type, is for the JITs)
                 TC(TC_ST(task->fp + triple_arg1) = tk_int;)
                 SLOT(triple_arg1).i = sizeof_count((task->fp + triple_arg2)->obj.o);
                 branch

@@ -521,5 +521,11 @@ tests "suite.classes.basics" {
         expect(sizeof(g)).named("its own field and the five above it").should_be(6);
         expect(sizeof(numbers)).named("an array").should_be(3);
         expect(sizeof(text)).named("a string").should_be(5);
+        held : object = numbers;
+        none : int[]? = null;
+        expect(sizeof(held)).named("an array held as an object: looked at when the program runs").should_be(3);
+        expect(sizeof(none)).named("an array that is null").should_be(0);
+        held = f;
+        expect(sizeof(held)).named("the same variable holding an object").should_be(5);
     }
 }
