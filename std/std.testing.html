@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.0</span>
+    <span class="version">0.8.1</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -1041,7 +1041,7 @@ expect(server.is_stopped());</pre></div>
 <p>The real signals are not touched.</p></div>
 <div class="fn" id="test_time"><div class="sig">def <b>test_time</b>() : mock_time_hal</div><p>From here to the end of this test the time is the test&#x27;s: it is 2000-01-01T00:00:00Z and stands still until the test moves it.</p>
 <div class="code"><pre class="sharp">time := test_time();
-time.set_millis(1764547509123);
+time.set_mills(1764547509123);
 utc_mills()                                 // 1764547509123; date_time.now() agrees
 time.advance_seconds(60);</pre></div>
 <p>A coroutine&#x27;s delay(ms) waits on this time too: it ends when the test has moved the time that far, not after that long in real time.</p>
@@ -1053,7 +1053,7 @@ baking.join();</pre></div>
 <div class="code"><pre class="sharp">fetcher.fetch(url);                         // retries three times, sleeping between
 expect(time.sleeps()).should_be({ 200, 400, 800 });</pre></div>
 <p>A timeout and a timer still wait in real time.</p></div>
-<div class="fn" id="test_time-2"><div class="sig">def <b>test_time</b>(millis: double) : mock_time_hal</div><p>... starting at <code>millis</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
+<div class="fn" id="test_time-2"><div class="sig">def <b>test_time</b>(mills: double) : mock_time_hal</div><p>... starting at <code>mills</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="verify"><div class="sig">def <b>verify</b>(block: ()()) : call_check</div><p>check how often ONE call on a mock was made:  verify { store.save(&quot;milk&quot;); }.once();</p></div>
 <div class="fn" id="verify-2"><div class="sig">def <b>verify</b>(on: mock, function: string) : call_check</div><p>the by-name form, for a mock class written by hand: every call of that function, whatever its arguments</p></div>
 <div class="fn" id="verify_nothing_else"><div class="sig">def <b>verify_nothing_else</b>(stand_in: object)</div><p>the mock must not have been asked anything that no verify has covered</p></div>

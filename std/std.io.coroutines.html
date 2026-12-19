@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.0</span>
+    <span class="version">0.8.1</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -350,7 +350,7 @@ CANCELLED      false        true           true</pre></div>
     baking.join();
 }</pre></div>
 <p>so a test of code that waits runs in no time, and the same way every time.</p>
-<p>WHAT A DELAY DOES HERE. In a coroutine it notes the time it wants (the clock&#x27;s time now, plus ms) and sleeps. Every time the test moves the clock (advance_..., set_millis), the delays whose time has come are woken. Two that are woken by one move then run side by side: to have one finish before the other, move the clock in two steps and join the first between them.</p>
+<p>WHAT A DELAY DOES HERE. In a coroutine it notes the time it wants (the clock&#x27;s time now, plus ms) and sleeps. Every time the test moves the clock (advance_..., set_mills), the delays whose time has come are woken. Two that are woken by one move then run side by side: to have one finish before the other, move the clock in two steps and join the first between them.</p>
 <p>OUTSIDE A COROUTINE - the test&#x27;s own lines, or code the test calls directly - nobody else could move the clock while the delay waits. Such a delay moves the clock forward by its own length and returns at once.</p>
 <p>A DELAY NOBODY ENDS. The time only moves when the test moves it. A delay that is still waiting after ten seconds of REAL time is taken for forgotten: it throws illegal_state_exception, which says how far the clock has to be moved - better than a test that hangs. When a test ends, the delays still waiting are let go.</p>
 <p>ONLY delay(). A thread&#x27;s sleep, with_timeout and timers still wait in real time. Outside a test nothing here is reached: delay() looks at one field.</p>

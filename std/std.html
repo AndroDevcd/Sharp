@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.0</span>
+    <span class="version">0.8.1</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -783,36 +783,36 @@ dice.sequence({ 2, 3, 4, 5 });          // 2, 3, 4, 5, then 2 again, 3 ... round
 <p class="meta"><code>: time_source</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system_time.sharp">source</a></p>
 <p>A TIME FOR TESTS: it stands still until the test moves it.</p>
 <div class="code"><pre class="sharp">time := test_time();                    // std.testing: it is 2000-01-01T00:00:00Z
-time.set_millis(1764547509123);         // now it is 2025-12-01T00:05:09.123Z</pre></div>
+time.set_mills(1764547509123);         // now it is 2025-12-01T00:05:09.123Z</pre></div>
 <div class="code"><pre class="sharp">utc_mills()                             // 1764547509123
 date_time.now()                         // 2025-12-01T00:05:09.123 (std.time)</pre></div>
 <div class="code"><pre class="sharp">time.advance_seconds(60);               // a minute later
-time.advance_millis(250);</pre></div>
+time.advance_mills(250);</pre></div>
 <p>It starts at midnight UTC on 1 January 2000 - the same on every machine and on every run, which is the point - unless the test says another time.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>start_millis</code></td><td><code>double</code></td><td>2000-01-01T00:00:00Z, in milliseconds since 1970</td></tr><tr><td><code>latest</code></td><td><code>mock_time_hal?</code></td><td>the last time for tests that was made: null until a test makes one (a quick &quot;is any test time about?&quot;)</td></tr><tr><td><code>watcher</code></td><td><code>time_watcher?</code></td><td>who is told when this time is moved; null when nobody waits on it</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>start_mills</code></td><td><code>double</code></td><td>2000-01-01T00:00:00Z, in milliseconds since 1970</td></tr><tr><td><code>latest</code></td><td><code>mock_time_hal?</code></td><td>the last time for tests that was made: null until a test makes one (a quick &quot;is any test time about?&quot;)</td></tr><tr><td><code>watcher</code></td><td><code>time_watcher?</code></td><td>who is told when this time is moved; null when nobody waits on it</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_time_hal.mock_time_hal"><div class="sig"><b>mock_time_hal</b>()</div><p>it is 2000-01-01T00:00:00Z</p></div>
-<div class="fn" id="mock_time_hal.mock_time_hal-2"><div class="sig"><b>mock_time_hal</b>(millis: double)</div><p>it is <code>millis</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
+<div class="fn" id="mock_time_hal.mock_time_hal-2"><div class="sig"><b>mock_time_hal</b>(mills: double)</div><p>it is <code>mills</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="mock_time_hal.advance_days"><div class="sig">def <b>advance_days</b>(amount: double) : self</div></div>
 <div class="fn" id="mock_time_hal.advance_hours"><div class="sig">def <b>advance_hours</b>(amount: double) : self</div></div>
-<div class="fn" id="mock_time_hal.advance_millis"><div class="sig">def <b>advance_millis</b>(amount: double) : self</div><p>it is that much later (a negative amount: earlier)</p></div>
+<div class="fn" id="mock_time_hal.advance_mills"><div class="sig">def <b>advance_mills</b>(amount: double) : self</div><p>it is that much later (a negative amount: earlier)</p></div>
 <div class="fn" id="mock_time_hal.advance_minutes"><div class="sig">def <b>advance_minutes</b>(amount: double) : self</div></div>
 <div class="fn" id="mock_time_hal.advance_seconds"><div class="sig">def <b>advance_seconds</b>(amount: double) : self</div></div>
-<div class="fn" id="mock_time_hal.latest_millis"><div class="sig">def <b>latest_millis</b>() : double</div><p>the latest time a thread has reached (per_thread()), in milliseconds since 1970; without per_thread() simply millis()</p></div>
-<div class="fn" id="mock_time_hal.millis"><div class="sig">def <b>millis</b>() : double</div><p>what time it is, in milliseconds since 1970</p></div>
+<div class="fn" id="mock_time_hal.latest_mills"><div class="sig">def <b>latest_mills</b>() : double</div><p>the latest time a thread has reached (per_thread()), in milliseconds since 1970; without per_thread() simply mills()</p></div>
+<div class="fn" id="mock_time_hal.mills"><div class="sig">def <b>mills</b>() : double</div><p>what time it is, in milliseconds since 1970</p></div>
 <div class="fn" id="mock_time_hal.nanos"><div class="sig">override def <b>nanos</b>() : long</div></div>
-<div class="fn" id="mock_time_hal.note_wait"><div class="sig">def <b>note_wait</b>(millis: double)</div><p>a wait the program asked for, written down (delay(): std.io.coroutines)</p></div>
-<div class="fn" id="mock_time_hal.per_thread"><div class="sig">def <b>per_thread</b>() : self</div><p>EVERY THREAD ON ITS OWN: from now on a thread&#x27;s sleep moves the time of that thread alone, so several threads that each wait can each read exact times - four workers that each retry with waits of 200, 400 and 800 ms each see 1,400 ms pass. Moving the time (advance_..., set_...) moves every thread. The time the threads reached, the latest of them: latest_millis().</p>
+<div class="fn" id="mock_time_hal.note_wait"><div class="sig">def <b>note_wait</b>(mills: double)</div><p>a wait the program asked for, written down (delay(): std.io.coroutines)</p></div>
+<div class="fn" id="mock_time_hal.per_thread"><div class="sig">def <b>per_thread</b>() : self</div><p>EVERY THREAD ON ITS OWN: from now on a thread&#x27;s sleep moves the time of that thread alone, so several threads that each wait can each read exact times - four workers that each retry with waits of 200, 400 and 800 ms each see 1,400 ms pass. Moving the time (advance_..., set_...) moves every thread. The time the threads reached, the latest of them: latest_mills().</p>
 <div class="code"><pre class="sharp">time := test_time().per_thread();
 run_workers(4);                             // each retries: sleeps 200, 400, 800
-expect(time.latest_millis() - start).should_be(1400);</pre></div>
+expect(time.latest_mills() - start).should_be(1400);</pre></div>
 <p>(Without it every thread shares one time, and four workers waiting 1,400 ms each move it 5,600 ms.)</p></div>
-<div class="fn" id="mock_time_hal.set_millis"><div class="sig">def <b>set_millis</b>(millis: double) : self</div><p>from now on it is <code>millis</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
+<div class="fn" id="mock_time_hal.set_mills"><div class="sig">def <b>set_mills</b>(mills: double) : self</div><p>from now on it is <code>mills</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="mock_time_hal.sleeps"><div class="sig">def <b>sleeps</b>() : list&lt;double&gt;</div><p>The waits the program asked for while this time was in place, in milliseconds and in order: every thread.sleep() - and with it std.resilience&#x27;s waits between tries - and every delay().</p>
 <div class="code"><pre class="sharp">t := test_time();
 fetcher.fetch(url);                     // retries three times
 expect(t.sleeps()).should_be({ 200, 400, 800 });</pre></div></div>
-<div class="fn" id="mock_time_hal.slept"><div class="sig">def <b>slept</b>(millis: double)</div><p>A thread&#x27;s sleep under this time (thread.sleep): written down, and the time moved by it at once - nobody waits for it in real time. It ends when it was asked to, on the test&#x27;s clock.</p></div>
+<div class="fn" id="mock_time_hal.slept"><div class="sig">def <b>slept</b>(mills: double)</div><p>A thread&#x27;s sleep under this time (thread.sleep): written down, and the time moved by it at once - nobody waits for it in real time. It ends when it was asked to, on the test&#x27;s clock.</p></div>
 </div>
 </section>
 <section class="type" id="native_library">

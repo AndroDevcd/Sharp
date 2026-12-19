@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.0</span>
+    <span class="version">0.8.1</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -151,7 +151,7 @@ async_handler.block         the caller waits until there is room (the only polic
     attr.integer(&quot;status&quot;, 200),                  // a whole number
     attr.number(&quot;ratio&quot;, 0.25),                   // any number
     attr.flag(&quot;cached&quot;, true),                    // true / false
-    attr.millis(&quot;took&quot;, 12),                      // a duration: text &quot;12ms&quot;, json 12000000 (nanoseconds, like Go)
+    attr.mills(&quot;took&quot;, 12),                      // a duration: text &quot;12ms&quot;, json 12000000 (nanoseconds, like Go)
     attr.moment(&quot;started&quot;, 1790000000000),        // a time (milliseconds since 1970): &quot;2026-09-21T12:53:20.000Z&quot;
     attr.problem(&quot;error&quot;, caught),                // an exception: its message, and its stack trace as &quot;error_stack&quot;
     attr.group(&quot;user&quot;, new attr[] { attr.text(&quot;name&quot;, &quot;ann&quot;), attr.integer(&quot;id&quot;, 7) }),   // nested: user.name=ann
@@ -169,7 +169,7 @@ async_handler.block         the caller waits until there is room (the only polic
 <div class="fn" id="attr.integer"><div class="sig">static def <b>integer</b>(key: string, value: long) : attr</div><p>a whole number</p></div>
 <div class="fn" id="attr.is_empty_group"><div class="sig">def <b>is_empty_group</b>() : bool</div><p>true for a group that has nothing to write (no attributes, or only empty groups)</p></div>
 <div class="fn" id="attr.lazy"><div class="sig">static def <b>lazy</b>(key: string, make: ()(attr)) : attr</div><p>An attribute worked out when it is needed: <code>make</code> is called once, only when the line is written, and the attribute it returns is written under <code>key</code> whatever key it has itself.</p></div>
-<div class="fn" id="attr.millis"><div class="sig">static def <b>millis</b>(key: string, value: long) : attr</div><p>a duration of <code>value</code> milliseconds</p></div>
+<div class="fn" id="attr.mills"><div class="sig">static def <b>mills</b>(key: string, value: long) : attr</div><p>a duration of <code>value</code> milliseconds</p></div>
 <div class="fn" id="attr.moment"><div class="sig">static def <b>moment</b>(key: string, value: long) : attr</div><p>a time: <code>value</code> milliseconds since 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="attr.nanos"><div class="sig">static def <b>nanos</b>(key: string, value: long) : attr</div><p>a duration of <code>value</code> nanoseconds</p></div>
 <div class="fn" id="attr.number"><div class="sig">static def <b>number</b>(key: string, value: double) : attr</div><p>any number (not a whole one only)</p></div>
@@ -487,7 +487,7 @@ calm.pass_from(log_level.error);                                      // (the de
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/slog.sharp">source</a></p>
 <p>A STRUCTURED LOGGER: a message and typed attributes, written by a handler as a logfmt line, a json object, or coloured text for the console. std.log is Go&#x27;s log/slog for Sharp; std.system&#x27;s <code>logger</code> (a message and a pattern) is left as it was, and <code>system_logger_bridge</code> sends its lines here.</p>
 <div class="code"><pre class="sharp">l := new slog(new text_handler(new console_writer()));
-l.info(&quot;request done&quot;, new attr[] { attr.text(&quot;path&quot;, &quot;/users/7&quot;), attr.integer(&quot;status&quot;, 200), attr.millis(&quot;took&quot;, 12) });
+l.info(&quot;request done&quot;, new attr[] { attr.text(&quot;path&quot;, &quot;/users/7&quot;), attr.integer(&quot;status&quot;, 200), attr.mills(&quot;took&quot;, 12) });
 //  time=2026-12-10T09:30:00.123Z level=INFO msg=&quot;request done&quot; path=/users/7 status=200 took=12ms</pre></div>
 <div class="code"><pre class="sharp">each := l.with(new attr[] { attr.text(&quot;service&quot;, &quot;billing&quot;) });       // a logger that adds attributes to every line
 each.group(&quot;db&quot;).error(&quot;query failed&quot;, caught);                      // ... or nests them: db.error=... db.error_stack=...</pre></div>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.0</span>
+    <span class="version">0.8.1</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -526,13 +526,13 @@ exit_reason.terminate       `kill`, the system shutting down  it.code: 143</pre>
 <p>IT CANNOT HANG THE PROGRAM. The hook has 20 seconds - or the fewer milliseconds given: <code>program.on_exit(5000) { ... }</code>, 100 at least. When they are over the program says so in one line and ends anyway, whatever the hook is doing. For that the hook runs on a thread of its own while the ending thread waits: what the two share is shared as between any two threads. exit() inside the hook ends the program there and then; an exception it throws is printed, and the program ends.</p>
 <div class="code"><pre class="sharp">Java comparison: Runtime.addShutdownHook. C: atexit(), which is not
 run for a signal. Go: nothing built in (defer does not run on os.Exit).</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>longest_exit_millis</code></td><td><code>long</code></td><td>the longest a hook may take, and what it gets when nothing is said: 20 seconds</td></tr><tr><td><code>shortest_exit_millis</code></td><td><code>long</code></td><td>the shortest a hook can be given: a tenth of a second</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>longest_exit_mills</code></td><td><code>long</code></td><td>the longest a hook may take, and what it gets when nothing is said: 20 seconds</td></tr><tr><td><code>shortest_exit_mills</code></td><td><code>long</code></td><td>the shortest a hook can be given: a tenth of a second</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="program.end_by"><div class="sig">static def <b>end_by</b>(reason: exit_reason, code: long)</div><p>(the signals) the program ends for this reason, with this code</p></div>
 <div class="fn" id="program.ending"><div class="sig">static def <b>ending</b>(reason: long, code: long, problem: object?)</div><p>(vm.ending) the program is ending: the hook, on its own thread, for as long as it is allowed</p></div>
 <div class="fn" id="program.forget_exit"><div class="sig">static def <b>forget_exit</b>()</div><p>take the hook away: the program ends without it</p></div>
 <div class="fn" id="program.on_exit"><div class="sig">static def <b>on_exit</b>(hook: (program_exit)())</div><p>run <code>hook</code> when the program ends, however it ends; it has 20 seconds</p></div>
-<div class="fn" id="program.on_exit-2"><div class="sig">static def <b>on_exit</b>(millis: long, hook: (program_exit)())</div><p>run <code>hook</code> when the program ends; it has <code>millis</code> milliseconds (100 at least, 20 seconds at most: less or more is taken as that)</p></div>
+<div class="fn" id="program.on_exit-2"><div class="sig">static def <b>on_exit</b>(mills: long, hook: (program_exit)())</div><p>run <code>hook</code> when the program ends; it has <code>mills</code> milliseconds (100 at least, 20 seconds at most: less or more is taken as that)</p></div>
 <div class="fn" id="program.run_hook"><div class="sig">static def <b>run_hook</b>(args: object[]) : int</div><p>(the hook&#x27;s thread) the hook; what it throws is printed</p></div>
 </div>
 </section>

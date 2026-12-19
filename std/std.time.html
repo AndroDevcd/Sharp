@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.0</span>
+    <span class="version">0.8.1</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -415,7 +415,7 @@ date_time_formatter.iso_date().parse_date(&quot;2000-01-01&quot;)</pre></div>
 <div class="fn" id="date_time_formatter.iso_date"><div class="sig">static def <b>iso_date</b>(): date_time_formatter</div><p>&quot;yyyy-MM-dd&quot;, e.g. 2024-02-29</p></div>
 <div class="fn" id="date_time_formatter.iso_date_time"><div class="sig">static def <b>iso_date_time</b>(): date_time_formatter</div><p>&quot;yyyy-MM-dd&#x27;T&#x27;HH:mm:ss&quot;, e.g. 2024-02-29T13:45:30</p></div>
 <div class="fn" id="date_time_formatter.iso_offset_date_time"><div class="sig">static def <b>iso_offset_date_time</b>(): date_time_formatter</div><p>&quot;yyyy-MM-dd&#x27;T&#x27;HH:mm:ssXXX&quot;, e.g. 2024-02-29T13:45:30+02:00 or ...Z</p></div>
-<div class="fn" id="date_time_formatter.iso_offset_date_time_millis"><div class="sig">static def <b>iso_offset_date_time_millis</b>(): date_time_formatter</div><p>&quot;yyyy-MM-dd&#x27;T&#x27;HH:mm:ss.SSSXXX&quot;: ISO with milliseconds, e.g. 2024-02-29T13:45:30.250Z</p></div>
+<div class="fn" id="date_time_formatter.iso_offset_date_time_mills"><div class="sig">static def <b>iso_offset_date_time_mills</b>(): date_time_formatter</div><p>&quot;yyyy-MM-dd&#x27;T&#x27;HH:mm:ss.SSSXXX&quot;: ISO with milliseconds, e.g. 2024-02-29T13:45:30.250Z</p></div>
 <div class="fn" id="date_time_formatter.iso_ordinal_date"><div class="sig">static def <b>iso_ordinal_date</b>(): date_time_formatter</div><p>&quot;yyyy-DDD&quot;, the ISO ordinal date (year and day of year), e.g. 2024-060</p></div>
 <div class="fn" id="date_time_formatter.iso_time"><div class="sig">static def <b>iso_time</b>(): date_time_formatter</div><p>&quot;HH:mm:ss&quot;, e.g. 13:45:30</p></div>
 <div class="fn" id="date_time_formatter.iso_week_date"><div class="sig">static def <b>iso_week_date</b>(): date_time_formatter</div><p>&quot;YYYY-&#x27;W&#x27;ww-e&quot;, the ISO week date, e.g. 2024-W09-4 (format only: a week date cannot be parsed back)</p></div>
@@ -483,7 +483,7 @@ while(!limit.has_passed()) {
 <div class="fn" id="deadline.has_passed"><div class="sig">def <b>has_passed</b>(): bool</div><p>1 once the clock has reached the deadline (now &gt;= the deadline moment)</p></div>
 <div class="fn" id="deadline.overdue_by"><div class="sig">def <b>overdue_by</b>(): duration</div><p>how long ago the deadline passed; <code>duration.zero</code> while it has not</p></div>
 <div class="fn" id="deadline.remaining"><div class="sig">def <b>remaining</b>(): duration</div><p>The time left until the deadline; <code>duration.zero</code> once it has passed (never negative - use <code>overdue_by()</code> for how late it is).</p></div>
-<div class="fn" id="deadline.remaining_millis"><div class="sig">def <b>remaining_millis</b>(): long</div><p><code>remaining()</code> in whole milliseconds, for APIs that take a timeout in ms</p></div>
+<div class="fn" id="deadline.remaining_mills"><div class="sig">def <b>remaining_mills</b>(): long</div><p><code>remaining()</code> in whole milliseconds, for APIs that take a timeout in ms</p></div>
 <div class="fn" id="deadline.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>&quot;deadline at 2024-02-29T12:00:00Z&quot;</p></div>
 </div>
 </section>
@@ -501,7 +501,7 @@ nanos     nanoseconds on top of that, 0 .. 999,999,999  (never negative)</pre></
 d.to_minutes()        // 90
 d.to_string()         // &quot;1h 30m 30s&quot;
 d.to_iso_string()     // &quot;PT1H30M30S&quot;
-duration.parse(&quot;PT1.5S&quot;) == duration.of_millis(1500)   // true</pre></div>
+duration.parse(&quot;PT1.5S&quot;) == duration.of_mills(1500)   // true</pre></div>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>nanos_per_second</code></td><td><code>long</code></td><td></td></tr><tr><td><code>nanos_per_milli</code></td><td><code>long</code></td><td></td></tr><tr><td><code>nanos_per_micro</code></td><td><code>long</code></td><td></td></tr><tr><td><code>seconds_per_minute</code></td><td><code>long</code></td><td></td></tr><tr><td><code>seconds_per_hour</code></td><td><code>long</code></td><td></td></tr><tr><td><code>seconds_per_day</code></td><td><code>long</code></td><td></td></tr><tr><td><code>zero</code></td><td><code>duration</code></td><td>a duration of no time at all</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="duration.abs"><div class="sig">def <b>abs</b>(): duration</div><p>the length without its sign</p></div>
@@ -517,7 +517,7 @@ duration.parse(&quot;PT1.5S&quot;) == duration.of_millis(1500)   // true</pre></
 <div class="fn" id="duration.is_negative"><div class="sig">def <b>is_negative</b>(): bool</div><p>true when the duration is less than zero</p></div>
 <div class="fn" id="duration.is_positive"><div class="sig">def <b>is_positive</b>(): bool</div><p>true when the duration is greater than zero</p></div>
 <div class="fn" id="duration.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when the duration is exactly zero</p></div>
-<div class="fn" id="duration.millis_part"><div class="sig">def <b>millis_part</b>(): long</div><p>the milliseconds left after taking out the whole seconds: 0 .. 999</p></div>
+<div class="fn" id="duration.mills_part"><div class="sig">def <b>mills_part</b>(): long</div><p>the milliseconds left after taking out the whole seconds: 0 .. 999</p></div>
 <div class="fn" id="duration.minus"><div class="sig">def <b>minus</b>(other: duration): duration</div><p>this duration minus <code>other</code></p></div>
 <div class="fn" id="duration.minutes_part"><div class="sig">def <b>minutes_part</b>(): long</div><p>the minutes left after taking out the whole hours: 0 .. 59</p></div>
 <div class="fn" id="duration.multiplied_by"><div class="sig">def <b>multiplied_by</b>(factor: long): duration</div><p>This duration <code>factor</code> times (the factor may be negative).</p>
@@ -525,15 +525,15 @@ duration.parse(&quot;PT1.5S&quot;) == duration.of_millis(1500)   // true</pre></
 <div class="fn" id="duration.nanos"><div class="sig">def <b>nanos</b>(): long</div><p>the nanoseconds stored on top of <code>seconds()</code>: 0 .. 999,999,999</p></div>
 <div class="fn" id="duration.nanos_part"><div class="sig">def <b>nanos_part</b>(): long</div><p>the nanoseconds left after taking out the whole seconds: 0 .. 999,999,999</p></div>
 <div class="fn" id="duration.negated"><div class="sig">def <b>negated</b>(): duration</div><p>the same length with the opposite sign</p></div>
-<div class="fn" id="duration.of"><div class="sig">static def <b>of</b>(days: long = 0, hours: long = 0, minutes: long = 0, seconds: long = 0, millis: long = 0, micros: long = 0, nanos: long = 0): duration</div><p>A duration from named parts, added together; a part that is left out is 0 and a part may be negative. <code>of()</code> is the zero duration.</p>
+<div class="fn" id="duration.of"><div class="sig">static def <b>of</b>(days: long = 0, hours: long = 0, minutes: long = 0, seconds: long = 0, mills: long = 0, micros: long = 0, nanos: long = 0): duration</div><p>A duration from named parts, added together; a part that is left out is 0 and a part may be negative. <code>of()</code> is the zero duration.</p>
 <div class="code"><pre class="sharp">duration.of(hours: 1, minutes: 30)            // 1h 30m
-duration.of(seconds: 2, millis: 500)          // 2.5s
+duration.of(seconds: 2, mills: 500)          // 2.5s
 duration.of(days: 1, hours: -1)               // 23h</pre></div>
 <p>@throws date_time_exception when a part is not below 2^53 in size</p></div>
 <div class="fn" id="duration.of_days"><div class="sig">static def <b>of_days</b>(days: long): duration</div><p><code>days</code> days of exactly 24 hours each (whole number)</p></div>
 <div class="fn" id="duration.of_hours"><div class="sig">static def <b>of_hours</b>(hours: long): duration</div><p><code>hours</code> hours (whole number)</p></div>
 <div class="fn" id="duration.of_micros"><div class="sig">static def <b>of_micros</b>(micros: long): duration</div><p><code>micros</code> microseconds (whole number, may be negative)</p></div>
-<div class="fn" id="duration.of_millis"><div class="sig">static def <b>of_millis</b>(millis: long): duration</div><p><code>millis</code> milliseconds (whole number, may be negative)</p></div>
+<div class="fn" id="duration.of_mills"><div class="sig">static def <b>of_mills</b>(mills: long): duration</div><p><code>mills</code> milliseconds (whole number, may be negative)</p></div>
 <div class="fn" id="duration.of_minutes"><div class="sig">static def <b>of_minutes</b>(minutes: long): duration</div><p><code>minutes</code> minutes (whole number)</p></div>
 <div class="fn" id="duration.of_nanos"><div class="sig">static def <b>of_nanos</b>(nanos: long): duration</div><p><code>nanos</code> nanoseconds (may be negative).</p></div>
 <div class="fn" id="duration.of_seconds"><div class="sig">static def <b>of_seconds</b>(seconds: long, nano_adjustment: long): duration</div><p>A duration of <code>seconds</code> whole seconds plus <code>nano_adjustment</code> nanoseconds. The adjustment may be any whole number, also negative or more than a second; it is carried into the seconds: of_seconds(3, -1) is 2.999999999 s.</p>
@@ -557,7 +557,7 @@ duration.of(days: 1, hours: -1)               // 23h</pre></div>
 <div class="fn" id="duration.plus"><div class="sig">def <b>plus</b>(other: duration): duration</div><p>this duration plus <code>other</code></p></div>
 <div class="fn" id="duration.plus_days"><div class="sig">def <b>plus_days</b>(days: long): duration</div></div>
 <div class="fn" id="duration.plus_hours"><div class="sig">def <b>plus_hours</b>(hours: long): duration</div></div>
-<div class="fn" id="duration.plus_millis"><div class="sig">def <b>plus_millis</b>(millis: long): duration</div></div>
+<div class="fn" id="duration.plus_mills"><div class="sig">def <b>plus_mills</b>(mills: long): duration</div></div>
 <div class="fn" id="duration.plus_minutes"><div class="sig">def <b>plus_minutes</b>(minutes: long): duration</div></div>
 <div class="fn" id="duration.plus_nanos"><div class="sig">def <b>plus_nanos</b>(nanos: long): duration</div></div>
 <div class="fn" id="duration.plus_seconds"><div class="sig">def <b>plus_seconds</b>(seconds: long): duration</div></div>
@@ -571,7 +571,7 @@ duration.of(days: 1, hours: -1)               // 23h</pre></div>
 <p>For a negative duration every part carries its own &#x27;-&#x27;, as java.time prints it: -90 minutes is &quot;PT-1H-30M&quot;, -0.5 s is &quot;PT-0.5S&quot;.</p></div>
 <div class="fn" id="duration.to_micros"><div class="sig">def <b>to_micros</b>(): long</div><p>whole microseconds</p>
 <p>@throws date_time_exception when the duration is longer than a <code>long</code> holds in microseconds (about 292,000 years)</p></div>
-<div class="fn" id="duration.to_millis"><div class="sig">def <b>to_millis</b>(): long</div><p>whole milliseconds</p></div>
+<div class="fn" id="duration.to_mills"><div class="sig">def <b>to_mills</b>(): long</div><p>whole milliseconds</p></div>
 <div class="fn" id="duration.to_minutes"><div class="sig">def <b>to_minutes</b>(): long</div><p>whole minutes</p></div>
 <div class="fn" id="duration.to_nanos"><div class="sig">def <b>to_nanos</b>(): long</div><p>The whole duration in nanoseconds.</p>
 <p>@throws date_time_exception when the duration is longer than a <code>long</code> holds in nanoseconds (about 292 years); <code>seconds()</code> and <code>nanos()</code> give any duration</p></div>
@@ -619,7 +619,7 @@ instant.parse(&quot;1970-01-01T00:00:01.5Z&quot;).to_epoch_milli()   // 1500</pr
 <div class="fn" id="instant.is_after"><div class="sig">def <b>is_after</b>(other: instant): bool</div></div>
 <div class="fn" id="instant.is_before"><div class="sig">def <b>is_before</b>(other: instant): bool</div></div>
 <div class="fn" id="instant.minus"><div class="sig">def <b>minus</b>(amount: duration): instant</div><p>this instant moved back by <code>amount</code></p></div>
-<div class="fn" id="instant.minus_millis"><div class="sig">def <b>minus_millis</b>(millis: long): instant</div></div>
+<div class="fn" id="instant.minus_mills"><div class="sig">def <b>minus_mills</b>(mills: long): instant</div></div>
 <div class="fn" id="instant.minus_nanos"><div class="sig">def <b>minus_nanos</b>(nanos: long): instant</div></div>
 <div class="fn" id="instant.minus_seconds"><div class="sig">def <b>minus_seconds</b>(seconds: long): instant</div></div>
 <div class="fn" id="instant.nano"><div class="sig">def <b>nano</b>(): long</div><p>nanoseconds after <code>epoch_second()</code>: 0 .. 999,999,999</p></div>
@@ -639,12 +639,12 @@ instant.parse(&quot;1970-01-01T00:00:01.5Z&quot;).to_epoch_milli()   // 1500</pr
 <div class="fn" id="instant.parse"><div class="sig">static def <b>parse</b>(text: string): instant</div><p>Reads an ISO-8601 date-time with an offset and returns the moment it names: &quot;2024-02-29T13:00:00Z&quot;, &quot;2024-02-29T15:00:00+02:00&quot; (the same moment), &quot;1969-12-31T23:59:59.5Z&quot;.</p>
 <p>@throws date_time_exception when the text has another shape (the offset is required) or a field is out of range</p></div>
 <div class="fn" id="instant.plus"><div class="sig">def <b>plus</b>(amount: duration): instant</div><p>this instant moved forward by <code>amount</code> (back when it is negative)</p></div>
-<div class="fn" id="instant.plus_millis"><div class="sig">def <b>plus_millis</b>(millis: long): instant</div></div>
+<div class="fn" id="instant.plus_mills"><div class="sig">def <b>plus_mills</b>(mills: long): instant</div></div>
 <div class="fn" id="instant.plus_nanos"><div class="sig">def <b>plus_nanos</b>(nanos: long): instant</div></div>
 <div class="fn" id="instant.plus_seconds"><div class="sig">def <b>plus_seconds</b>(seconds: long): instant</div></div>
 <div class="fn" id="instant.to_epoch_milli"><div class="sig">def <b>to_epoch_milli</b>(): long</div><p>Whole milliseconds since the epoch, rounded down: epoch_second * 1000 + nano / 1,000,000.</p></div>
 <div class="fn" id="instant.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>ISO-8601 in UTC: &quot;2024-02-29T13:00:00Z&quot;, with the fraction as 3, 6 or 9 digits when there is one: &quot;1970-01-01T00:00:00.001Z&quot;.</p></div>
-<div class="fn" id="instant.truncated_to_millis"><div class="sig">def <b>truncated_to_millis</b>(): instant</div><p>this instant rounded down to a whole millisecond</p></div>
+<div class="fn" id="instant.truncated_to_mills"><div class="sig">def <b>truncated_to_mills</b>(): instant</div><p>this instant rounded down to a whole millisecond</p></div>
 <div class="fn" id="instant.truncated_to_seconds"><div class="sig">def <b>truncated_to_seconds</b>(): instant</div><p>this instant with the fraction of the second removed</p></div>
 <div class="fn" id="instant.until"><div class="sig">def <b>until</b>(other: instant): duration</div><p>the time from this instant to <code>other</code>: positive when <code>other</code> is later. Exact.</p></div>
 </div>
@@ -680,15 +680,15 @@ while(running) {
 <p>It starts at a chosen moment and stays there until <code>advance</code> or <code>set_time</code> is called, so code that measures time (a stopwatch, a deadline, a rate limiter) can be tested exactly and without sleeping:</p>
 <div class="code"><pre class="sharp">c := new manual_clock(instant.of_epoch_second(1000));
 watch := stopwatch.started(c);
-c.advance(duration.of_millis(1500));
-watch.elapsed().to_millis()      // exactly 1500</pre></div>
+c.advance(duration.of_mills(1500));
+watch.elapsed().to_mills()      // exactly 1500</pre></div>
 <p>It may also be told to tick by itself: with <code>auto_advance(step)</code> every call of <code>now()</code> moves the clock forward by <code>step</code> AFTER returning the current moment, which is handy for code that reads the clock in a loop.</p>
 <p>This is the one class in std.time that is not immutable. It does no locking: when several threads share it, they must synchronise themselves.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="manual_clock.manual_clock"><div class="sig"><b>manual_clock</b>()</div><p>a clock standing at 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="manual_clock.manual_clock-2"><div class="sig"><b>manual_clock</b>(start: instant)</div><p>a clock standing at <code>start</code></p></div>
 <div class="fn" id="manual_clock.advance"><div class="sig">def <b>advance</b>(amount: duration): manual_clock</div><p>Moves the clock by <code>amount</code>. A negative amount moves it back, which is how a test imitates the system clock being corrected.</p></div>
-<div class="fn" id="manual_clock.advance_millis"><div class="sig">def <b>advance_millis</b>(millis: long): manual_clock</div><p>moves the clock forward by <code>millis</code> milliseconds (back when negative)</p></div>
+<div class="fn" id="manual_clock.advance_mills"><div class="sig">def <b>advance_mills</b>(mills: long): manual_clock</div><p>moves the clock forward by <code>mills</code> milliseconds (back when negative)</p></div>
 <div class="fn" id="manual_clock.advance_seconds"><div class="sig">def <b>advance_seconds</b>(seconds: long): manual_clock</div><p>moves the clock forward by <code>seconds</code> whole seconds (back when negative)</p></div>
 <div class="fn" id="manual_clock.auto_advance"><div class="sig">def <b>auto_advance</b>(tick: duration): manual_clock</div><p>From now on every <code>now()</code> moves the clock forward by <code>tick</code> after returning. Pass duration.zero to switch it off again.</p></div>
 <div class="fn" id="manual_clock.now"><div class="sig">override def <b>now</b>(): instant</div><p>the moment the clock currently stands at (then it ticks by the auto-advance step, if one is set)</p></div>
@@ -899,7 +899,7 @@ println(&quot;took &quot; + watch.elapsed().to_string());     // e.g. &quot;took
 <div class="fn" id="stopwatch.stopwatch"><div class="sig"><b>stopwatch</b>()</div><p>a stopped stopwatch on the system clock, showing zero</p></div>
 <div class="fn" id="stopwatch.stopwatch-2"><div class="sig"><b>stopwatch</b>(time_source: clock)</div><p>a stopped stopwatch that reads <code>time_source</code>, showing zero</p></div>
 <div class="fn" id="stopwatch.elapsed"><div class="sig">def <b>elapsed</b>(): duration</div><p>The total time measured so far: all finished runs plus, when running, the current one. Can be read at any time, running or stopped.</p></div>
-<div class="fn" id="stopwatch.elapsed_millis"><div class="sig">def <b>elapsed_millis</b>(): long</div><p><code>elapsed()</code> in whole milliseconds</p></div>
+<div class="fn" id="stopwatch.elapsed_mills"><div class="sig">def <b>elapsed_mills</b>(): long</div><p><code>elapsed()</code> in whole milliseconds</p></div>
 <div class="fn" id="stopwatch.is_running"><div class="sig">def <b>is_running</b>(): bool</div><p>1 while the stopwatch is measuring</p></div>
 <div class="fn" id="stopwatch.lap"><div class="sig">def <b>lap</b>(): duration</div><p>Records a lap: returns the time measured since the previous <code>lap()</code> (or since the stopwatch started from zero) and remembers it. The stopwatch keeps running. Only time during which the stopwatch was running counts.</p></div>
 <div class="fn" id="stopwatch.lap_at"><div class="sig">def <b>lap_at</b>(index: long): duration</div><p>The time of lap number <code>index</code> (0 is the first lap). @throws out_of_bounds_exception when there is no such lap</p></div>
@@ -924,7 +924,7 @@ println(&quot;took &quot; + watch.elapsed().to_string());     // e.g. &quot;took
 <h3>Functions</h3><div>
 <div class="fn" id="system_clock.local_field"><div class="sig">static def <b>local_field</b>(which: long): long</div><p>one field of the local time right now: <code>system_clock.local_field(system_clock.local_hour)</code></p></div>
 <div class="fn" id="system_clock.micros"><div class="sig">def <b>micros</b>(): long</div><p>microseconds since 1970-01-01T00:00:00Z right now</p></div>
-<div class="fn" id="system_clock.millis"><div class="sig">def <b>millis</b>(): long</div><p>milliseconds since 1970-01-01T00:00:00Z right now (the same value as std <code>utc_mills()</code>)</p></div>
+<div class="fn" id="system_clock.mills"><div class="sig">def <b>mills</b>(): long</div><p>milliseconds since 1970-01-01T00:00:00Z right now (the same value as std <code>utc_mills()</code>)</p></div>
 <div class="fn" id="system_clock.nanos"><div class="sig">def <b>nanos</b>(): long</div><p>nanoseconds since 1970-01-01T00:00:00Z right now (the same value as std <code>nano_time()</code>)</p></div>
 <div class="fn" id="system_clock.now"><div class="sig">override def <b>now</b>(): instant</div><p>The current moment.</p>
 <p>The split is made in whole numbers: <code>reading % 1e9</code> is the nanosecond-of-second of the reading, and <code>reading - that</code> is a multiple of 1e9.</p></div>
@@ -1379,13 +1379,13 @@ a.with_zone_same_instant(zone_id.of(&quot;Europe/Paris&quot;)).to_string()   // 
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="measure_millis"><div class="sig">def <b>measure_millis</b>(block: ()()) : long</div><p>how long the block took in whole milliseconds</p></div>
+<div class="fn" id="measure_mills"><div class="sig">def <b>measure_mills</b>(block: ()()) : long</div><p>how long the block took in whole milliseconds</p></div>
 <div class="fn" id="measure_time"><div class="sig">def <b>measure_time</b>(block: ()()) : duration</div><p>HOW LONG A PIECE OF CODE TAKES</p>
 <div class="code"><pre class="sharp">took := measure_time { sort(items); };
 println(&quot;sorting took &quot; + took.to_string());        // &quot;sorting took 1.25s&quot;
-took.to_millis()                                    // the same as a number</pre></div>
-<div class="code"><pre class="sharp">ms := measure_millis { sort(items); };              // the number at once</pre></div>
-<p>What comes back is a <code>duration</code>, so no unit has to be chosen beforehand: to_millis(), to_micros(), to_nanos() and to_fractional_seconds() read it in any of them.</p>
+took.to_mills()                                    // the same as a number</pre></div>
+<div class="code"><pre class="sharp">ms := measure_mills { sort(items); };              // the number at once</pre></div>
+<p>What comes back is a <code>duration</code>, so no unit has to be chosen beforehand: to_mills(), to_micros(), to_nanos() and to_fractional_seconds() read it in any of them.</p>
 <p>The time is the system clock&#x27;s (see <code>system_clock</code>: it can jump when the operating system corrects the time). For several readings of one run, or laps, use a <code>stopwatch</code>.</p>
 <div class="code"><pre class="sharp">Kotlin comparison: measureTime { } and measureTimeMillis { }.</pre></div></div>
 <div class="fn" id="measure_time-2"><div class="sig">def <b>measure_time</b>(time_source: clock, block: ()()) : duration</div><p>as measure_time(block), by the clock given: a test hands over a <code>manual_clock</code> and gets exact numbers</p></div>

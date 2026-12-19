@@ -518,21 +518,21 @@ std  mock_random_hal.override def seed(value: long)
 std  mock_random_hal.override def whole(low: long, high: long) : long
 std  mock_time_hal.def advance_days(amount: double) : self
 std  mock_time_hal.def advance_hours(amount: double) : self
-std  mock_time_hal.def advance_millis(amount: double) : self
+std  mock_time_hal.def advance_mills(amount: double) : self
 std  mock_time_hal.def advance_minutes(amount: double) : self
 std  mock_time_hal.def advance_seconds(amount: double) : self
-std  mock_time_hal.def latest_millis() : double
-std  mock_time_hal.def millis() : double
-std  mock_time_hal.def note_wait(millis: double)
+std  mock_time_hal.def latest_mills() : double
+std  mock_time_hal.def mills() : double
+std  mock_time_hal.def note_wait(mills: double)
 std  mock_time_hal.def per_thread() : self
-std  mock_time_hal.def set_millis(millis: double) : self
+std  mock_time_hal.def set_mills(mills: double) : self
 std  mock_time_hal.def sleeps() : list<double>
-std  mock_time_hal.def slept(millis: double)
+std  mock_time_hal.def slept(mills: double)
 std  mock_time_hal.latest : mock_time_hal?
 std  mock_time_hal.mock_time_hal()
-std  mock_time_hal.mock_time_hal(millis: double)
+std  mock_time_hal.mock_time_hal(mills: double)
 std  mock_time_hal.override def nanos() : long
-std  mock_time_hal.start_millis : double
+std  mock_time_hal.start_mills : double
 std  mock_time_hal.watcher : time_watcher?
 std  native_library.static def is_used() : bool
 std  native_library.use : bool
@@ -8109,7 +8109,7 @@ std.log  attr.static def group(key: string, items: attr[]) : attr
 std.log  attr.static def group(key: string, items: list<attr>) : attr
 std.log  attr.static def integer(key: string, value: long) : attr
 std.log  attr.static def lazy(key: string, make: ()(attr)) : attr
-std.log  attr.static def millis(key: string, value: long) : attr
+std.log  attr.static def mills(key: string, value: long) : attr
 std.log  attr.static def moment(key: string, value: long) : attr
 std.log  attr.static def nanos(key: string, value: long) : attr
 std.log  attr.static def number(key: string, value: double) : attr
@@ -13181,13 +13181,13 @@ std.system  process.static def run_with_input(command: string, input: string) : 
 std.system  process_hal.override def execute(command: string) : double
 std.system  process_hal.override def run(command: string, input: string, has_input: bool, merged: bool) : program_result
 std.system  process_hal.override def starts_live_programs() : bool
-std.system  program.longest_exit_millis : long
-std.system  program.shortest_exit_millis : long
+std.system  program.longest_exit_mills : long
+std.system  program.shortest_exit_mills : long
 std.system  program.static def end_by(reason: exit_reason, code: long)
 std.system  program.static def ending(reason: long, code: long, problem: object?)
 std.system  program.static def forget_exit()
 std.system  program.static def on_exit(hook: (program_exit)())
-std.system  program.static def on_exit(millis: long, hook: (program_exit)())
+std.system  program.static def on_exit(mills: long, hook: (program_exit)())
 std.system  program.static def run_hook(args: object[]) : int
 std.system  program_ending.static def run(reason: long, code: long, problem: object?)
 std.system  program_exit.code : long
@@ -13395,7 +13395,7 @@ std.testing  def test_random(values: int[]) : mock_random_hal
 std.testing  def test_random(values: long[]) : mock_random_hal
 std.testing  def test_signals() : mock_signal_hal
 std.testing  def test_time() : mock_time_hal
-std.testing  def test_time(millis: double) : mock_time_hal
+std.testing  def test_time(mills: double) : mock_time_hal
 std.testing  def verify(block: ()()) : call_check
 std.testing  def verify(on: mock, function: string) : call_check
 std.testing  def verify_nothing_else(stand_in: object)
@@ -14487,7 +14487,7 @@ std.time  date_time_formatter.static def basic_iso_date(): date_time_formatter
 std.time  date_time_formatter.static def iso_date(): date_time_formatter
 std.time  date_time_formatter.static def iso_date_time(): date_time_formatter
 std.time  date_time_formatter.static def iso_offset_date_time(): date_time_formatter
-std.time  date_time_formatter.static def iso_offset_date_time_millis(): date_time_formatter
+std.time  date_time_formatter.static def iso_offset_date_time_mills(): date_time_formatter
 std.time  date_time_formatter.static def iso_ordinal_date(): date_time_formatter
 std.time  date_time_formatter.static def iso_time(): date_time_formatter
 std.time  date_time_formatter.static def iso_week_date(): date_time_formatter
@@ -14520,13 +14520,13 @@ std.time  deadline.def extended_by(amount: duration): deadline
 std.time  deadline.def has_passed(): bool
 std.time  deadline.def overdue_by(): duration
 std.time  deadline.def remaining(): duration
-std.time  deadline.def remaining_millis(): long
+std.time  deadline.def remaining_mills(): long
 std.time  deadline.override def to_string(): string?
 std.time  deadline.static def after(amount: duration): deadline
 std.time  deadline.static def after(amount: duration, time_source: clock): deadline
 std.time  deadline.static def at(at_moment: instant): deadline
 std.time  deadline.static def at(at_moment: instant, time_source: clock): deadline
-std.time  def measure_millis(block: ()()) : long
+std.time  def measure_mills(block: ()()) : long
 std.time  def measure_time(block: ()()) : duration
 std.time  def measure_time(time_source: clock, block: ()()) : duration
 std.time  duration.def abs(): duration
@@ -14537,7 +14537,7 @@ std.time  duration.def hours_part(): long
 std.time  duration.def is_negative(): bool
 std.time  duration.def is_positive(): bool
 std.time  duration.def is_zero(): bool
-std.time  duration.def millis_part(): long
+std.time  duration.def mills_part(): long
 std.time  duration.def minus(other: duration): duration
 std.time  duration.def minutes_part(): long
 std.time  duration.def multiplied_by(factor: long): duration
@@ -14557,7 +14557,7 @@ std.time  duration.def operator>=(other: duration): bool
 std.time  duration.def plus(other: duration): duration
 std.time  duration.def plus_days(days: long): duration
 std.time  duration.def plus_hours(hours: long): duration
-std.time  duration.def plus_millis(millis: long): duration
+std.time  duration.def plus_mills(mills: long): duration
 std.time  duration.def plus_minutes(minutes: long): duration
 std.time  duration.def plus_nanos(nanos: long): duration
 std.time  duration.def plus_seconds(seconds: long): duration
@@ -14568,7 +14568,7 @@ std.time  duration.def to_fractional_seconds(): double
 std.time  duration.def to_hours(): long
 std.time  duration.def to_iso_string(): string
 std.time  duration.def to_micros(): long
-std.time  duration.def to_millis(): long
+std.time  duration.def to_mills(): long
 std.time  duration.def to_minutes(): long
 std.time  duration.def to_nanos(): long
 std.time  duration.def to_seconds(): long
@@ -14583,11 +14583,11 @@ std.time  duration.seconds_per_day : long
 std.time  duration.seconds_per_hour : long
 std.time  duration.seconds_per_minute : long
 std.time  duration.static def between(start: instant, end: instant): duration
-std.time  duration.static def of(days: long = 0, hours: long = 0, minutes: long = 0, seconds: long = 0, millis: long = 0, micros: long = 0, nanos: long = 0): duration
+std.time  duration.static def of(days: long = 0, hours: long = 0, minutes: long = 0, seconds: long = 0, mills: long = 0, micros: long = 0, nanos: long = 0): duration
 std.time  duration.static def of_days(days: long): duration
 std.time  duration.static def of_hours(hours: long): duration
 std.time  duration.static def of_micros(micros: long): duration
-std.time  duration.static def of_millis(millis: long): duration
+std.time  duration.static def of_mills(mills: long): duration
 std.time  duration.static def of_minutes(minutes: long): duration
 std.time  duration.static def of_nanos(nanos: long): duration
 std.time  duration.static def of_seconds(seconds: double): duration
@@ -14604,7 +14604,7 @@ std.time  instant.def epoch_second(): long
 std.time  instant.def is_after(other: instant): bool
 std.time  instant.def is_before(other: instant): bool
 std.time  instant.def minus(amount: duration): instant
-std.time  instant.def minus_millis(millis: long): instant
+std.time  instant.def minus_mills(mills: long): instant
 std.time  instant.def minus_nanos(nanos: long): instant
 std.time  instant.def minus_seconds(seconds: long): instant
 std.time  instant.def nano(): long
@@ -14618,11 +14618,11 @@ std.time  instant.def operator==(other: instant): bool
 std.time  instant.def operator>(other: instant): bool
 std.time  instant.def operator>=(other: instant): bool
 std.time  instant.def plus(amount: duration): instant
-std.time  instant.def plus_millis(millis: long): instant
+std.time  instant.def plus_mills(mills: long): instant
 std.time  instant.def plus_nanos(nanos: long): instant
 std.time  instant.def plus_seconds(seconds: long): instant
 std.time  instant.def to_epoch_milli(): long
-std.time  instant.def truncated_to_millis(): instant
+std.time  instant.def truncated_to_mills(): instant
 std.time  instant.def truncated_to_seconds(): instant
 std.time  instant.def until(other: instant): duration
 std.time  instant.epoch : instant
@@ -14644,7 +14644,7 @@ std.time  interval_timer.def time_until_due(): duration
 std.time  interval_timer.interval_timer(every: duration)
 std.time  interval_timer.interval_timer(every: duration, time_source: clock)
 std.time  manual_clock.def advance(amount: duration): manual_clock
-std.time  manual_clock.def advance_millis(millis: long): manual_clock
+std.time  manual_clock.def advance_mills(mills: long): manual_clock
 std.time  manual_clock.def advance_seconds(seconds: long): manual_clock
 std.time  manual_clock.def auto_advance(tick: duration): manual_clock
 std.time  manual_clock.def peek(): instant
@@ -14778,7 +14778,7 @@ std.time  rate_limiter.def try_acquire(count: long): bool
 std.time  rate_limiter.rate_limiter(permits: long, window: duration)
 std.time  rate_limiter.rate_limiter(permits: long, window: duration, time_source: clock)
 std.time  stopwatch.def elapsed(): duration
-std.time  stopwatch.def elapsed_millis(): long
+std.time  stopwatch.def elapsed_mills(): long
 std.time  stopwatch.def is_running(): bool
 std.time  stopwatch.def lap(): duration
 std.time  stopwatch.def lap_at(index: long): duration
@@ -14794,7 +14794,7 @@ std.time  stopwatch.static def started(time_source: clock): stopwatch
 std.time  stopwatch.stopwatch()
 std.time  stopwatch.stopwatch(time_source: clock)
 std.time  system_clock.def micros(): long
-std.time  system_clock.def millis(): long
+std.time  system_clock.def mills(): long
 std.time  system_clock.def nanos(): long
 std.time  system_clock.instance : system_clock
 std.time  system_clock.local_day : long
