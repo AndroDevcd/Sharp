@@ -96,8 +96,12 @@ While the program runs the keyboard is the program's. When sdb ends the terminal
 was, with the last of what the program printed.
 
 **The plain view** is text that scrolls: one line for each stop, the same text every time. It is
-what a pipe, a commands file (`-x`), a small terminal and Windows get, and what `-plain` or
-`"view": "plain"` in `sdb.json` ask for.
+what a pipe, a commands file (`-x`) and a small terminal get, and what `-plain` or
+`"view": "plain"` in `sdb.json` ask for. At a terminal that gets it without having asked, sdb says
+why in its first line.
+
+On Windows the full-screen view takes Windows Terminal or the console window of Windows 10 and
+later. The terminal of Git Bash is a pipe to a Windows program, so sdb is plain there.
 
 ```
 at the start of the program: app#main  notebook.sharp:43   (thread 0, fiber 0)
@@ -518,10 +522,9 @@ The machine mode is tested from the CLion plugin: `SdbClientWithRealSdbTest` hol
 with the Windows `sdb.exe`. On Linux it has no automated test yet.
 
 The full-screen view has no automated test. It is checked by running sdb inside `tmux`, sending
-keys and reading the screen back (`tmux capture-pane -p`).
+keys and reading the screen back (`tmux capture-pane -p`); on Windows by hand, in a console.
 
 ## Not there yet
 
-- The full-screen view on Windows (sdb uses the plain view there).
 - Assigning one object to another with `set`.
 - Evaluating expressions, and conditions on breakpoints.

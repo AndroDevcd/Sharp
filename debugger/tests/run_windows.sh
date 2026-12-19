@@ -17,6 +17,9 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VM=${VM:-$ROOT/cmake-build-windows-vm/sharp.exe}
 SDB=${SDB:-$ROOT/cmake-build-windows-sdb/sdb.exe}
 INSTALLED="$LOCALAPPDATA/Sharp"
+# (versions side by side, as hone keeps them: the one in use)
+IN_USE="$INSTALLED/versions/$(tr -d '\r\n' < "$INSTALLED/current" 2>/dev/null)"
+[ -d "$IN_USE/compiler" ] && INSTALLED="$IN_USE"
 COMPILER=${COMPILER:-$(ls "$INSTALLED"/compiler/sharpc-v* 2>/dev/null | grep -v debug | sort -V | tail -1)}
 LIBRARY="$ROOT/stdlib"
 OUT=${OUT:-$ROOT/build/windows-sdb-tests}
