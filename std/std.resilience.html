@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,6 +74,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -243,7 +244,7 @@ sleeps.waits         // 100, 200, 400</pre></div>
             .retry_if({ e: throwable -&gt; e is io_exception })           // only what is worth trying again
             .max_elapsed(20000)                                         // and give up after 20 seconds in all
             .call({ -&gt; fetch(&quot;https://example.com/data&quot;); });</pre></div>
-<p><code>times(n)</code> is the number of TRIES, the first included (times(1) never retries). The wait before try 2, 3, 4 ... is fixed(ms)                      ms, always linear(ms, cap)                ms, 2 ms, 3 ms ... up to cap exponential(ms, factor, cap)   ms, ms * factor, ms * factor^2 ... up to cap           (the default: 100, 2, 30000) then changed by the jitter (default none - always say <code>full</code> when many callers may fail together, or they all come back at once).</p>
+<p><code>times(n)</code> is the number of TRIES, the first included (times(1) never retries). The wait before try 2, 3, 4 ... is fixed(ms)                      ms, always linear(ms, cap)                ms, 2 ms, 3 ms ... up to cap exponential(ms, factor, cap)   ms, ms * factor, ms * factor^2 ... up to cap           (the default: 100, 2, 30000) Every wait and limit in milliseconds can also be given as a <code>duration</code>: fixed(duration.of(seconds: 2)), max_elapsed(duration.of(minutes: 1)). then changed by the jitter (default none - always say <code>full</code> when many callers may fail together, or they all come back at once).</p>
 <p>WHEN IT STOPS. A try that works returns its value. A failure that <code>retry_if</code> refuses (default: any exception), the last try, or a wait that would take the total past <code>max_elapsed</code> (default: no limit): the LAST exception is rethrown as it was. The hook <code>on_retry</code> is told before each wait (attempt, delay, exception). <code>call_until(work, acceptable)</code> also retries a result that <code>acceptable</code> refuses, ending with retry_exhausted_exception when it never is.</p>
 <p>TIME is a <code>clock</code> (for max_elapsed) and a <code>sleeper</code> (for the waits); <code>use_clock</code> and <code>use_sleeper</code> let a test run a whole backoff without waiting. The random numbers are a seeded_random (<code>seed(n)</code> makes the jitter repeat).</p>
 <p>LIMITS. A try that hangs is only stopped with per_try(ms) (each try at most ms, on a thread of its own as with timeout_guard). Retrying something that is not safe to repeat (a payment) is the caller&#x27;s decision: <code>retry_if</code> is where to say so. A policy is not thread safe while it is being configured; once set up, <code>call</code> may be used by several threads (each call has its own count; the jitter&#x27;s random source is locked).</p>
@@ -252,12 +253,17 @@ sleeps.waits         // 100, 200, 400</pre></div>
 <div class="fn" id="retry.call_keeping_limit"><div class="sig">def <b>call_keeping_limit</b>&lt;t&gt;(work: ()(t)) : t</div><p>as call, for work that keeps the per_try limit itself (an http request does): it is not put on a thread</p></div>
 <div class="fn" id="retry.call_until"><div class="sig">def <b>call_until</b>&lt;t&gt;(work: ()(t), acceptable: (t)(bool)) : t</div><p>like <code>call</code>, and a value <code>acceptable</code> says false for counts as a failure (retry_exhausted_exception when the last try&#x27;s is refused too)</p></div>
 <div class="fn" id="retry.exponential"><div class="sig">def <b>exponential</b>(first_ms: long, multiplier: double, cap_ms: long) : self</div></div>
+<div class="fn" id="retry.exponential-2"><div class="sig">def <b>exponential</b>(first: duration, multiplier: double, cap: duration) : self</div><p>as exponential(first_ms, multiplier, cap_ms), the first wait and the cap given as durations</p></div>
 <div class="fn" id="retry.fixed"><div class="sig">def <b>fixed</b>(milliseconds: long) : self</div></div>
+<div class="fn" id="retry.fixed-2"><div class="sig">def <b>fixed</b>(wait: duration) : self</div><p>as fixed(milliseconds), the wait given as a duration: fixed(duration.of(seconds: 2))</p></div>
 <div class="fn" id="retry.jitter"><div class="sig">def <b>jitter</b>(choice: retry_jitter) : self</div></div>
 <div class="fn" id="retry.linear"><div class="sig">def <b>linear</b>(step_ms: long, cap_ms: long) : self</div></div>
+<div class="fn" id="retry.linear-2"><div class="sig">def <b>linear</b>(step: duration, cap: duration) : self</div><p>as linear(step_ms, cap_ms), the step and the cap given as durations</p></div>
 <div class="fn" id="retry.max_elapsed"><div class="sig">def <b>max_elapsed</b>(milliseconds: long) : self</div><p>give up when the waits would take the whole thing past this many milliseconds (0: no limit)</p></div>
+<div class="fn" id="retry.max_elapsed-2"><div class="sig">def <b>max_elapsed</b>(limit: duration) : self</div><p>as max_elapsed(milliseconds), the limit given as a duration (duration.zero: no limit)</p></div>
 <div class="fn" id="retry.on_retry"><div class="sig">def <b>on_retry</b>(told: (retry_event)()) : self</div><p>told before each wait</p></div>
 <div class="fn" id="retry.per_try"><div class="sig">def <b>per_try</b>(milliseconds: long) : self</div><p>Each try may take at most this many milliseconds in all (0: no limit). In call() and run() a try that runs out is abandoned as timeout_guard abandons one (it runs on a thread of its own) and counts as a failure, timeout_exception; an http_service or @api client gives the limit to the request instead.</p></div>
+<div class="fn" id="retry.per_try-2"><div class="sig">def <b>per_try</b>(limit: duration) : self</div><p>as per_try(milliseconds), the limit given as a duration (duration.zero: no limit)</p></div>
 <div class="fn" id="retry.per_try_limit"><div class="sig">def <b>per_try_limit</b>() : long</div><p>the limit of one try in milliseconds (per_try), 0 when there is none</p></div>
 <div class="fn" id="retry.retry_if"><div class="sig">def <b>retry_if</b>(worth_it: (throwable)(bool)) : self</div><p>only exceptions this answers true for are tried again (default: all)</p></div>
 <div class="fn" id="retry.run"><div class="sig">def <b>run</b>(work: ()())</div><p>run <code>work</code> with this policy</p></div>

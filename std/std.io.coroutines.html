@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -79,6 +79,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -420,6 +421,9 @@ CANCELLED      false        true           true</pre></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
+<div class="fn" id="await_all"><div class="sig">def <b>await_all</b>&lt;t&gt;(items: deferred&lt;t&gt;[]) : list&lt;t&gt;</div><p>Wait for all of them and give their results in the same order, the type worked out from the array:</p>
+<div class="code"><pre class="sharp">results := await_all({a, b});            // a and b are deferred&lt;long&gt;: a list&lt;long&gt;</pre></div>
+<p>SUSPENDS; a cancellation point. Throws the exception of the first one (in array order) that failed. For a list of deferreds: deferred&lt;long&gt;.await_all(the_list). Kotlin: awaitAll(a, b, c)</p></div>
 <div class="fn" id="await_waiter"><div class="sig">def <b>await_waiter</b>(w: waiter, ms: double) : long</div><p>Sleep on <code>w</code> until it is claimed - THE way a blocking operation of the library waits, because it makes the wait a cancellation point: the current job remembers the waiter and job.cancel() claims it with waiter.CANCELLED.</p>
 <p>The waiter must already be published (queued in the resource, under its guard) and the caller must hold no lock.</p>
 <p>@param ms  a time limit in milliseconds, or a negative number for none @return    the waiter&#x27;s final state: waiter.RESUMED, CANCELLED, TIMED_OUT or CLOSED. After CANCELLED or TIMED_OUT the waiter may still be in its wait_queue: the caller removes it (under the guard) and, for CANCELLED, calls throw_cancellation().</p>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,6 +74,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -542,41 +543,80 @@ r.intersects(new rect(8, 3, 5, 5)).value    // true</pre></div>
 <section class="type" id="statistics">
 <h2><span class="kind">class</span> statistics</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/statistics.sharp">source</a></p>
-<p>Descriptive statistics over arrays of native numbers. The class only has static functions and is never instantiated:</p>
-<div class="code"><pre class="sharp">data := new decimal[] { 2, 4, 4, 4, 5, 5, 7, 9 };
-m : decimal = statistics.mean(data);        // 5
-s : decimal = statistics.std_dev(data);     // 2
-q : decimal = statistics.median(data);      // 4.5</pre></div>
-<p>No function changes the array it is given (the ones that need sorted data sort a copy). Every function throws illegal_argument_exception for an empty array, because none of these quantities exists for no data.</p>
+<p>Descriptive statistics over numbers: an array (<code>double[]</code>) or a list (<code>list&lt;double&gt;</code>, <code>list&lt;long&gt;</code>). The class only has static functions and is never instantiated:</p>
+<div class="code"><pre class="sharp">data := new double[] { 2, 4, 4, 4, 5, 5, 7, 9 };
+m : double = statistics.mean(data);         // 5
+s : double = statistics.std_dev(data);      // 2
+q : double = statistics.median(data);       // 4.5</pre></div>
+<div class="code"><pre class="sharp">ages := people.map { it.age };              // list&lt;long&gt;
+middle := statistics.median(ages);          // the same functions take the list as it is</pre></div>
+<p>No function changes the array or the list it is given (the ones that need sorted data sort a copy). Every function throws illegal_argument_exception for no numbers at all, because none of these quantities exists for no data.</p>
+<p>A list is copied once into an array of decimals and worked on there (the functions that sort use that copy, they do not make a second one). What is asked of a <code>list&lt;long&gt;</code> and is itself one of its numbers - sum, minimum, maximum, range, mode - comes back as a <code>long</code>; the rest (mean, median, variance ...) is a <code>double</code>.</p>
 <p>&quot;Population&quot; versions (variance, std_dev, covariance) divide by n and describe exactly the numbers given; &quot;sample&quot; versions divide by n - 1 and estimate the spread of a larger population the numbers were drawn from.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="statistics.correlation"><div class="sig">static def <b>correlation</b>(xs: double[], ys: double[]): double</div><p>Pearson correlation coefficient of two equally long series, in -1 .. 1: 1 when y rises exactly linearly with x, -1 when it falls exactly linearly, 0 when there is no linear relation.</p>
 <p>Formula: sum((x - mx)(y - my)) / sqrt(sum((x - mx)^2) * sum((y - my)^2)).</p>
 <p>Throws illegal_argument_exception when the arrays are empty or differ in length, and arithmetic_exception when one series is constant (its spread is 0, so the coefficient is undefined).</p></div>
-<div class="fn" id="statistics.count"><div class="sig">static def <b>count</b>(values: double[]): double</div><p>how many numbers the array holds</p></div>
+<div class="fn" id="statistics.correlation-2"><div class="sig">static def <b>correlation</b>(xs: list&lt;double&gt;, ys: list&lt;double&gt;): double</div><p>Pearson correlation coefficient of two equally long series, in -1 .. 1</p></div>
+<div class="fn" id="statistics.correlation-3"><div class="sig">static def <b>correlation</b>(xs: list&lt;long&gt;, ys: list&lt;long&gt;): double</div><p>Pearson correlation coefficient of two equally long series, in -1 .. 1</p></div>
+<div class="fn" id="statistics.count"><div class="sig">static def <b>count</b>(values: double[]): long</div><p>how many numbers the array holds</p></div>
+<div class="fn" id="statistics.count-2"><div class="sig">static def <b>count</b>(values: list&lt;double&gt;): long</div><p>how many numbers the list holds</p></div>
+<div class="fn" id="statistics.count-3"><div class="sig">static def <b>count</b>(values: list&lt;long&gt;): long</div><p>how many numbers the list holds</p></div>
 <div class="fn" id="statistics.covariance"><div class="sig">static def <b>covariance</b>(xs: double[], ys: double[]): double</div><p>Population covariance of two equally long series: sum((x - mean_x)(y - mean_y)) / n. Positive when the series rise and fall together.</p>
 <p>Throws illegal_argument_exception when the arrays are empty or differ in length.</p></div>
+<div class="fn" id="statistics.covariance-2"><div class="sig">static def <b>covariance</b>(xs: list&lt;double&gt;, ys: list&lt;double&gt;): double</div><p>population covariance of two equally long series</p></div>
+<div class="fn" id="statistics.covariance-3"><div class="sig">static def <b>covariance</b>(xs: list&lt;long&gt;, ys: list&lt;long&gt;): double</div><p>population covariance of two equally long series</p></div>
 <div class="fn" id="statistics.geometric_mean"><div class="sig">static def <b>geometric_mean</b>(values: double[]): double</div><p>The geometric mean: the n-th root of the product, computed as exp(mean(log(x))) so the product cannot overflow. Throws illegal_argument_exception when a value is &lt;= 0.</p></div>
+<div class="fn" id="statistics.geometric_mean-2"><div class="sig">static def <b>geometric_mean</b>(values: list&lt;double&gt;): double</div><p>the geometric mean; throws illegal_argument_exception when a value is &lt;= 0</p></div>
+<div class="fn" id="statistics.geometric_mean-3"><div class="sig">static def <b>geometric_mean</b>(values: list&lt;long&gt;): double</div><p>the geometric mean; throws illegal_argument_exception when a value is &lt;= 0</p></div>
 <div class="fn" id="statistics.harmonic_mean"><div class="sig">static def <b>harmonic_mean</b>(values: double[]): double</div><p>The harmonic mean: count / sum(1 / x), the right average for rates. Throws illegal_argument_exception when a value is &lt;= 0.</p></div>
+<div class="fn" id="statistics.harmonic_mean-2"><div class="sig">static def <b>harmonic_mean</b>(values: list&lt;double&gt;): double</div><p>the harmonic mean; throws illegal_argument_exception when a value is &lt;= 0</p></div>
+<div class="fn" id="statistics.harmonic_mean-3"><div class="sig">static def <b>harmonic_mean</b>(values: list&lt;long&gt;): double</div><p>the harmonic mean; throws illegal_argument_exception when a value is &lt;= 0</p></div>
 <div class="fn" id="statistics.maximum"><div class="sig">static def <b>maximum</b>(values: double[]): double</div><p>the largest value</p></div>
+<div class="fn" id="statistics.maximum-2"><div class="sig">static def <b>maximum</b>(values: list&lt;double&gt;): double</div><p>the largest value</p></div>
+<div class="fn" id="statistics.maximum-3"><div class="sig">static def <b>maximum</b>(values: list&lt;long&gt;): long</div><p>the largest value</p></div>
 <div class="fn" id="statistics.mean"><div class="sig">static def <b>mean</b>(values: double[]): double</div><p>the arithmetic mean (average): sum / count</p></div>
+<div class="fn" id="statistics.mean-2"><div class="sig">static def <b>mean</b>(values: list&lt;double&gt;): double</div><p>the arithmetic mean (average)</p></div>
+<div class="fn" id="statistics.mean-3"><div class="sig">static def <b>mean</b>(values: list&lt;long&gt;): double</div><p>the arithmetic mean (average): a decimal, 2.5 for 2 and 3</p></div>
 <div class="fn" id="statistics.median"><div class="sig">static def <b>median</b>(values: double[]): double</div><p>The middle value of the sorted data; for an even count the mean of the two middle values: median of { 5, 1, 3 } is 3, of { 1, 2, 3, 4 } is 2.5.</p></div>
+<div class="fn" id="statistics.median-2"><div class="sig">static def <b>median</b>(values: list&lt;double&gt;): double</div><p>the middle value of the sorted data; for an even count the mean of the two middle values</p></div>
+<div class="fn" id="statistics.median-3"><div class="sig">static def <b>median</b>(values: list&lt;long&gt;): double</div><p>the middle value of the sorted data; for an even count the mean of the two middle values (a decimal)</p></div>
 <div class="fn" id="statistics.minimum"><div class="sig">static def <b>minimum</b>(values: double[]): double</div><p>the smallest value</p></div>
+<div class="fn" id="statistics.minimum-2"><div class="sig">static def <b>minimum</b>(values: list&lt;double&gt;): double</div><p>the smallest value</p></div>
+<div class="fn" id="statistics.minimum-3"><div class="sig">static def <b>minimum</b>(values: list&lt;long&gt;): long</div><p>the smallest value</p></div>
 <div class="fn" id="statistics.mode"><div class="sig">static def <b>mode</b>(values: double[]): double</div><p>The value that occurs most often. When several values share the highest count, the smallest of them is returned (so the result does not depend on the order of the data).</p></div>
+<div class="fn" id="statistics.mode-2"><div class="sig">static def <b>mode</b>(values: list&lt;double&gt;): double</div><p>the value that occurs most often; of several with the highest count, the smallest</p></div>
+<div class="fn" id="statistics.mode-3"><div class="sig">static def <b>mode</b>(values: list&lt;long&gt;): long</div><p>the value that occurs most often; of several with the highest count, the smallest</p></div>
 <div class="fn" id="statistics.percentile"><div class="sig">static def <b>percentile</b>(values: double[], p: double): double</div><p>The p-th percentile (0 &lt;= p &lt;= 100): the value below which p percent of the data lie. percentile(v, 50) is the median, 0 the minimum, 100 the maximum.</p>
 <p>Method: linear interpolation between closest ranks (the default of spreadsheets and NumPy). With the data sorted, the position is rank = p / 100 * (n - 1); the result lies between the values at floor(rank) and floor(rank) + 1, weighted by the fractional part.</p>
 <p>Throws illegal_argument_exception when p is outside 0 .. 100.</p></div>
+<div class="fn" id="statistics.percentile-2"><div class="sig">static def <b>percentile</b>(values: list&lt;double&gt;, p: double): double</div><p>the p-th percentile (0 &lt;= p &lt;= 100), interpolated between the closest ranks</p></div>
+<div class="fn" id="statistics.percentile-3"><div class="sig">static def <b>percentile</b>(values: list&lt;long&gt;, p: double): double</div><p>the p-th percentile (0 &lt;= p &lt;= 100), interpolated between the closest ranks</p></div>
 <div class="fn" id="statistics.range"><div class="sig">static def <b>range</b>(values: double[]): double</div><p>the spread: maximum - minimum</p></div>
+<div class="fn" id="statistics.range-2"><div class="sig">static def <b>range</b>(values: list&lt;double&gt;): double</div><p>the spread: maximum - minimum</p></div>
+<div class="fn" id="statistics.range-3"><div class="sig">static def <b>range</b>(values: list&lt;long&gt;): long</div><p>the spread: maximum - minimum</p></div>
 <div class="fn" id="statistics.sample_std_dev"><div class="sig">static def <b>sample_std_dev</b>(values: double[]): double</div><p>Sample standard deviation: the square root of sample_variance(). Throws illegal_argument_exception for fewer than 2 values.</p></div>
+<div class="fn" id="statistics.sample_std_dev-2"><div class="sig">static def <b>sample_std_dev</b>(values: list&lt;double&gt;): double</div><p>sample standard deviation; throws illegal_argument_exception for fewer than 2 values</p></div>
+<div class="fn" id="statistics.sample_std_dev-3"><div class="sig">static def <b>sample_std_dev</b>(values: list&lt;long&gt;): double</div><p>sample standard deviation; throws illegal_argument_exception for fewer than 2 values</p></div>
 <div class="fn" id="statistics.sample_variance"><div class="sig">static def <b>sample_variance</b>(values: double[]): double</div><p>Sample variance: sum((x - mean)^2) / (n - 1) (Bessel&#x27;s correction). Throws illegal_argument_exception for fewer than 2 values.</p></div>
+<div class="fn" id="statistics.sample_variance-2"><div class="sig">static def <b>sample_variance</b>(values: list&lt;double&gt;): double</div><p>sample variance: sum((x - mean)^2) / (n - 1); throws illegal_argument_exception for fewer than 2 values</p></div>
+<div class="fn" id="statistics.sample_variance-3"><div class="sig">static def <b>sample_variance</b>(values: list&lt;long&gt;): double</div><p>sample variance: sum((x - mean)^2) / (n - 1); throws illegal_argument_exception for fewer than 2 values</p></div>
 <div class="fn" id="statistics.sorted"><div class="sig">static def <b>sorted</b>(values: double[]): double[]</div><p>A sorted copy of the array, smallest value first.</p>
 <p>Algorithm: bottom-up merge sort (no recursion): runs of length 1, 2, 4 ... are merged pairwise between two buffers. O(n log n), stable. An empty array gives an empty array.</p></div>
 <div class="fn" id="statistics.std_dev"><div class="sig">static def <b>std_dev</b>(values: double[]): double</div><p>population standard deviation: the square root of variance()</p></div>
+<div class="fn" id="statistics.std_dev-2"><div class="sig">static def <b>std_dev</b>(values: list&lt;double&gt;): double</div><p>population standard deviation</p></div>
+<div class="fn" id="statistics.std_dev-3"><div class="sig">static def <b>std_dev</b>(values: list&lt;long&gt;): double</div><p>population standard deviation</p></div>
 <div class="fn" id="statistics.sum"><div class="sig">static def <b>sum</b>(values: double[]): double</div><p>The sum of all values.</p>
 <p>Algorithm: Kahan (compensated) summation - the rounding error of every addition is carried along and fed back, so adding many small numbers to a large one does not lose them. An empty array is allowed and gives 0.</p></div>
-<div class="fn" id="statistics.to_array"><div class="sig">static def <b>to_array</b>(values: list&lt;double_ref&gt;): double[]</div><p>The numbers of a list&lt;double&gt; as a native array, so list contents can be passed to the functions above. An empty list gives an empty array.</p></div>
+<div class="fn" id="statistics.sum-2"><div class="sig">static def <b>sum</b>(values: list&lt;double&gt;): double</div><p>the sum of all values (compensated, as for an array); 0 for an empty list</p></div>
+<div class="fn" id="statistics.sum-3"><div class="sig">static def <b>sum</b>(values: list&lt;long&gt;): long</div><p>the sum of all values, a whole number; 0 for an empty list</p></div>
+<div class="fn" id="statistics.to_array"><div class="sig">static def <b>to_array</b>(values: list&lt;double_ref&gt;): double[]</div><p>The numbers of a list of number objects (<code>list&lt;double_ref&gt;</code>) as an array. An empty list gives an empty array. (A <code>list&lt;double&gt;</code> or a <code>list&lt;long&gt;</code> needs no such step: the functions above take it.)</p></div>
 <div class="fn" id="statistics.variance"><div class="sig">static def <b>variance</b>(values: double[]): double</div><p>population variance: sum((x - mean)^2) / n</p></div>
+<div class="fn" id="statistics.variance-2"><div class="sig">static def <b>variance</b>(values: list&lt;double&gt;): double</div><p>population variance: sum((x - mean)^2) / n</p></div>
+<div class="fn" id="statistics.variance-3"><div class="sig">static def <b>variance</b>(values: list&lt;long&gt;): double</div><p>population variance: sum((x - mean)^2) / n</p></div>
 <div class="fn" id="statistics.z_score"><div class="sig">static def <b>z_score</b>(values: double[], value: double): double</div><p>How many standard deviations <code>value</code> lies above (positive) or below (negative) the mean of the data: (value - mean) / std_dev. Throws arithmetic_exception when all values are equal (std_dev is 0).</p></div>
+<div class="fn" id="statistics.z_score-2"><div class="sig">static def <b>z_score</b>(values: list&lt;double&gt;, value: double): double</div><p>how many standard deviations <code>value</code> lies above (positive) or below (negative) the mean</p></div>
+<div class="fn" id="statistics.z_score-3"><div class="sig">static def <b>z_score</b>(values: list&lt;long&gt;, value: double): double</div><p>how many standard deviations <code>value</code> lies above (positive) or below (negative) the mean</p></div>
 </div>
 </section>
 <section class="type" id="vector2">

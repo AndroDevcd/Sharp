@@ -188,30 +188,19 @@ std  def element_text(element: double) : string?
 std  def element_text(element: long) : string?
 std  def element_text(element: object?) : string?
 std  def list<T>.add_every(others: loopable<T>)
-std  def list<T>.any() : bool
 std  def list<T>.at_or(index: long, otherwise: T) : T
 std  def list<T>.at_or_null(index: long) : T?
-std  def list<T>.contains_all(others: loopable<T>) : bool
-std  def list<T>.count() : long
 std  def list<T>.count_of(element: T) : long
-std  def list<T>.distinct() : list<T>
 std  def list<T>.drop(count: long) : list<T>
 std  def list<T>.drop_last(count: long) : list<T>
 std  def list<T>.equals(other: list<T>) : bool
 std  def list<T>.fill(element: T)
-std  def list<T>.first_or_null() : T?
 std  def list<T>.insert_all(index: long, others: loopable<T>)
 std  def list<T>.intersect(others: loopable<T>) : list<T>
-std  def list<T>.is_not_empty() : bool
 std  def list<T>.iterator() : iterator<T>
-std  def list<T>.join_to_string(between: string) : string
-std  def list<T>.join_to_string(between: string, before: string, after: string) : string
 std  def list<T>.last_or_null() : T?
 std  def list<T>.minus(others: loopable<T>) : list<T>
 std  def list<T>.minus_one(element: T) : list<T>
-std  def list<T>.none() : bool
-std  def list<T>.only() : T
-std  def list<T>.only_or_null() : T?
 std  def list<T>.plus(others: loopable<T>) : list<T>
 std  def list<T>.plus_one(element: T) : list<T>
 std  def list<T>.random() : T
@@ -225,9 +214,7 @@ std  def list<T>.slice(from: long, to: long) : list<T>
 std  def list<T>.swap(first: long, second: long)
 std  def list<T>.take(count: long) : list<T>
 std  def list<T>.take_last(count: long) : list<T>
-std  def list<T>.to_list() : list<T>
 std  def list<T>.union(others: loopable<T>) : list<T>
-std  def list<T>.zip<R>(others: loopable<R>) : list<pair<T, R> >
 std  def list<double_ref>.average() : double
 std  def list<double_ref>.max() : double
 std  def list<double_ref>.min() : double
@@ -243,7 +230,21 @@ std  def list<long_ref>.sorted() : list<long_ref>
 std  def list<long_ref>.sum() : long
 std  def list<string>.sorted() : list<string>
 std  def list<string>.sorted_descending() : list<string>
-std  def list_of<T>(items: T[]?) : list<T>
+std  def list_of<T>(items: T...) : list<T>
+std  def loopable<T>.any() : bool
+std  def loopable<T>.contains_all(others: loopable<T>) : bool
+std  def loopable<T>.count() : long
+std  def loopable<T>.distinct() : list<T>
+std  def loopable<T>.first_or_null() : T?
+std  def loopable<T>.is_not_empty() : bool
+std  def loopable<T>.join(between: string) : string
+std  def loopable<T>.none() : bool
+std  def loopable<T>.only() : T
+std  def loopable<T>.only_or_null() : T?
+std  def loopable<T>.to_list() : list<T>
+std  def loopable<T>.zip<R>(others: loopable<R>) : list<pair<T, R> >
+std  def map_of<K, V>(pairs: pair<K, V>...) : hash_map<K, V>
+std  def pair<A, B>(first: A, second: B) : pair<A, B>
 std  def rand() : double
 std  def rand_bool(): bool
 std  def rand_bool(probability: double): bool
@@ -255,26 +256,26 @@ std  def rand_index(size: long): long
 std  def rand_int() : long
 std  def rand_int(min: long, max: long) : long
 std  def rand_permutation(count: long): long[]
-std  def rand_pick(values: double[]): double
-std  def rand_pick(values: list<string>): string
-std  def rand_pick_object(values: object[]): object
+std  def rand_pick<T>(values: T[], count: long = -1): T
+std  def rand_pick<T>(values: list<T>): T
 std  def rand_range(low: long, high: long): long
-std  def rand_shuffle(values: double[])
-std  def rand_shuffle_objects(values: object[])
+std  def rand_shuffle<T>(values: T[], count: long = -1)
+std  def rand_shuffle<T>(values: list<T>)
 std  def rand_string(length: long): string
 std  def rand_string(length: long, alphabet: string): string
 std  def rand_unit(): double
 std  def runtime_error() : runtime_exception
 std  def runtime_error(message: string?) : runtime_exception
+std  def set_of<T>(items: T...) : hash_set<T>
 std  def set_seed(seed: long)
 std  def todo(message: string?)
 std  deferred_init.deferred_init(get_value_fun: ()(T))
 std  deferred_init.value : T
 std  dictionary.def at(key: k) : v?
-std  dictionary.def at_or_default(key: k, fallback: v) : v
 std  dictionary.def clear()
 std  dictionary.def contains_key(key: k) : bool
 std  dictionary.def contains_value(wanted: v) : bool
+std  dictionary.def get_or(key: k, fallback: v) : v
 std  dictionary.def is_empty() : bool
 std  dictionary.def keys() : list<k>
 std  dictionary.def operator[](key: k) : v
@@ -311,12 +312,13 @@ std  double_ref.override def to_string() : string?
 std  error.public error(message : string?) -> base(message)
 std  exception.public exception(message : string?) -> base(message)
 std  flat_hash_map.public def at(key: k) : v?
-std  flat_hash_map.public def at_or_default(key: k, fallback: v) : v
 std  flat_hash_map.public def clear()
 std  flat_hash_map.public def contains_key(key: k) : bool
 std  flat_hash_map.public def entries() : list<map_entry<k, v> >
+std  flat_hash_map.public def get_or(key: k, fallback: v) : v
 std  flat_hash_map.public def is_empty() : bool
 std  flat_hash_map.public def keys() : list<k>
+std  flat_hash_map.public def operator[](key: k) : v
 std  flat_hash_map.public def put(key: k, value: v) : bool
 std  flat_hash_map.public def put_if_absent(key: k, value: v) : bool
 std  flat_hash_map.public def remove(key: k) : bool
@@ -330,12 +332,13 @@ std  hash_map.def clear()
 std  hash_map.def set_threshold(threshold: double)
 std  hash_map.override def to_string() : string?
 std  hash_map.public def at(key: k) : v?
-std  hash_map.public def at_or_default(key: k, fallback: v) : v
 std  hash_map.public def contains_key(key: k) : bool
 std  hash_map.public def contains_value(wanted: v) : bool
 std  hash_map.public def entries() : list<map_entry<k, v> >
+std  hash_map.public def get_or(key: k, fallback: v) : v
 std  hash_map.public def is_empty() : bool
 std  hash_map.public def keys() : list<k>
+std  hash_map.public def operator[](key: k) : v
 std  hash_map.public def put(key: k, value: v) : bool
 std  hash_map.public def put_all(other: hash_map<k, v>)
 std  hash_map.public def put_if_absent(key: k, value: v) : bool
@@ -350,12 +353,13 @@ std  hash_table.def clear()
 std  hash_table.def set_threshold(threshold: double)
 std  hash_table.override def to_string() : string?
 std  hash_table.public def at(key: k) : v?
-std  hash_table.public def at_or_default(key: k, fallback: v) : v
 std  hash_table.public def contains_key(key: k) : bool
 std  hash_table.public def contains_value(wanted: v) : bool
 std  hash_table.public def entries() : list<map_entry<k, v> >
+std  hash_table.public def get_or(key: k, fallback: v) : v
 std  hash_table.public def is_empty() : bool
 std  hash_table.public def keys() : list<k>
+std  hash_table.public def operator[](key: k) : v
 std  hash_table.public def put(key: k, value: v) : bool
 std  hash_table.public def put_if_absent(key: k, value: v) : bool
 std  hash_table.public def remove(key: k) : bool
@@ -368,56 +372,20 @@ std  hash_table.public hash_table(capacity: int_ref)
 std  illegal_argument_exception.public illegal_argument_exception(message : string?) -> base(message)
 std  illegal_state_exception.public illegal_state_exception(message : string?) -> base(message)
 std  incompatible_class_exception.public incompatible_class_exception(message : string?) -> base(message)
-std  inline def list<T>.all(wanted: (T)(bool)) : bool
-std  inline def list<T>.any(wanted: (T)(bool)) : bool
-std  inline def list<T>.associate_by<K>(key: (T)(K)) : linked_hash_map<K, T>
-std  inline def list<T>.associate_with<V>(value: (T)(V)) : linked_hash_map<T, V>
-std  inline def list<T>.average_of(number: (T)(double)) : double
 std  inline def list<T>.binary_search(key: T, compare: (T, T)(double)) : long
-std  inline def list<T>.count(wanted: (T)(bool)) : long
-std  inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int_ref>
-std  inline def list<T>.distinct_by<K>(key: (T)(K)) : list<T>
 std  inline def list<T>.drop_last_while(unwanted: (T)(bool)) : list<T>
 std  inline def list<T>.drop_while(unwanted: (T)(bool)) : list<T>
-std  inline def list<T>.filter(wanted: (T)(bool)) : list<T>
 std  inline def list<T>.filter_indexed(wanted: (long, T)(bool)) : list<T>
-std  inline def list<T>.filter_not(unwanted: (T)(bool)) : list<T>
-std  inline def list<T>.find(wanted: (T)(bool)) : T?
 std  inline def list<T>.find_last(wanted: (T)(bool)) : T?
-std  inline def list<T>.first(wanted: (T)(bool)) : T
-std  inline def list<T>.first_not_null_of<R>(made_of: (T)(R?)) : R?
-std  inline def list<T>.first_or_null(wanted: (T)(bool)) : T?
-std  inline def list<T>.flat_map<R>(made_of: (T)(list<R>)) : list<R>
-std  inline def list<T>.fold<R>(start: R, next: (R, T)(R)) : R
 std  inline def list<T>.fold_right<R>(start: R, next: (T, R)(R)) : R
-std  inline def list<T>.for_each(action: (T)())
 std  inline def list<T>.for_each_indexed(action: (long, T)())
-std  inline def list<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> >
 std  inline def list<T>.index_of_first(wanted: (T)(bool)) : long
 std  inline def list<T>.index_of_last(wanted: (T)(bool)) : long
 std  inline def list<T>.is_sorted_by(number: (T)(double)) : bool
 std  inline def list<T>.is_sorted_with(compare: (T, T)(double)) : bool
-std  inline def list<T>.join_to_string(between: string, shown: (T)(string)) : string
 std  inline def list<T>.last(wanted: (T)(bool)) : T
 std  inline def list<T>.last_or_null(wanted: (T)(bool)) : T?
-std  inline def list<T>.map<R>(made_of: (T)(R)) : list<R>
 std  inline def list<T>.map_indexed<R>(made_of: (long, T)(R)) : list<R>
-std  inline def list<T>.map_not_null<R>(made_of: (T)(R?)) : list<R>
-std  inline def list<T>.max_by(number: (T)(double)) : T
-std  inline def list<T>.max_by_or_null(number: (T)(double)) : T?
-std  inline def list<T>.max_of(number: (T)(double)) : double
-std  inline def list<T>.max_with_or_null(compare: (T, T)(double)) : T?
-std  inline def list<T>.min_by(number: (T)(double)) : T
-std  inline def list<T>.min_by_or_null(number: (T)(double)) : T?
-std  inline def list<T>.min_of(number: (T)(double)) : double
-std  inline def list<T>.min_with_or_null(compare: (T, T)(double)) : T?
-std  inline def list<T>.none(wanted: (T)(bool)) : bool
-std  inline def list<T>.only_or_null(wanted: (T)(bool)) : T?
-std  inline def list<T>.ordered_by_number(number: (T)(double), backwards: bool) : list<T>
-std  inline def list<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T>
-std  inline def list<T>.partition(wanted: (T)(bool)) : two_lists<T>
-std  inline def list<T>.reduce(next: (T, T)(T)) : T
-std  inline def list<T>.reduce_or_null(next: (T, T)(T)) : T?
 std  inline def list<T>.remove_all(unwanted: (T)(bool)) : long
 std  inline def list<T>.retain_all(wanted: (T)(bool)) : long
 std  inline def list<T>.running_fold<R>(start: R, next: (R, T)(R)) : list<R>
@@ -425,14 +393,50 @@ std  inline def list<T>.running_reduce(next: (T, T)(T)) : list<T>
 std  inline def list<T>.sort_by(number: (T)(double))
 std  inline def list<T>.sort_by_descending(number: (T)(double))
 std  inline def list<T>.sort_by_text(text: (T)(string))
-std  inline def list<T>.sorted_by(number: (T)(double)) : list<T>
-std  inline def list<T>.sorted_by_descending(number: (T)(double)) : list<T>
-std  inline def list<T>.sorted_by_text(text: (T)(string)) : list<T>
-std  inline def list<T>.sorted_by_text_descending(text: (T)(string)) : list<T>
-std  inline def list<T>.sorted_with(compare: (T, T)(double)) : list<T>
-std  inline def list<T>.sum_of(number: (T)(double)) : double
 std  inline def list<T>.take_last_while(wanted: (T)(bool)) : list<T>
 std  inline def list<T>.take_while(wanted: (T)(bool)) : list<T>
+std  inline def loopable<T>.all(wanted: (T)(bool)) : bool
+std  inline def loopable<T>.any(wanted: (T)(bool)) : bool
+std  inline def loopable<T>.associate_by<K>(key: (T)(K)) : linked_hash_map<K, T>
+std  inline def loopable<T>.associate_with<V>(value: (T)(V)) : linked_hash_map<T, V>
+std  inline def loopable<T>.average_of(number: (T)(double)) : double
+std  inline def loopable<T>.count(wanted: (T)(bool)) : long
+std  inline def loopable<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int_ref>
+std  inline def loopable<T>.distinct_by<K>(key: (T)(K)) : list<T>
+std  inline def loopable<T>.filter(wanted: (T)(bool)) : list<T>
+std  inline def loopable<T>.filter_not(unwanted: (T)(bool)) : list<T>
+std  inline def loopable<T>.find(wanted: (T)(bool)) : T?
+std  inline def loopable<T>.first(wanted: (T)(bool)) : T
+std  inline def loopable<T>.first_not_null_of<R>(made_of: (T)(R?)) : R?
+std  inline def loopable<T>.first_or_null(wanted: (T)(bool)) : T?
+std  inline def loopable<T>.flat_map<R>(made_of: (T)(list<R>)) : list<R>
+std  inline def loopable<T>.fold<R>(start: R, next: (R, T)(R)) : R
+std  inline def loopable<T>.for_each(action: (T)())
+std  inline def loopable<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> >
+std  inline def loopable<T>.join(between: string, shown: (T)(string)) : string
+std  inline def loopable<T>.map<R>(made_of: (T)(R)) : list<R>
+std  inline def loopable<T>.map_not_null<R>(made_of: (T)(R?)) : list<R>
+std  inline def loopable<T>.max_by(number: (T)(double)) : T
+std  inline def loopable<T>.max_by_or_null(number: (T)(double)) : T?
+std  inline def loopable<T>.max_of(number: (T)(double)) : double
+std  inline def loopable<T>.max_with_or_null(compare: (T, T)(double)) : T?
+std  inline def loopable<T>.min_by(number: (T)(double)) : T
+std  inline def loopable<T>.min_by_or_null(number: (T)(double)) : T?
+std  inline def loopable<T>.min_of(number: (T)(double)) : double
+std  inline def loopable<T>.min_with_or_null(compare: (T, T)(double)) : T?
+std  inline def loopable<T>.none(wanted: (T)(bool)) : bool
+std  inline def loopable<T>.only_or_null(wanted: (T)(bool)) : T?
+std  inline def loopable<T>.ordered_by_number(number: (T)(double), backwards: bool) : list<T>
+std  inline def loopable<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T>
+std  inline def loopable<T>.partition(wanted: (T)(bool)) : two_lists<T>
+std  inline def loopable<T>.reduce(next: (T, T)(T)) : T
+std  inline def loopable<T>.reduce_or_null(next: (T, T)(T)) : T?
+std  inline def loopable<T>.sorted_by(number: (T)(double)) : list<T>
+std  inline def loopable<T>.sorted_by_descending(number: (T)(double)) : list<T>
+std  inline def loopable<T>.sorted_by_text(text: (T)(string)) : list<T>
+std  inline def loopable<T>.sorted_by_text_descending(text: (T)(string)) : list<T>
+std  inline def loopable<T>.sorted_with(compare: (T, T)(double)) : list<T>
+std  inline def loopable<T>.sum_of(number: (T)(double)) : double
 std  int_ref.int_ref(i : int_ref) -> base(i.value)
 std  int_ref.int_ref(initial_val : char) -> base(initial_val)
 std  int_ref.int_ref(initial_val : double) -> base(initial_val)
@@ -1135,12 +1139,11 @@ std  seeded_random.def next_string(length: long): string
 std  seeded_random.def next_string(length: long, alphabet: string): string
 std  seeded_random.def next_u32(): long
 std  seeded_random.def permutation(count: long): long[]
-std  seeded_random.def pick(values: double[]): double
-std  seeded_random.def pick(values: list<string>): string
-std  seeded_random.def pick_object(values: object[]): object
+std  seeded_random.def pick<T>(values: T[], count: long = -1): T
+std  seeded_random.def pick<T>(values: list<T>): T
 std  seeded_random.def seed(seed_value: double)
-std  seeded_random.def shuffle(values: double[])
-std  seeded_random.def shuffle_objects(values: object[])
+std  seeded_random.def shuffle<T>(values: T[], count: long = -1)
+std  seeded_random.def shuffle<T>(values: list<T>)
 std  seeded_random.seeded_random()
 std  seeded_random.seeded_random(seed_value: double)
 std  short_ref.short_ref(i : short_ref) -> base(i.value)
@@ -1452,6 +1455,20 @@ std.cache  ring_buffer.def pop() : t?
 std.cache  ring_buffer.def push(item: t) : bool
 std.cache  ring_buffer.def size() : long
 std.cache  ring_buffer.ring_buffer(capacity: long, overwrite_oldest: bool)
+std.cache.cached  cache_store.def close()
+std.cache.cached  cache_store.def retrieve(key: string) : t?
+std.cache.cached  cache_store.def store(key: string, value: t)
+std.cache.cached  cache_window.cache_window(timeout: long)
+std.cache.cached  cache_window.def is_over() : bool
+std.cache.cached  cache_window.def open()
+std.cache.cached  cached_generator.override def write(target: declared, code: generated_code)
+std.cache.cached  class cache_store<t>
+std.cache.cached  class cache_window
+std.cache.cached  class cached_generator
+std.cache.cached  class default_cache_store<t>
+std.cache.cached  default_cache_store.override def close()
+std.cache.cached  default_cache_store.override def retrieve(key: string) : t?
+std.cache.cached  default_cache_store.override def store(key: string, value: t)
 std.collections  array_iterator.array_iterator(items: T[]?)
 std.collections  array_iterator.array_iterator(items: T[]?, from: long, to: long)
 std.collections  array_iterator.def remaining() : long
@@ -1593,17 +1610,18 @@ std.collections  iterable.def iterator() : iterator<T>
 std.collections  iterator.def has_next() : bool
 std.collections  iterator.def next() : T
 std.collections  linked_hash_map.def at(key: K) : V?
-std.collections  linked_hash_map.def at_or_default(key: K, fallback: V) : V
 std.collections  linked_hash_map.def clear()
 std.collections  linked_hash_map.def contains_key(key: K) : bool
 std.collections  linked_hash_map.def contains_value(wanted: V) : bool
 std.collections  linked_hash_map.def entries() : list<map_entry<K, V> >
 std.collections  linked_hash_map.def first_key() : K
+std.collections  linked_hash_map.def get_or(key: K, fallback: V) : V
 std.collections  linked_hash_map.def is_empty() : bool
 std.collections  linked_hash_map.def key_array() : K[]
 std.collections  linked_hash_map.def key_iterator() : iterator<K>
 std.collections  linked_hash_map.def keys() : list<K>
 std.collections  linked_hash_map.def last_key() : K
+std.collections  linked_hash_map.def operator[](key: K) : V
 std.collections  linked_hash_map.def put(key: K, value: V) : bool
 std.collections  linked_hash_map.def put_all(other: linked_hash_map<K, V>)
 std.collections  linked_hash_map.def put_if_absent(key: K, value: V) : bool
@@ -1710,7 +1728,6 @@ std.collections  stack.override def iterator() : iterator<T>
 std.collections  stack.override def to_string() : string?
 std.collections  stack.stack()
 std.collections  tree_map.def at(key: K) : V?
-std.collections  tree_map.def at_or_default(key: K, fallback: V) : V
 std.collections  tree_map.def ceiling_key(key: K) : K?
 std.collections  tree_map.def clear()
 std.collections  tree_map.def comparison() : (K, K)(double)
@@ -1721,6 +1738,7 @@ std.collections  tree_map.def entries() : list<map_entry<K, V> >
 std.collections  tree_map.def first_entry() : map_entry<K, V>?
 std.collections  tree_map.def first_key() : K
 std.collections  tree_map.def floor_key(key: K) : K?
+std.collections  tree_map.def get_or(key: K, fallback: V) : V
 std.collections  tree_map.def head_map(to: K) : tree_map<K, V>
 std.collections  tree_map.def height() : long
 std.collections  tree_map.def higher_key(key: K) : K?
@@ -1730,6 +1748,7 @@ std.collections  tree_map.def keys() : list<K>
 std.collections  tree_map.def last_entry() : map_entry<K, V>?
 std.collections  tree_map.def last_key() : K
 std.collections  tree_map.def lower_key(key: K) : K?
+std.collections  tree_map.def operator[](key: K) : V
 std.collections  tree_map.def poll_first() : map_entry<K, V>
 std.collections  tree_map.def poll_last() : map_entry<K, V>
 std.collections  tree_map.def put(key: K, value: V) : bool
@@ -2861,6 +2880,7 @@ std.data  class cbor
 std.data  class cbor_exception
 std.data  class cbor_reader
 std.data  class cbor_writer
+std.data  class csv
 std.data  class csv_exception
 std.data  class csv_reader
 std.data  class csv_row
@@ -2905,6 +2925,9 @@ std.data  class xml_document
 std.data  class xml_element
 std.data  class xml_reader
 std.data  class xml_writer
+std.data  csv.static def read<t>(source: file, separator: char = "", quote: char = "", trim: bool = false, skip_empty_lines: bool = true, header: bool = true) : list<t>
+std.data  csv.static def rows(source: file, separator: char = "", quote: char = "", trim: bool = false, skip_empty_lines: bool = true, header: bool = true) : list<csv_row>
+std.data  csv.static def write<t>(target: file, items: list<t>, separator: char = "", quote: char = "", header: bool = true)
 std.data  csv_exception.column : long
 std.data  csv_exception.line : long
 std.data  csv_exception.public csv_exception(message: string) -> base(message)
@@ -2934,6 +2957,8 @@ std.data  csv_row.def column_index(name: string) : long
 std.data  csv_row.def field(name: string) : string
 std.data  csv_row.def fields() : list<string>
 std.data  csv_row.def has_field(name: string) : bool
+std.data  csv_row.def operator[](index: long) : string
+std.data  csv_row.def operator[](name: string) : string
 std.data  csv_row.def size() : long
 std.data  csv_row.override def to_string() : string?
 std.data  csv_writer.csv_writer()
@@ -3049,6 +3074,7 @@ std.data  json_output.def next_item()
 std.data  json_output.def next_name(name: string)
 std.data  json_output.def nothing()
 std.data  json_output.def number(value: double)
+std.data  json_output.def number(value: long)
 std.data  json_output.def raw(piece: string)
 std.data  json_output.def text(value: string)
 std.data  json_output.json_output()
@@ -3077,17 +3103,21 @@ std.data  json_reader.def next_item() : bool
 std.data  json_reader.def next_member() : bool
 std.data  json_reader.def next_member_among(names: string[], guess: long) : long
 std.data  json_reader.def number() : double
+std.data  json_reader.def read_a_whole_number() : bool
 std.data  json_reader.def skip()
 std.data  json_reader.def take_null() : bool
 std.data  json_reader.def text() : string
+std.data  json_reader.def whole_number() : long
 std.data  json_reader.json_reader(text: string)
 std.data  json_value.def add(value: json_value?) : json_value
 std.data  json_value.def add_bool(value: bool) : json_value
 std.data  json_value.def add_null() : json_value
 std.data  json_value.def add_number(value: double) : json_value
+std.data  json_value.def add_number(value: long) : json_value
 std.data  json_value.def add_string(value: string) : json_value
 std.data  json_value.def as_bool() : bool
-std.data  json_value.def as_int() : double
+std.data  json_value.def as_int() : int
+std.data  json_value.def as_long() : long
 std.data  json_value.def as_number() : double
 std.data  json_value.def as_string() : string
 std.data  json_value.def at(index: long) : json_value
@@ -3106,17 +3136,22 @@ std.data  json_value.def is_null() : bool
 std.data  json_value.def is_number() : bool
 std.data  json_value.def is_object() : bool
 std.data  json_value.def is_string() : bool
+std.data  json_value.def is_whole_number() : bool
 std.data  json_value.def key_at(index: long) : string
 std.data  json_value.def keys() : list<string>
 std.data  json_value.def kind() : long
 std.data  json_value.def kind_name() : string
+std.data  json_value.def long_or(name: string, fallback: long) : long
 std.data  json_value.def member(name: string) : json_value
 std.data  json_value.def number_or(name: string, fallback: double) : double
+std.data  json_value.def operator[](index: long) : json_value
+std.data  json_value.def operator[](name: string) : json_value
 std.data  json_value.def put(name: string, value: json_value?) : json_value
 std.data  json_value.def put_at(index: long, value: json_value?) : json_value
 std.data  json_value.def put_bool(name: string, value: bool) : json_value
 std.data  json_value.def put_null(name: string) : json_value
 std.data  json_value.def put_number(name: string, value: double) : json_value
+std.data  json_value.def put_number(name: string, value: long) : json_value
 std.data  json_value.def put_string(name: string, value: string) : json_value
 std.data  json_value.def remove(name: string) : bool
 std.data  json_value.def remove_at(index: long) : json_value
@@ -3131,12 +3166,14 @@ std.data  json_value.kind_null : long
 std.data  json_value.kind_number : long
 std.data  json_value.kind_object : long
 std.data  json_value.kind_string : long
+std.data  json_value.override def get_elements() : json_value[]?
 std.data  json_value.override def to_string() : string?
 std.data  json_value.static def new_array() : json_value
 std.data  json_value.static def new_object() : json_value
 std.data  json_value.static def of_bool(value: bool) : json_value
 std.data  json_value.static def of_null() : json_value
 std.data  json_value.static def of_number(value: double) : json_value
+std.data  json_value.static def of_number(value: long) : json_value
 std.data  json_value.static def of_string(value: string) : json_value
 std.data  json_writer.def set_ascii_only(enabled: bool) : json_writer
 std.data  json_writer.def set_indent(spaces: long) : json_writer
@@ -3146,6 +3183,7 @@ std.data  json_writer.def write_file(value: json_value, target: file)
 std.data  json_writer.static def quote(text: string) : string
 std.data  json_writer.static def to_compact(value: json_value) : string
 std.data  json_writer.static def to_pretty(value: json_value) : string
+std.data  json_writer.static def write_whole(buf: char_buffer, whole: long)
 std.data  msgpack.static def decode(bytes: char[]) : json_value
 std.data  msgpack.static def decode_all(bytes: char[]) : list<json_value>
 std.data  msgpack.static def encode(value: json_value) : char[]
@@ -3224,18 +3262,20 @@ std.data  sql_exception.public sql_exception(message : string?) -> base(message)
 std.data  sql_row.def bytes(name: string) : char[]?
 std.data  sql_row.def bytes_at(index: long) : char[]?
 std.data  sql_row.def flag(name: string) : bool
+std.data  sql_row.def float(name: string) : double
+std.data  sql_row.def float_at(index: long) : double
 std.data  sql_row.def has(name: string) : bool
+std.data  sql_row.def integer(name: string) : long
+std.data  sql_row.def integer_at(index: long) : long
 std.data  sql_row.def is_null(name: string) : bool
 std.data  sql_row.def is_null_at(index: long) : bool
 std.data  sql_row.def name_at(index: long) : string
-std.data  sql_row.def number(name: string) : double
-std.data  sql_row.def number_at(index: long) : double
+std.data  sql_row.def operator[](index: long) : string
+std.data  sql_row.def operator[](name: string) : string
 std.data  sql_row.def size() : long
 std.data  sql_row.def text(name: string) : string
 std.data  sql_row.def text_at(index: long) : string
 std.data  sql_row.def to_json() : json_value
-std.data  sql_row.def whole(name: string) : long
-std.data  sql_row.def whole_at(index: long) : long
 std.data  sql_row.override def to_string() : string?
 std.data  sql_row.sql_row(names: string[], cells: sql_value[])
 std.data  sql_statement.def all<t>() : list<t>
@@ -3243,7 +3283,8 @@ std.data  sql_statement.def columns() : string[]
 std.data  sql_statement.def each(work: (sql_row)())
 std.data  sql_statement.def first<t>() : t?
 std.data  sql_statement.def first_row() : sql_row?
-std.data  sql_statement.def number() : double
+std.data  sql_statement.def float() : double
+std.data  sql_statement.def integer() : long
 std.data  sql_statement.def parameter_names() : string[]
 std.data  sql_statement.def rows() : list<sql_row>
 std.data  sql_statement.def run() : long
@@ -3411,6 +3452,14 @@ std.di  replacements.static def forget_kept()
 std.di  replacements.static def keep<t>(definition: long, real: t)
 std.di  replacements.static def kept_one<t>(definition: long) : t?
 std.di  replacements.static def put<t>(stand_in: t)
+std.generate  annotation_written.annotation_written(full_name: string, name: string, values: string)
+std.generate  annotation_written.changes_result : bool
+std.generate  annotation_written.def full_text() : string
+std.generate  annotation_written.def text() : string
+std.generate  annotation_written.full_name : string
+std.generate  annotation_written.name : string
+std.generate  annotation_written.values : string
+std.generate  class annotation_written
 std.generate  class declared
 std.generate  class declared_field
 std.generate  class declared_function
@@ -3418,6 +3467,7 @@ std.generate  class declared_parameter
 std.generate  class declared_type
 std.generate  class generated_code
 std.generate  class generator<t>
+std.generate  class wrap_layer
 std.generate  class written_function
 std.generate  class written_parameter
 std.generate  class written_values
@@ -3471,6 +3521,7 @@ std.generate  declared_field.is_static : bool
 std.generate  declared_field.name : string
 std.generate  declared_field.type : declared_type
 std.generate  declared_function.declared_function(name: string, result: declared_type?, marks: long, mirror: function_info?)
+std.generate  declared_function.def annotated(full_name: string, name: string, values: string) : declared_function
 std.generate  declared_function.def class_of<x>(value: string) : declared?
 std.generate  declared_function.def classes_of<x>(value: string) : list<declared>
 std.generate  declared_function.def find<x>() : x?
@@ -3489,6 +3540,7 @@ std.generate  declared_function.mirror : function_info?
 std.generate  declared_function.name : string
 std.generate  declared_function.parameters : list<declared_parameter>
 std.generate  declared_function.result : declared_type?
+std.generate  declared_function.written_annotations : list<annotation_written>
 std.generate  declared_parameter.declared_parameter(name: string, type: declared_type, mirror: parameter_info?)
 std.generate  declared_parameter.def class_of<x>(value: string) : declared?
 std.generate  declared_parameter.def classes_of<x>(value: string) : list<declared>
@@ -3536,9 +3588,13 @@ std.generate  def declared.refuse_stable(code: generated_code, writer: string, a
 std.generate  def declared.refuse_type_parameters(code: generated_code, writer: string) : bool
 std.generate  def declared.short_type() : string
 std.generate  def declared_function.argument_list() : string
+std.generate  def declared_function.companion_name() : string
 std.generate  def declared_function.gives_nothing() : bool
+std.generate  def declared_function.inner_layer_name(annotation: string) : string
 std.generate  def declared_function.internal_name(wanted: string) : string
 std.generate  def declared_function.internal_prefix() : string
+std.generate  def declared_function.layer<x>(target: declared) : wrap_layer?
+std.generate  def declared_function.layers() : list<annotation_written>
 std.generate  def declared_function.parameter_list() : string
 std.generate  def declared_function.signature() : string
 std.generate  def declared_type.is_any_number() : bool
@@ -3551,6 +3607,7 @@ std.generate  def declared_type.plain_source() : string
 std.generate  def declared_type.short_name() : string
 std.generate  def declared_type.shown() : string
 std.generate  def declared_type.value() : declared_type?
+std.generate  def generated_code.add_layer(target: declared, body: string)
 std.generate  def generated_code.add_to(target: declared, written_by: string, body: string)
 std.generate  def generated_code.error_at(target: declared, field: declared_field, message: string)
 std.generate  def generated_code.error_at(target: declared, function: declared_function, message: string)
@@ -3579,6 +3636,11 @@ std.generate  inline def declared_type.is_list() : bool
 std.generate  inline def declared_type.is_map() : bool
 std.generate  inline def or_default(value: string, fallback: string) : string
 std.generate  interface generator_steps
+std.generate  wrap_layer.comment : string
+std.generate  wrap_layer.head : string
+std.generate  wrap_layer.is_first : bool
+std.generate  wrap_layer.name : string
+std.generate  wrap_layer.next : string
 std.generate  written_function.def reference() : string
 std.generate  written_function.def with_parameter(name: string, type: declared_type) : written_function
 std.generate  written_function.def with_result(type: declared_type) : written_function
@@ -6464,6 +6526,7 @@ std.io  class embedded_files
 std.io  class embedded_fs
 std.io  class file
 std.io  class file_change
+std.io  class file_lines
 std.io  class file_natives
 std.io  class file_reader
 std.io  class file_stream
@@ -6609,6 +6672,12 @@ std.io  file_change.file_change(path: string, kind: string)
 std.io  file_change.kind : string
 std.io  file_change.override def to_string() : string?
 std.io  file_change.path : string
+std.io  file_lines.def close()
+std.io  file_lines.def for_each(action: (string)()) : long
+std.io  file_lines.def is_open() : bool
+std.io  file_lines.def next() : string?
+std.io  file_lines.file_lines(source: file)
+std.io  file_lines.override def get_elements() : string[]?
 std.io  file_natives.access_execute : long
 std.io  file_natives.access_read : long
 std.io  file_natives.access_write : long
@@ -7029,8 +7098,10 @@ std.io  thread.public def unsuspend_and_wait() : thread_result
 std.io  thread.public static def current() := vm.current_thread()
 std.io  thread.public static def exit(code : long)
 std.io  thread.public static def sleep(mills_time : double)
+std.io  thread.public static def sleep(time : duration)
 std.io  thread.public static def sleep_micros(micros : long)
 std.io  thread.public static def sleep_real(mills_time : double)
+std.io  thread.public static def start(name: string = "", daemon: bool = false, block: ()()) : thread
 std.io  thread.public static def yield() := vm.thread_yield()
 std.io  thread.public thread(name : string, daemon: long, main: (object[])(int))
 std.io  thread.public thread(name : string, daemon: long, main: (object[])(int), stack_size : long)
@@ -7134,6 +7205,7 @@ std.io.console  console_hal.override def write(text: char[]?, line_end: bool, to
 std.io.console  console_line_end.after_return : long
 std.io.console  def eprint(data: char[])
 std.io.console  def eprint(data: double)
+std.io.console  def eprint(data: long)
 std.io.console  def eprint(flag: bool)
 std.io.console  def eprint(o: printable?)
 std.io.console  def eprint(str: string)
@@ -7142,6 +7214,7 @@ std.io.console  def eprintln(data: char[])
 std.io.console  def eprintln(data: double)
 std.io.console  def eprintln(data: double[])
 std.io.console  def eprintln(data: int[])
+std.io.console  def eprintln(data: long)
 std.io.console  def eprintln(data: long[])
 std.io.console  def eprintln(data: short[])
 std.io.console  def eprintln(data: uchar[])
@@ -7158,6 +7231,7 @@ std.io.console  def key_waiting() : bool
 std.io.console  def nano_time() : long
 std.io.console  def print(data: char[])
 std.io.console  def print(data: double)
+std.io.console  def print(data: long)
 std.io.console  def print(flag: bool)
 std.io.console  def print(o: printable?)
 std.io.console  def print(str: string)
@@ -7166,6 +7240,7 @@ std.io.console  def println(data: char[])
 std.io.console  def println(data: double)
 std.io.console  def println(data: double[])
 std.io.console  def println(data: int[])
+std.io.console  def println(data: long)
 std.io.console  def println(data: long[])
 std.io.console  def println(data: short[])
 std.io.console  def println(data: uchar[])
@@ -7222,6 +7297,7 @@ std.io.coroutines  coroutine_scope.def launch(task: coroutine_body) : job
 std.io.coroutines  coroutine_scope.def launch<s base object>(state: s, block: (s)()) : job
 std.io.coroutines  coroutine_scope.static def supervisor() : coroutine_scope
 std.io.coroutines  coroutine_scope.static def supervisor(where: coroutine_dispatcher) : coroutine_scope
+std.io.coroutines  def await_all<t>(items: deferred<t>[]) : list<t>
 std.io.coroutines  def await_waiter(w: waiter, ms: double) : long
 std.io.coroutines  def check_scope_nesting(bit: double, name: string)
 std.io.coroutines  def close_scope(scope_job: job, error: throwable?, cancellation: long)
@@ -7670,6 +7746,7 @@ std.json  class json_of<t>
 std.json  class json_schema_parts
 std.json  json_generator.override def on_written(all: list<declared>, code: generated_code)
 std.json  json_generator.override def write(target: declared, code: generated_code)
+std.json  json_numbers.static def read_long(from: json_reader, entry: string) : long
 std.json  json_numbers.static def whole(value: double, type: string, entry: string) : double
 std.json  json_of.static def read(from: json_reader) : t
 std.json  json_of.static def schema() : string
@@ -8667,25 +8744,61 @@ std.math  rect.width : double
 std.math  rect.x : double
 std.math  rect.y : double
 std.math  statistics.static def correlation(xs: double[], ys: double[]): double
-std.math  statistics.static def count(values: double[]): double
+std.math  statistics.static def correlation(xs: list<double>, ys: list<double>): double
+std.math  statistics.static def correlation(xs: list<long>, ys: list<long>): double
+std.math  statistics.static def count(values: double[]): long
+std.math  statistics.static def count(values: list<double>): long
+std.math  statistics.static def count(values: list<long>): long
 std.math  statistics.static def covariance(xs: double[], ys: double[]): double
+std.math  statistics.static def covariance(xs: list<double>, ys: list<double>): double
+std.math  statistics.static def covariance(xs: list<long>, ys: list<long>): double
 std.math  statistics.static def geometric_mean(values: double[]): double
+std.math  statistics.static def geometric_mean(values: list<double>): double
+std.math  statistics.static def geometric_mean(values: list<long>): double
 std.math  statistics.static def harmonic_mean(values: double[]): double
+std.math  statistics.static def harmonic_mean(values: list<double>): double
+std.math  statistics.static def harmonic_mean(values: list<long>): double
 std.math  statistics.static def maximum(values: double[]): double
+std.math  statistics.static def maximum(values: list<double>): double
+std.math  statistics.static def maximum(values: list<long>): long
 std.math  statistics.static def mean(values: double[]): double
+std.math  statistics.static def mean(values: list<double>): double
+std.math  statistics.static def mean(values: list<long>): double
 std.math  statistics.static def median(values: double[]): double
+std.math  statistics.static def median(values: list<double>): double
+std.math  statistics.static def median(values: list<long>): double
 std.math  statistics.static def minimum(values: double[]): double
+std.math  statistics.static def minimum(values: list<double>): double
+std.math  statistics.static def minimum(values: list<long>): long
 std.math  statistics.static def mode(values: double[]): double
+std.math  statistics.static def mode(values: list<double>): double
+std.math  statistics.static def mode(values: list<long>): long
 std.math  statistics.static def percentile(values: double[], p: double): double
+std.math  statistics.static def percentile(values: list<double>, p: double): double
+std.math  statistics.static def percentile(values: list<long>, p: double): double
 std.math  statistics.static def range(values: double[]): double
+std.math  statistics.static def range(values: list<double>): double
+std.math  statistics.static def range(values: list<long>): long
 std.math  statistics.static def sample_std_dev(values: double[]): double
+std.math  statistics.static def sample_std_dev(values: list<double>): double
+std.math  statistics.static def sample_std_dev(values: list<long>): double
 std.math  statistics.static def sample_variance(values: double[]): double
+std.math  statistics.static def sample_variance(values: list<double>): double
+std.math  statistics.static def sample_variance(values: list<long>): double
 std.math  statistics.static def sorted(values: double[]): double[]
 std.math  statistics.static def std_dev(values: double[]): double
+std.math  statistics.static def std_dev(values: list<double>): double
+std.math  statistics.static def std_dev(values: list<long>): double
 std.math  statistics.static def sum(values: double[]): double
+std.math  statistics.static def sum(values: list<double>): double
+std.math  statistics.static def sum(values: list<long>): long
 std.math  statistics.static def to_array(values: list<double_ref>): double[]
 std.math  statistics.static def variance(values: double[]): double
+std.math  statistics.static def variance(values: list<double>): double
+std.math  statistics.static def variance(values: list<long>): double
 std.math  statistics.static def z_score(values: double[], value: double): double
+std.math  statistics.static def z_score(values: list<double>, value: double): double
+std.math  statistics.static def z_score(values: list<long>, value: double): double
 std.math  vector2.def abs(): vector2
 std.math  vector2.def angle(): double
 std.math  vector2.def angle_to(other: vector2): double
@@ -9367,6 +9480,7 @@ std.net  http.static def send(asked: http_request) : http_response
 std.net  http.static def use(other: http_engine)
 std.net  http_client.agent : string
 std.net  http_client.def close()
+std.net  http_client.def silence_timeout(limit: duration)
 std.net  http_client.def use_proxy_from_environment()
 std.net  http_client.keep : bool
 std.net  http_client.most_redirects : long
@@ -9524,23 +9638,29 @@ std.net  http_request.def body(text: string, type: string) : http_request
 std.net  http_request.def body(value: json_value) : http_request
 std.net  http_request.def follow_redirects(yes: bool) : http_request
 std.net  http_request.def form(name: string, value: double) : http_request
+std.net  http_request.def form(name: string, value: long) : http_request
 std.net  http_request.def form(name: string, value: string) : http_request
 std.net  http_request.def has_body() : bool
 std.net  http_request.def header(name: string, value: string) : http_request
 std.net  http_request.def json(name: string, value: bool) : http_request
 std.net  http_request.def json(name: string, value: double) : http_request
 std.net  http_request.def json(name: string, value: json_value) : http_request
+std.net  http_request.def json(name: string, value: long) : http_request
 std.net  http_request.def json(name: string, value: string) : http_request
+std.net  http_request.def json<t>(source: t) : http_request
 std.net  http_request.def part(name: string, sent: upload) : http_request
 std.net  http_request.def part(name: string, source: file, type: string) : http_request
 std.net  http_request.def part(name: string, value: string) : http_request
 std.net  http_request.def path(name: string, value: double) : http_request
+std.net  http_request.def path(name: string, value: long) : http_request
 std.net  http_request.def path(name: string, value: string) : http_request
 std.net  http_request.def query(name: string, value: bool) : http_request
 std.net  http_request.def query(name: string, value: double) : http_request
+std.net  http_request.def query(name: string, value: long) : http_request
 std.net  http_request.def query(name: string, value: string?) : http_request
 std.net  http_request.def resolved_address() : string
 std.net  http_request.def resolved_body() : char[]?
+std.net  http_request.def silence_timeout(limit: duration) : http_request
 std.net  http_request.def silence_timeout(milliseconds: long) : http_request
 std.net  http_request.headers : http_headers
 std.net  http_request.http_request(method: string, address: string)
@@ -9557,6 +9677,8 @@ std.net  http_response.attempts : long
 std.net  http_response.def bytes() : char[]
 std.net  http_response.def header(name: string) : string?
 std.net  http_response.def json() : json_value
+std.net  http_response.def json<t>() : t
+std.net  http_response.def json_list<t>() : list<t>
 std.net  http_response.def ok() : bool
 std.net  http_response.def require_ok() : http_response
 std.net  http_response.def save_to(target: file)
@@ -9651,28 +9773,32 @@ std.net  http_service.def body(text: string)
 std.net  http_service.def body(text: string, type: string)
 std.net  http_service.def body(value: json_value)
 std.net  http_service.def form(name: string, value: double)
+std.net  http_service.def form(name: string, value: long)
 std.net  http_service.def form(name: string, value: string)
 std.net  http_service.def has_base_url() : bool
 std.net  http_service.def header(name: string, value: string)
 std.net  http_service.def json(name: string, value: bool)
 std.net  http_service.def json(name: string, value: double)
 std.net  http_service.def json(name: string, value: json_value)
+std.net  http_service.def json(name: string, value: long)
 std.net  http_service.def json(name: string, value: string)
 std.net  http_service.def log(level: long)
 std.net  http_service.def part(name: string, source: file, type: string)
 std.net  http_service.def part(name: string, value: string)
 std.net  http_service.def path(name: string, value: double)
+std.net  http_service.def path(name: string, value: long)
 std.net  http_service.def path(name: string, value: string)
 std.net  http_service.def query(name: string, value: bool)
 std.net  http_service.def query(name: string, value: double)
+std.net  http_service.def query(name: string, value: long)
 std.net  http_service.def query(name: string, value: string?)
 std.net  http_service.def request(method: string, route: string) : http_request
 std.net  http_service.def request_at(method: string, address: string) : http_request
 std.net  http_service.def retry(chosen: std.resilience#retry)
-std.net  http_service.def retry(times: long, wait: long)
 std.net  http_service.def retry_statuses(codes: int[])
 std.net  http_service.def send(source: object)
 std.net  http_service.def send_request(asked: http_request, strict: bool) : http_response
+std.net  http_service.def silence_timeout(limit: duration)
 std.net  http_service.def silence_timeout(milliseconds: long)
 std.net  http_service.def use(other: http_engine)
 std.net  http_slot.http_slot(number: long)
@@ -9684,6 +9810,7 @@ std.net  http_status_exception.status : long
 std.net  http_text.static def boundary() : string
 std.net  http_text.static def of_bool(value: bool) : string
 std.net  http_text.static def of_number(value: double) : string
+std.net  http_text.static def of_number(value: long) : string
 std.net  http_timeout.public http_timeout(message : string?) -> base(message)
 std.net  http_types.static def of_name(name: string) : string
 std.net  http_types.static def reason(status: long) : string
@@ -10400,8 +10527,8 @@ std.net.api  api_client.def bearer(token: string)
 std.net.api  api_client.def header(name: string, value: string)
 std.net.api  api_client.def log(level: long)
 std.net.api  api_client.def retry(policy: std.resilience#retry)
-std.net.api  api_client.def retry(times: long, wait: long)
 std.net.api  api_client.def retry_statuses(codes: int[])
+std.net.api  api_client.def silence_timeout(limit: duration)
 std.net.api  api_client.def silence_timeout(milliseconds: long)
 std.net.api  api_client.def use(engine: http_engine)
 std.net.api  api_generator.override def write(target: declared, code: generated_code)
@@ -10434,7 +10561,6 @@ std.net.api  api_server.static def number(text: string, name: string) : double
 std.net.api  api_server.static def query(asked: http_exchange, name: string) : string
 std.net.api  api_server.static def refuse(asked: http_exchange, guard: string)
 std.net.api  api_server.static def upload(asked: http_exchange, name: string) : upload
-std.net.api  async_generator.override def write(target: declared, code: generated_code)
 std.net.api  cas_rate_store.cas_rate_store(backend: rate_cas_backend, prefix: string, backend_clock: bool)
 std.net.api  cas_rate_store.override def check(bucket: string, key: string, rule: rate_rule, weight: long, now_ms: long) : rate_result
 std.net.api  cas_rate_store.override def close()
@@ -10446,7 +10572,6 @@ std.net.api  class api_client
 std.net.api  class api_generator
 std.net.api  class api_interceptor
 std.net.api  class api_server
-std.net.api  class async_generator
 std.net.api  class cas_rate_store
 std.net.api  class counter_rate_store
 std.net.api  class memory_backend
@@ -11706,12 +11831,17 @@ std.resilience  resilience_job.work : ()(t)
 std.resilience  retry.def call<t>(work: ()(t)) : t
 std.resilience  retry.def call_keeping_limit<t>(work: ()(t)) : t
 std.resilience  retry.def call_until<t>(work: ()(t), acceptable: (t)(bool)) : t
+std.resilience  retry.def exponential(first: duration, multiplier: double, cap: duration) : self
 std.resilience  retry.def exponential(first_ms: long, multiplier: double, cap_ms: long) : self
 std.resilience  retry.def fixed(milliseconds: long) : self
+std.resilience  retry.def fixed(wait: duration) : self
 std.resilience  retry.def jitter(choice: retry_jitter) : self
+std.resilience  retry.def linear(step: duration, cap: duration) : self
 std.resilience  retry.def linear(step_ms: long, cap_ms: long) : self
+std.resilience  retry.def max_elapsed(limit: duration) : self
 std.resilience  retry.def max_elapsed(milliseconds: long) : self
 std.resilience  retry.def on_retry(told: (retry_event)()) : self
+std.resilience  retry.def per_try(limit: duration) : self
 std.resilience  retry.def per_try(milliseconds: long) : self
 std.resilience  retry.def per_try_limit() : long
 std.resilience  retry.def retry_if(worth_it: (throwable)(bool)) : self
@@ -11817,6 +11947,12 @@ std.schedule  scheduler.def use_zone(choice: cron_zone) : self
 std.schedule  scheduler.static def loop(args: object[]) : int
 std.schedule  thread_runner.override def run(work: ()())
 std.schedule  thread_runner.static def go(args: object[]) : int
+std.schedule.jobs  class cron_generator
+std.schedule.jobs  class every_generator
+std.schedule.jobs  class jobs_generator
+std.schedule.jobs  cron_generator.override def write(target: declared, code: generated_code)
+std.schedule.jobs  every_generator.override def write(target: declared, code: generated_code)
+std.schedule.jobs  jobs_generator.override def write(target: declared, code: generated_code)
 std.sql  class databases
 std.sql  class db_bytes
 std.sql  class db_column
@@ -12026,13 +12162,13 @@ std.sql  db_query.def execute() : db_outcome
 std.sql  db_query.def exists() : bool
 std.sql  db_query.def first<t>() : t?
 std.sql  db_query.def first_row() : db_row?
+std.sql  db_query.def float() : double
+std.sql  db_query.def integer() : long
 std.sql  db_query.def list() : list<db_row>
-std.sql  db_query.def number() : double
 std.sql  db_query.def rows() : db_rows
 std.sql  db_query.def run() : long
 std.sql  db_query.def text() : string
 std.sql  db_query.def timeout(milliseconds: long) : db_query
-std.sql  db_query.def whole() : long
 std.sql  db_query.def with(value: bool) : db_query
 std.sql  db_query.def with(value: date) : db_query
 std.sql  db_query.def with(value: date_time) : db_query
@@ -12054,20 +12190,25 @@ std.sql  db_row.def date_value(name: string) : date
 std.sql  db_row.def flag(name: string) : bool
 std.sql  db_row.def flag_at(index: long) : bool
 std.sql  db_row.def flag_or(name: string, otherwise: bool) : bool
+std.sql  db_row.def float(name: string) : double
+std.sql  db_row.def float_at(index: long) : double
+std.sql  db_row.def float_or(name: string, otherwise: double) : double
 std.sql  db_row.def has(name: string) : bool
+std.sql  db_row.def integer(name: string) : long
+std.sql  db_row.def integer_at(index: long) : long
+std.sql  db_row.def integer_or(name: string, otherwise: long) : long
 std.sql  db_row.def is_null(name: string) : bool
 std.sql  db_row.def is_null_at(index: long) : bool
 std.sql  db_row.def items(name: string) : list<db_value>
 std.sql  db_row.def json_text(name: string) : string
 std.sql  db_row.def maybe_flag(name: string) : bool?
-std.sql  db_row.def maybe_number(name: string) : double?
+std.sql  db_row.def maybe_float(name: string) : double?
+std.sql  db_row.def maybe_integer(name: string) : long?
 std.sql  db_row.def maybe_text(name: string) : string?
-std.sql  db_row.def maybe_whole(name: string) : long?
 std.sql  db_row.def name_at(index: long) : string
-std.sql  db_row.def number(name: string) : double
-std.sql  db_row.def number_at(index: long) : double
-std.sql  db_row.def number_or(name: string, otherwise: double) : double
 std.sql  db_row.def offset_date_time_value(name: string) : offset_date_time
+std.sql  db_row.def operator[](index: long) : string
+std.sql  db_row.def operator[](name: string) : string
 std.sql  db_row.def position(name: string) : long
 std.sql  db_row.def size() : long
 std.sql  db_row.def text(name: string) : string
@@ -12077,9 +12218,6 @@ std.sql  db_row.def to_json() : json_value
 std.sql  db_row.def to_object<t>() : t
 std.sql  db_row.def value(name: string) : db_value
 std.sql  db_row.def value_at(index: long) : db_value
-std.sql  db_row.def whole(name: string) : long
-std.sql  db_row.def whole_at(index: long) : long
-std.sql  db_row.def whole_or(name: string, otherwise: long) : long
 std.sql  db_row.override def to_string() : string?
 std.sql  db_rows.db_rows(source: db_cursor, after: ()()?)
 std.sql  db_rows.def all<t>() : list<t>
@@ -12611,6 +12749,9 @@ std.sync  cyclic_barrier.def waiting_count() : long
 std.sync  deadline_exceeded_exception.public deadline_exceeded_exception(message: string?) -> base(message)
 std.sync  deadline_timer.deadline_timer(target: context, ms: double)
 std.sync  deadline_timer.override def run_body()
+std.sync  def list<T>.parallel_for_each(block: (T)())
+std.sync  def list<T>.parallel_map<R>(block: (T)(R)) : list<R>
+std.sync  def run_in_parallel(work: list<job>)
 std.sync  default_case.default_case(handler: ()())
 std.sync  default_case.override def delay_ms() : double
 std.sync  default_case.override def enter(state: select_run, index: long, queue: bool) : long
@@ -13025,7 +13166,7 @@ std.system  platform_info.static def vm_matches_machine() : bool
 std.system  process.def check() : process
 std.system  process.def command() : string
 std.system  process.def error_output() : string
-std.system  process.def exit_code() : double
+std.system  process.def exit_code() : long
 std.system  process.def output() : string
 std.system  process.def output_lines() : list<string>
 std.system  process.def output_trimmed() : string
@@ -13730,24 +13871,24 @@ std.text  number_format.static def scientific(number: double, decimals: int): st
 std.text  number_format.static def to_radix(number: double, radix_base: int): string
 std.text  number_format.static def to_radix(number: double, radix_base: int, width: int): string
 std.text  number_format.static def trimmed(number: double, max_decimals: int): string
-std.text  number_parser.static def decode(text: string): double
+std.text  number_parser.static def decode(text: string): long
 std.text  number_parser.static def is_double(text: string): bool
 std.text  number_parser.static def is_int(text: string): bool
 std.text  number_parser.static def is_long(text: string): bool
 std.text  number_parser.static def parse_bool(text: string): bool
-std.text  number_parser.static def parse_bool_or(text: string, fallback: bool): double
+std.text  number_parser.static def parse_bool_or(text: string, fallback: bool): bool
 std.text  number_parser.static def parse_bool_or_null(text: string): bool?
 std.text  number_parser.static def parse_double(text: string): double
 std.text  number_parser.static def parse_double_or(text: string, fallback: double): double
 std.text  number_parser.static def parse_double_or_null(text: string): double?
-std.text  number_parser.static def parse_int(text: string): double
-std.text  number_parser.static def parse_int(text: string, radix: int): double
-std.text  number_parser.static def parse_int_or(text: string, fallback: int): double
+std.text  number_parser.static def parse_int(text: string): int
+std.text  number_parser.static def parse_int(text: string, radix: int): int
+std.text  number_parser.static def parse_int_or(text: string, fallback: int): int
 std.text  number_parser.static def parse_int_or_null(text: string): int?
 std.text  number_parser.static def parse_int_or_null(text: string, radix: long): int?
-std.text  number_parser.static def parse_long(text: string): double
-std.text  number_parser.static def parse_long(text: string, radix: int): double
-std.text  number_parser.static def parse_long_or(text: string, fallback: long): double
+std.text  number_parser.static def parse_long(text: string): long
+std.text  number_parser.static def parse_long(text: string, radix: int): long
+std.text  number_parser.static def parse_long_or(text: string, fallback: long): long
 std.text  number_parser.static def parse_long_or_null(text: string): long?
 std.text  regex.def contains(text: string): bool
 std.text  regex.def count(text: string): double
@@ -13860,17 +14001,17 @@ std.text  string_similarity.static def lcs_length(a: string, b: string): double
 std.text  string_similarity.static def levenshtein(a: string, b: string): double
 std.text  string_similarity.static def longest_common_substring(a: string, b: string): string
 std.text  string_similarity.static def similarity(a: string, b: string): double
-std.text  string_support.static def count(data: char[]?, needle: char[]?): double
-std.text  string_support.static def find_backward(data: char[]?, needle: char[]?, from: double): double
-std.text  string_support.static def find_forward(data: char[]?, needle: char[]?, from: double): double
-std.text  string_support.static def in_set(c: double, chars: char[]?): bool
-std.text  string_support.static def is_space(c: double): bool
-std.text  string_support.static def lower_of(c: double): double
-std.text  string_support.static def of_buffer(buffer: char[]?, len: double): string
-std.text  string_support.static def region_equals(data: char[]?, at: double, needle: char[]?): bool
-std.text  string_support.static def region_equals_ignore_case(data: char[]?, at: double, needle: char[]?): bool
-std.text  string_support.static def slice(data: char[]?, from: double, to: double): string
-std.text  string_support.static def upper_of(c: double): double
+std.text  string_support.static def count(data: char[]?, needle: char[]?): long
+std.text  string_support.static def find_backward(data: char[]?, needle: char[]?, from: long): long
+std.text  string_support.static def find_forward(data: char[]?, needle: char[]?, from: long): long
+std.text  string_support.static def in_set(c: long, chars: char[]?): bool
+std.text  string_support.static def is_space(c: long): bool
+std.text  string_support.static def lower_of(c: char): char
+std.text  string_support.static def of_buffer(buffer: char[]?, len: long): string
+std.text  string_support.static def region_equals(data: char[]?, at: long, needle: char[]?): bool
+std.text  string_support.static def region_equals_ignore_case(data: char[]?, at: long, needle: char[]?): bool
+std.text  string_support.static def slice(data: char[]?, from: long, to: long): string
+std.text  string_support.static def upper_of(c: char): char
 std.text  string_tokenizer.def count_tokens(): double
 std.text  string_tokenizer.def has_more_tokens(): bool
 std.text  string_tokenizer.def next_token(): string
@@ -14092,25 +14233,25 @@ std.text  utf8.static def size_of_point(point: long) : long
 std.text  utf8.static def to_utf16(text: string, big_endian: bool) : char[]
 std.text  utf8.static def to_utf32(text: string, big_endian: bool) : char[]
 std.text  utf8.static def utf16_units(text: string) : long[]
-std.time  calendar.static def business_days_between(start: date, end: date): double
-std.time  calendar.static def business_days_between(start: date, end: date, holidays: date[]): double
-std.time  calendar.static def count_weekday_in_month(year: double, month_number: double, weekday: day_of_week): double
-std.time  calendar.static def date_of_iso_week(week_year: double, week: double, weekday: day_of_week): date
-std.time  calendar.static def easter(year: double): date
-std.time  calendar.static def full_years_between(from: date, on: date): double
+std.time  calendar.static def business_days_between(start: date, end: date): long
+std.time  calendar.static def business_days_between(start: date, end: date, holidays: date[]): long
+std.time  calendar.static def count_weekday_in_month(year: long, month_number: long, weekday: day_of_week): long
+std.time  calendar.static def date_of_iso_week(week_year: long, week: long, weekday: day_of_week): date
+std.time  calendar.static def easter(year: long): date
+std.time  calendar.static def full_years_between(from: date, on: date): long
 std.time  calendar.static def is_business_day(day: date): bool
 std.time  calendar.static def is_business_day(day: date, holidays: date[]): bool
 std.time  calendar.static def is_weekend(day: date): bool
-std.time  calendar.static def last_weekday_of_month(year: double, month_number: double, weekday: day_of_week): date
-std.time  calendar.static def month_grid(year: double, month_number: double, week_start: day_of_week): double[]
-std.time  calendar.static def month_text(year: double, month_number: double, week_start: day_of_week): string
+std.time  calendar.static def last_weekday_of_month(year: long, month_number: long, weekday: day_of_week): date
+std.time  calendar.static def month_grid(year: long, month_number: long, week_start: day_of_week): long[]
+std.time  calendar.static def month_text(year: long, month_number: long, week_start: day_of_week): string
 std.time  calendar.static def next_business_day(day: date): date
-std.time  calendar.static def nth_weekday_of_month(year: double, month_number: double, weekday: day_of_week, n: double): date
-std.time  calendar.static def orthodox_easter(year: double): date
-std.time  calendar.static def plus_business_days(start: date, count: double): date
-std.time  calendar.static def plus_business_days(start: date, count: double, holidays: date[]): date
+std.time  calendar.static def nth_weekday_of_month(year: long, month_number: long, weekday: day_of_week, n: long): date
+std.time  calendar.static def orthodox_easter(year: long): date
+std.time  calendar.static def plus_business_days(start: date, count: long): date
+std.time  calendar.static def plus_business_days(start: date, count: long, holidays: date[]): date
 std.time  calendar.static def previous_business_day(day: date): date
-std.time  calendar.static def weeks_in_month(year: double, month_number: double, week_start: day_of_week): double
+std.time  calendar.static def weeks_in_month(year: long, month_number: long, week_start: day_of_week): long
 std.time  class calendar
 std.time  class date
 std.time  class date_time
@@ -14147,31 +14288,32 @@ std.time  class zone_text
 std.time  class zoned_date_time
 std.time  clock.def now(): instant
 std.time  date.def at_start_of_day(): date_time
-std.time  date.def at_time(hour: double, minute: double, second: double): date_time
+std.time  date.def at_time(hour: long, minute: long, second: long): date_time
 std.time  date.def at_time(time_part: time_of_day): date_time
-std.time  date.def compare_to(other: date): double
-std.time  date.def day(): double
+std.time  date.def compare_to(other: date): long
+std.time  date.def day(): long
 std.time  date.def day_of_week(): day_of_week
-std.time  date.def day_of_year(): double
-std.time  date.def days_until(other: date): double
+std.time  date.def day_of_year(): long
+std.time  date.def days_until(other: date): long
 std.time  date.def first_day_of_month(): date
 std.time  date.def first_day_of_year(): date
+std.time  date.def format(pattern: string): string
 std.time  date.def is_after(other: date): bool
 std.time  date.def is_before(other: date): bool
 std.time  date.def is_leap_year(): bool
-std.time  date.def iso_week(): double
-std.time  date.def iso_week_year(): double
+std.time  date.def iso_week(): long
+std.time  date.def iso_week_year(): long
 std.time  date.def last_day_of_month(): date
 std.time  date.def last_day_of_year(): date
-std.time  date.def length_of_month(): double
-std.time  date.def length_of_year(): double
+std.time  date.def length_of_month(): long
+std.time  date.def length_of_year(): long
 std.time  date.def minus(amount: period): date
-std.time  date.def minus_days(days: double): date
-std.time  date.def minus_months(months: double): date
-std.time  date.def minus_weeks(weeks: double): date
-std.time  date.def minus_years(years: double): date
+std.time  date.def minus_days(days: long): date
+std.time  date.def minus_months(months: long): date
+std.time  date.def minus_weeks(weeks: long): date
+std.time  date.def minus_years(years: long): date
 std.time  date.def month_of_year(): month
-std.time  date.def month_value(): double
+std.time  date.def month_value(): long
 std.time  date.def next(target: day_of_week): date
 std.time  date.def next_or_same(target: day_of_week): date
 std.time  date.def operator!=(other: date): bool
@@ -14183,65 +14325,68 @@ std.time  date.def operator==(other: date): bool
 std.time  date.def operator>(other: date): bool
 std.time  date.def operator>=(other: date): bool
 std.time  date.def plus(amount: period): date
-std.time  date.def plus_days(days: double): date
-std.time  date.def plus_months(months: double): date
-std.time  date.def plus_weeks(weeks: double): date
-std.time  date.def plus_years(years: double): date
+std.time  date.def plus_days(days: long): date
+std.time  date.def plus_months(months: long): date
+std.time  date.def plus_weeks(weeks: long): date
+std.time  date.def plus_years(years: long): date
 std.time  date.def previous(target: day_of_week): date
 std.time  date.def previous_or_same(target: day_of_week): date
-std.time  date.def quarter(): double
-std.time  date.def to_epoch_day(): double
+std.time  date.def quarter(): long
+std.time  date.def to_epoch_day(): long
 std.time  date.def until(other: date): period
-std.time  date.def with_day(day: double): date
-std.time  date.def with_day_of_year(day_of_year: double): date
-std.time  date.def with_month(month_number: double): date
-std.time  date.def with_year(year: double): date
+std.time  date.def with_day(day: long): date
+std.time  date.def with_day_of_year(day_of_year: long): date
+std.time  date.def with_month(month_number: long): date
+std.time  date.def with_year(year: long): date
 std.time  date.def write_to(w: time_text_writer)
-std.time  date.def year(): double
+std.time  date.def year(): long
 std.time  date.epoch : date
-std.time  date.max_year : double
-std.time  date.min_year : double
+std.time  date.max_year : long
+std.time  date.min_year : long
 std.time  date.override def hash_code() : long
 std.time  date.override def to_string(): string?
-std.time  date.static def days_in_month(year: double, month_number: double): double
-std.time  date.static def days_in_year(year: double): double
-std.time  date.static def is_leap_year(year: double): bool
-std.time  date.static def iso_weeks_in_year(year: double): double
-std.time  date.static def of(year: double, month_number: double, day: double): date
-std.time  date.static def of_epoch_day(epoch_day: double): date
-std.time  date.static def of_month(year: double, in_month: month, day: double): date
-std.time  date.static def of_year_day(year: double, day_of_year: double): date
+std.time  date.static def days_in_month(year: long, month_number: long): long
+std.time  date.static def days_in_year(year: long): long
+std.time  date.static def is_leap_year(year: long): bool
+std.time  date.static def iso_weeks_in_year(year: long): long
+std.time  date.static def of(year: long, month_number: long, day: long): date
+std.time  date.static def of_epoch_day(epoch_day: long): date
+std.time  date.static def of_month(year: long, in_month: month, day: long): date
+std.time  date.static def of_year_day(year: long, day_of_year: long): date
 std.time  date.static def parse(text: string): date
+std.time  date.static def parse(text: string, pattern: string): date
 std.time  date.static def read_from(r: time_text_reader): date
 std.time  date.static def today(): date
 std.time  date.static def today(source: clock, offset: zone_offset): date
-std.time  date.static def write_year(w: time_text_writer, year: double)
+std.time  date.static def write_year(w: time_text_writer, year: long)
 std.time  date_time.def at_offset(offset: zone_offset): offset_date_time
 std.time  date_time.def at_zone(zone: zone_id): zoned_date_time
-std.time  date_time.def compare_to(other: date_time): double
-std.time  date_time.def day(): double
+std.time  date_time.def compare_to(other: date_time): long
+std.time  date_time.def day(): long
 std.time  date_time.def day_of_week(): day_of_week
-std.time  date_time.def day_of_year(): double
-std.time  date_time.def hour(): double
+std.time  date_time.def day_of_year(): long
+std.time  date_time.def format(pattern: string): string
+std.time  date_time.def hour(): long
 std.time  date_time.def is_after(other: date_time): bool
 std.time  date_time.def is_before(other: date_time): bool
 std.time  date_time.def minus(amount: duration): date_time
 std.time  date_time.def minus(amount: period): date_time
-std.time  date_time.def minus_days(days: double): date_time
-std.time  date_time.def minus_hours(hours: double): date_time
-std.time  date_time.def minus_minutes(minutes: double): date_time
-std.time  date_time.def minus_months(months: double): date_time
-std.time  date_time.def minus_nanos(nanos: double): date_time
-std.time  date_time.def minus_seconds(seconds: double): date_time
-std.time  date_time.def minus_weeks(weeks: double): date_time
-std.time  date_time.def minus_years(years: double): date_time
-std.time  date_time.def minute(): double
+std.time  date_time.def minus_days(days: long): date_time
+std.time  date_time.def minus_hours(hours: long): date_time
+std.time  date_time.def minus_minutes(minutes: long): date_time
+std.time  date_time.def minus_months(months: long): date_time
+std.time  date_time.def minus_nanos(nanos: long): date_time
+std.time  date_time.def minus_seconds(seconds: long): date_time
+std.time  date_time.def minus_weeks(weeks: long): date_time
+std.time  date_time.def minus_years(years: long): date_time
+std.time  date_time.def minute(): long
 std.time  date_time.def month_of_year(): month
-std.time  date_time.def month_value(): double
-std.time  date_time.def nano(): double
+std.time  date_time.def month_value(): long
+std.time  date_time.def nano(): long
 std.time  date_time.def operator!=(other: date_time): bool
 std.time  date_time.def operator+(amount: duration): date_time
 std.time  date_time.def operator-(amount: duration): date_time
+std.time  date_time.def operator-(other: date_time): duration
 std.time  date_time.def operator<(other: date_time): bool
 std.time  date_time.def operator<=(other: date_time): bool
 std.time  date_time.def operator==(other: date_time): bool
@@ -14249,17 +14394,17 @@ std.time  date_time.def operator>(other: date_time): bool
 std.time  date_time.def operator>=(other: date_time): bool
 std.time  date_time.def plus(amount: duration): date_time
 std.time  date_time.def plus(amount: period): date_time
-std.time  date_time.def plus_days(days: double): date_time
-std.time  date_time.def plus_hours(hours: double): date_time
-std.time  date_time.def plus_minutes(minutes: double): date_time
-std.time  date_time.def plus_months(months: double): date_time
-std.time  date_time.def plus_nanos(nanos: double): date_time
-std.time  date_time.def plus_seconds(seconds: double): date_time
-std.time  date_time.def plus_weeks(weeks: double): date_time
-std.time  date_time.def plus_years(years: double): date_time
-std.time  date_time.def second(): double
+std.time  date_time.def plus_days(days: long): date_time
+std.time  date_time.def plus_hours(hours: long): date_time
+std.time  date_time.def plus_minutes(minutes: long): date_time
+std.time  date_time.def plus_months(months: long): date_time
+std.time  date_time.def plus_nanos(nanos: long): date_time
+std.time  date_time.def plus_seconds(seconds: long): date_time
+std.time  date_time.def plus_weeks(weeks: long): date_time
+std.time  date_time.def plus_years(years: long): date_time
+std.time  date_time.def second(): long
 std.time  date_time.def to_date(): date
-std.time  date_time.def to_epoch_second(offset: zone_offset): double
+std.time  date_time.def to_epoch_second(offset: zone_offset): long
 std.time  date_time.def to_instant(offset: zone_offset): instant
 std.time  date_time.def to_time(): time_of_day
 std.time  date_time.def truncated_to_days(): date_time
@@ -14270,26 +14415,27 @@ std.time  date_time.def until(other: date_time): duration
 std.time  date_time.def with_date(day: date): date_time
 std.time  date_time.def with_time(at: time_of_day): date_time
 std.time  date_time.def write_to(w: time_text_writer)
-std.time  date_time.def year(): double
+std.time  date_time.def year(): long
 std.time  date_time.override def hash_code() : long
 std.time  date_time.override def to_string(): string?
 std.time  date_time.static def now(): date_time
 std.time  date_time.static def now(source: clock, offset: zone_offset): date_time
 std.time  date_time.static def of(day: date, at: time_of_day): date_time
-std.time  date_time.static def of(year: double, month_number: double, day: double, hour: double, minute: double): date_time
-std.time  date_time.static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double): date_time
-std.time  date_time.static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double, nano: double): date_time
-std.time  date_time.static def of_epoch_milli(epoch_milli: double): date_time
-std.time  date_time.static def of_epoch_milli(epoch_milli: double, offset: zone_offset): date_time
-std.time  date_time.static def of_epoch_second(epoch_second: double, nano: double, offset: zone_offset): date_time
+std.time  date_time.static def of(year: long, month_number: long, day: long, hour: long, minute: long): date_time
+std.time  date_time.static def of(year: long, month_number: long, day: long, hour: long, minute: long, second: long): date_time
+std.time  date_time.static def of(year: long, month_number: long, day: long, hour: long, minute: long, second: long, nano: long): date_time
+std.time  date_time.static def of_epoch_milli(epoch_milli: long): date_time
+std.time  date_time.static def of_epoch_milli(epoch_milli: long, offset: zone_offset): date_time
+std.time  date_time.static def of_epoch_second(epoch_second: long, nano: long, offset: zone_offset): date_time
 std.time  date_time.static def of_instant(moment: instant, offset: zone_offset): date_time
 std.time  date_time.static def parse(text: string): date_time
+std.time  date_time.static def parse(text: string, pattern: string): date_time
 std.time  date_time.static def read_from(r: time_text_reader): date_time
 std.time  date_time_exception.public date_time_exception(message : string?) -> base(message)
 std.time  date_time_fields.date_time_fields(text: string)
-std.time  date_time_fields.day : double
-std.time  date_time_fields.day_of_week_value : double
-std.time  date_time_fields.day_of_year : double
+std.time  date_time_fields.day : long
+std.time  date_time_fields.day_of_week_value : long
+std.time  date_time_fields.day_of_year : long
 std.time  date_time_fields.def has_date(): bool
 std.time  date_time_fields.def has_time(): bool
 std.time  date_time_fields.def to_date(): date
@@ -14297,33 +14443,33 @@ std.time  date_time_fields.def to_date_time(): date_time
 std.time  date_time_fields.def to_instant(): instant
 std.time  date_time_fields.def to_offset_date_time(): offset_date_time
 std.time  date_time_fields.def to_time(): time_of_day
-std.time  date_time_fields.has_am_pm : double
-std.time  date_time_fields.has_day : double
-std.time  date_time_fields.has_day_of_week : double
-std.time  date_time_fields.has_day_of_year : double
-std.time  date_time_fields.has_hour : double
-std.time  date_time_fields.has_hour_12 : double
-std.time  date_time_fields.has_iso_week : double
-std.time  date_time_fields.has_iso_week_year : double
-std.time  date_time_fields.has_minute : double
-std.time  date_time_fields.has_month : double
-std.time  date_time_fields.has_nano : double
-std.time  date_time_fields.has_offset : double
-std.time  date_time_fields.has_quarter : double
-std.time  date_time_fields.has_second : double
-std.time  date_time_fields.has_year : double
-std.time  date_time_fields.hour : double
-std.time  date_time_fields.hour_12 : double
-std.time  date_time_fields.iso_week : double
-std.time  date_time_fields.iso_week_year : double
-std.time  date_time_fields.minute : double
-std.time  date_time_fields.month_value : double
-std.time  date_time_fields.nano : double
+std.time  date_time_fields.has_am_pm : long
+std.time  date_time_fields.has_day : long
+std.time  date_time_fields.has_day_of_week : long
+std.time  date_time_fields.has_day_of_year : long
+std.time  date_time_fields.has_hour : long
+std.time  date_time_fields.has_hour_12 : long
+std.time  date_time_fields.has_iso_week : long
+std.time  date_time_fields.has_iso_week_year : long
+std.time  date_time_fields.has_minute : long
+std.time  date_time_fields.has_month : long
+std.time  date_time_fields.has_nano : long
+std.time  date_time_fields.has_offset : long
+std.time  date_time_fields.has_quarter : long
+std.time  date_time_fields.has_second : long
+std.time  date_time_fields.has_year : long
+std.time  date_time_fields.hour : long
+std.time  date_time_fields.hour_12 : long
+std.time  date_time_fields.iso_week : long
+std.time  date_time_fields.iso_week_year : long
+std.time  date_time_fields.minute : long
+std.time  date_time_fields.month_value : long
+std.time  date_time_fields.nano : long
 std.time  date_time_fields.offset : zone_offset
-std.time  date_time_fields.pm : double
-std.time  date_time_fields.quarter : double
-std.time  date_time_fields.second : double
-std.time  date_time_fields.year : double
+std.time  date_time_fields.pm : long
+std.time  date_time_fields.quarter : long
+std.time  date_time_fields.second : long
+std.time  date_time_fields.year : long
 std.time  date_time_formatter.def format(value: date): string
 std.time  date_time_formatter.def format(value: date_time): string
 std.time  date_time_formatter.def format(value: instant): string
@@ -14347,20 +14493,20 @@ std.time  date_time_formatter.static def iso_time(): date_time_formatter
 std.time  date_time_formatter.static def iso_week_date(): date_time_formatter
 std.time  date_time_formatter.static def of_pattern(pattern: string): date_time_formatter
 std.time  date_time_formatter.static def rfc_1123(): date_time_formatter
-std.time  day_of_week.def days_until(other: day_of_week): double
+std.time  day_of_week.def days_until(other: day_of_week): long
 std.time  day_of_week.def is_weekend(): bool
-std.time  day_of_week.def minus(days: double): day_of_week
+std.time  day_of_week.def minus(days: long): day_of_week
 std.time  day_of_week.def name(): string
-std.time  day_of_week.def plus(days: double): day_of_week
+std.time  day_of_week.def plus(days: long): day_of_week
 std.time  day_of_week.def short_name(): string
-std.time  day_of_week.def value(): double
+std.time  day_of_week.def value(): long
 std.time  day_of_week.friday : day_of_week
 std.time  day_of_week.monday : day_of_week
 std.time  day_of_week.override def to_string(): string?
 std.time  day_of_week.saturday : day_of_week
 std.time  day_of_week.static def abbreviations(): string[]
 std.time  day_of_week.static def names(): string[]
-std.time  day_of_week.static def of(n: double): day_of_week
+std.time  day_of_week.static def of(n: long): day_of_week
 std.time  day_of_week.static def parse(text: string): day_of_week
 std.time  day_of_week.static def values(): day_of_week[]
 std.time  day_of_week.sunday : day_of_week
@@ -14374,105 +14520,108 @@ std.time  deadline.def extended_by(amount: duration): deadline
 std.time  deadline.def has_passed(): bool
 std.time  deadline.def overdue_by(): duration
 std.time  deadline.def remaining(): duration
-std.time  deadline.def remaining_millis(): double
+std.time  deadline.def remaining_millis(): long
 std.time  deadline.override def to_string(): string?
 std.time  deadline.static def after(amount: duration): deadline
 std.time  deadline.static def after(amount: duration, time_source: clock): deadline
 std.time  deadline.static def at(at_moment: instant): deadline
 std.time  deadline.static def at(at_moment: instant, time_source: clock): deadline
-std.time  def measure_millis(block: ()()) : double
+std.time  def measure_millis(block: ()()) : long
 std.time  def measure_time(block: ()()) : duration
 std.time  def measure_time(time_source: clock, block: ()()) : duration
 std.time  duration.def abs(): duration
-std.time  duration.def compare_to(other: duration): double
-std.time  duration.def divided_by(divisor: double): duration
+std.time  duration.def compare_to(other: duration): long
+std.time  duration.def divided_by(divisor: long): duration
 std.time  duration.def divided_by(other: duration): double
-std.time  duration.def hours_part(): double
+std.time  duration.def hours_part(): long
 std.time  duration.def is_negative(): bool
 std.time  duration.def is_positive(): bool
 std.time  duration.def is_zero(): bool
-std.time  duration.def millis_part(): double
+std.time  duration.def millis_part(): long
 std.time  duration.def minus(other: duration): duration
-std.time  duration.def minutes_part(): double
-std.time  duration.def multiplied_by(factor: double): duration
-std.time  duration.def nanos(): double
-std.time  duration.def nanos_part(): double
+std.time  duration.def minutes_part(): long
+std.time  duration.def multiplied_by(factor: long): duration
+std.time  duration.def nanos(): long
+std.time  duration.def nanos_part(): long
 std.time  duration.def negated(): duration
 std.time  duration.def operator!=(other: duration): bool
-std.time  duration.def operator*(factor: double): duration
+std.time  duration.def operator*(factor: long): duration
 std.time  duration.def operator+(other: duration): duration
 std.time  duration.def operator-(other: duration): duration
-std.time  duration.def operator/(divisor: double): duration
+std.time  duration.def operator/(divisor: long): duration
 std.time  duration.def operator<(other: duration): bool
 std.time  duration.def operator<=(other: duration): bool
 std.time  duration.def operator==(other: duration): bool
 std.time  duration.def operator>(other: duration): bool
 std.time  duration.def operator>=(other: duration): bool
 std.time  duration.def plus(other: duration): duration
-std.time  duration.def plus_days(days: double): duration
-std.time  duration.def plus_hours(hours: double): duration
-std.time  duration.def plus_millis(millis: double): duration
-std.time  duration.def plus_minutes(minutes: double): duration
-std.time  duration.def plus_nanos(nanos: double): duration
-std.time  duration.def plus_seconds(seconds: double): duration
-std.time  duration.def seconds(): double
-std.time  duration.def seconds_part(): double
-std.time  duration.def to_days(): double
+std.time  duration.def plus_days(days: long): duration
+std.time  duration.def plus_hours(hours: long): duration
+std.time  duration.def plus_millis(millis: long): duration
+std.time  duration.def plus_minutes(minutes: long): duration
+std.time  duration.def plus_nanos(nanos: long): duration
+std.time  duration.def plus_seconds(seconds: long): duration
+std.time  duration.def seconds(): long
+std.time  duration.def seconds_part(): long
+std.time  duration.def to_days(): long
 std.time  duration.def to_fractional_seconds(): double
-std.time  duration.def to_hours(): double
+std.time  duration.def to_hours(): long
 std.time  duration.def to_iso_string(): string
-std.time  duration.def to_micros(): double
-std.time  duration.def to_millis(): double
-std.time  duration.def to_minutes(): double
-std.time  duration.def to_nanos(): double
-std.time  duration.def to_seconds(): double
-std.time  duration.def with_nanos(nanos: double): duration
-std.time  duration.def with_seconds(seconds: double): duration
-std.time  duration.nanos_per_micro : double
-std.time  duration.nanos_per_milli : double
-std.time  duration.nanos_per_second : double
+std.time  duration.def to_micros(): long
+std.time  duration.def to_millis(): long
+std.time  duration.def to_minutes(): long
+std.time  duration.def to_nanos(): long
+std.time  duration.def to_seconds(): long
+std.time  duration.def with_nanos(nanos: long): duration
+std.time  duration.def with_seconds(seconds: long): duration
+std.time  duration.nanos_per_micro : long
+std.time  duration.nanos_per_milli : long
+std.time  duration.nanos_per_second : long
 std.time  duration.override def hash_code() : long
 std.time  duration.override def to_string(): string?
-std.time  duration.seconds_per_day : double
-std.time  duration.seconds_per_hour : double
-std.time  duration.seconds_per_minute : double
+std.time  duration.seconds_per_day : long
+std.time  duration.seconds_per_hour : long
+std.time  duration.seconds_per_minute : long
 std.time  duration.static def between(start: instant, end: instant): duration
-std.time  duration.static def of_days(days: double): duration
-std.time  duration.static def of_hours(hours: double): duration
-std.time  duration.static def of_micros(micros: double): duration
-std.time  duration.static def of_millis(millis: double): duration
-std.time  duration.static def of_minutes(minutes: double): duration
-std.time  duration.static def of_nanos(nanos: double): duration
+std.time  duration.static def of(days: long = 0, hours: long = 0, minutes: long = 0, seconds: long = 0, millis: long = 0, micros: long = 0, nanos: long = 0): duration
+std.time  duration.static def of_days(days: long): duration
+std.time  duration.static def of_hours(hours: long): duration
+std.time  duration.static def of_micros(micros: long): duration
+std.time  duration.static def of_millis(millis: long): duration
+std.time  duration.static def of_minutes(minutes: long): duration
+std.time  duration.static def of_nanos(nanos: long): duration
 std.time  duration.static def of_seconds(seconds: double): duration
-std.time  duration.static def of_seconds(seconds: double, nano_adjustment: double): duration
+std.time  duration.static def of_seconds(seconds: long): duration
+std.time  duration.static def of_seconds(seconds: long, nano_adjustment: long): duration
 std.time  duration.static def parse(text: string): duration
 std.time  duration.zero : duration
 std.time  fixed_clock.fixed_clock(at: instant)
 std.time  fixed_clock.override def now(): instant
 std.time  instant.def at_offset(offset: zone_offset): offset_date_time
 std.time  instant.def at_zone(zone: zone_id): zoned_date_time
-std.time  instant.def compare_to(other: instant): double
-std.time  instant.def epoch_second(): double
+std.time  instant.def compare_to(other: instant): long
+std.time  instant.def epoch_second(): long
 std.time  instant.def is_after(other: instant): bool
 std.time  instant.def is_before(other: instant): bool
 std.time  instant.def minus(amount: duration): instant
-std.time  instant.def minus_millis(millis: double): instant
-std.time  instant.def minus_nanos(nanos: double): instant
-std.time  instant.def minus_seconds(seconds: double): instant
-std.time  instant.def nano(): double
+std.time  instant.def minus_millis(millis: long): instant
+std.time  instant.def minus_nanos(nanos: long): instant
+std.time  instant.def minus_seconds(seconds: long): instant
+std.time  instant.def nano(): long
 std.time  instant.def operator!=(other: instant): bool
 std.time  instant.def operator+(amount: duration): instant
 std.time  instant.def operator-(amount: duration): instant
+std.time  instant.def operator-(other: instant): duration
 std.time  instant.def operator<(other: instant): bool
 std.time  instant.def operator<=(other: instant): bool
 std.time  instant.def operator==(other: instant): bool
 std.time  instant.def operator>(other: instant): bool
 std.time  instant.def operator>=(other: instant): bool
 std.time  instant.def plus(amount: duration): instant
-std.time  instant.def plus_millis(millis: double): instant
-std.time  instant.def plus_nanos(nanos: double): instant
-std.time  instant.def plus_seconds(seconds: double): instant
-std.time  instant.def to_epoch_milli(): double
+std.time  instant.def plus_millis(millis: long): instant
+std.time  instant.def plus_nanos(nanos: long): instant
+std.time  instant.def plus_seconds(seconds: long): instant
+std.time  instant.def to_epoch_milli(): long
 std.time  instant.def truncated_to_millis(): instant
 std.time  instant.def truncated_to_seconds(): instant
 std.time  instant.def until(other: instant): duration
@@ -14480,26 +14629,26 @@ std.time  instant.epoch : instant
 std.time  instant.override def hash_code() : long
 std.time  instant.override def to_string(): string?
 std.time  instant.static def now(): instant
-std.time  instant.static def of_epoch_milli(epoch_milli: double): instant
-std.time  instant.static def of_epoch_second(epoch_second: double): instant
-std.time  instant.static def of_epoch_second(epoch_second: double, nano_adjustment: double): instant
+std.time  instant.static def of_epoch_milli(epoch_milli: long): instant
+std.time  instant.static def of_epoch_second(epoch_second: long): instant
+std.time  instant.static def of_epoch_second(epoch_second: long, nano_adjustment: long): instant
 std.time  instant.static def parse(text: string): instant
 std.time  interface clock
-std.time  interval_timer.def fired_count(): double
+std.time  interval_timer.def fired_count(): long
 std.time  interval_timer.def is_due(): bool
 std.time  interval_timer.def next_due_at(): instant
 std.time  interval_timer.def period_duration(): duration
-std.time  interval_timer.def poll(): double
+std.time  interval_timer.def poll(): long
 std.time  interval_timer.def reset(): interval_timer
 std.time  interval_timer.def time_until_due(): duration
 std.time  interval_timer.interval_timer(every: duration)
 std.time  interval_timer.interval_timer(every: duration, time_source: clock)
 std.time  manual_clock.def advance(amount: duration): manual_clock
-std.time  manual_clock.def advance_millis(millis: double): manual_clock
-std.time  manual_clock.def advance_seconds(seconds: double): manual_clock
+std.time  manual_clock.def advance_millis(millis: long): manual_clock
+std.time  manual_clock.def advance_seconds(seconds: long): manual_clock
 std.time  manual_clock.def auto_advance(tick: duration): manual_clock
 std.time  manual_clock.def peek(): instant
-std.time  manual_clock.def read_count(): double
+std.time  manual_clock.def read_count(): long
 std.time  manual_clock.def set_time(at: instant): manual_clock
 std.time  manual_clock.manual_clock()
 std.time  manual_clock.manual_clock(start: instant)
@@ -14507,16 +14656,16 @@ std.time  manual_clock.override def now(): instant
 std.time  month.april : month
 std.time  month.august : month
 std.time  month.december : month
-std.time  month.def first_day_of_year(leap_year: double): double
-std.time  month.def length(leap_year: double): double
-std.time  month.def max_length(): double
-std.time  month.def min_length(): double
-std.time  month.def minus(months: double): month
+std.time  month.def first_day_of_year(leap_year: long): long
+std.time  month.def length(leap_year: long): long
+std.time  month.def max_length(): long
+std.time  month.def min_length(): long
+std.time  month.def minus(months: long): month
 std.time  month.def name(): string
-std.time  month.def plus(months: double): month
-std.time  month.def quarter(): double
+std.time  month.def plus(months: long): month
+std.time  month.def quarter(): long
 std.time  month.def short_name(): string
-std.time  month.def value(): double
+std.time  month.def value(): long
 std.time  month.february : month
 std.time  month.january : month
 std.time  month.july : month
@@ -14529,28 +14678,30 @@ std.time  month.override def to_string(): string?
 std.time  month.september : month
 std.time  month.static def abbreviations(): string[]
 std.time  month.static def names(): string[]
-std.time  month.static def of(n: double): month
+std.time  month.static def of(n: long): month
 std.time  month.static def parse(text: string): month
 std.time  month.static def values(): month[]
 std.time  offset_clock.def shift_amount(): duration
 std.time  offset_clock.offset_clock(source: clock, shift_by: duration)
 std.time  offset_clock.override def now(): instant
 std.time  offset_date_time.def at_zone_same_instant(zone: zone_id): zoned_date_time
-std.time  offset_date_time.def compare_to(other: offset_date_time): double
-std.time  offset_date_time.def day(): double
+std.time  offset_date_time.def compare_to(other: offset_date_time): long
+std.time  offset_date_time.def day(): long
 std.time  offset_date_time.def day_of_week(): day_of_week
-std.time  offset_date_time.def hour(): double
+std.time  offset_date_time.def format(pattern: string): string
+std.time  offset_date_time.def hour(): long
 std.time  offset_date_time.def is_after(other: offset_date_time): bool
 std.time  offset_date_time.def is_before(other: offset_date_time): bool
 std.time  offset_date_time.def minus(amount: duration): offset_date_time
 std.time  offset_date_time.def minus(amount: period): offset_date_time
-std.time  offset_date_time.def minute(): double
-std.time  offset_date_time.def month_value(): double
-std.time  offset_date_time.def nano(): double
+std.time  offset_date_time.def minute(): long
+std.time  offset_date_time.def month_value(): long
+std.time  offset_date_time.def nano(): long
 std.time  offset_date_time.def offset(): zone_offset
 std.time  offset_date_time.def operator!=(other: offset_date_time): bool
 std.time  offset_date_time.def operator+(amount: duration): offset_date_time
 std.time  offset_date_time.def operator-(amount: duration): offset_date_time
+std.time  offset_date_time.def operator-(other: offset_date_time): duration
 std.time  offset_date_time.def operator<(other: offset_date_time): bool
 std.time  offset_date_time.def operator<=(other: offset_date_time): bool
 std.time  offset_date_time.def operator==(other: offset_date_time): bool
@@ -14558,79 +14709,80 @@ std.time  offset_date_time.def operator>(other: offset_date_time): bool
 std.time  offset_date_time.def operator>=(other: offset_date_time): bool
 std.time  offset_date_time.def plus(amount: duration): offset_date_time
 std.time  offset_date_time.def plus(amount: period): offset_date_time
-std.time  offset_date_time.def plus_days(days: double): offset_date_time
-std.time  offset_date_time.def plus_hours(hours: double): offset_date_time
-std.time  offset_date_time.def plus_minutes(minutes: double): offset_date_time
-std.time  offset_date_time.def plus_months(months: double): offset_date_time
-std.time  offset_date_time.def plus_seconds(seconds: double): offset_date_time
-std.time  offset_date_time.def plus_years(years: double): offset_date_time
+std.time  offset_date_time.def plus_days(days: long): offset_date_time
+std.time  offset_date_time.def plus_hours(hours: long): offset_date_time
+std.time  offset_date_time.def plus_minutes(minutes: long): offset_date_time
+std.time  offset_date_time.def plus_months(months: long): offset_date_time
+std.time  offset_date_time.def plus_seconds(seconds: long): offset_date_time
+std.time  offset_date_time.def plus_years(years: long): offset_date_time
 std.time  offset_date_time.def same_fields(other: offset_date_time): bool
-std.time  offset_date_time.def second(): double
+std.time  offset_date_time.def second(): long
 std.time  offset_date_time.def to_date(): date
 std.time  offset_date_time.def to_date_time(): date_time
-std.time  offset_date_time.def to_epoch_second(): double
+std.time  offset_date_time.def to_epoch_second(): long
 std.time  offset_date_time.def to_instant(): instant
 std.time  offset_date_time.def to_time(): time_of_day
 std.time  offset_date_time.def until(other: offset_date_time): duration
 std.time  offset_date_time.def with_offset_same_instant(offset: zone_offset): offset_date_time
 std.time  offset_date_time.def with_offset_same_local(offset: zone_offset): offset_date_time
-std.time  offset_date_time.def year(): double
+std.time  offset_date_time.def year(): long
 std.time  offset_date_time.override def hash_code() : long
 std.time  offset_date_time.override def to_string(): string?
 std.time  offset_date_time.static def now(): offset_date_time
 std.time  offset_date_time.static def now(source: clock, offset: zone_offset): offset_date_time
 std.time  offset_date_time.static def of(day: date, at: time_of_day, offset: zone_offset): offset_date_time
 std.time  offset_date_time.static def of(local_date_time: date_time, offset: zone_offset): offset_date_time
-std.time  offset_date_time.static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double, nano: double, offset: zone_offset): offset_date_time
+std.time  offset_date_time.static def of(year: long, month_number: long, day: long, hour: long, minute: long, second: long, nano: long, offset: zone_offset): offset_date_time
 std.time  offset_date_time.static def of_instant(moment: instant, offset: zone_offset): offset_date_time
 std.time  offset_date_time.static def parse(text: string): offset_date_time
-std.time  period.def days(): double
+std.time  offset_date_time.static def parse(text: string, pattern: string): offset_date_time
+std.time  period.def days(): long
 std.time  period.def is_negative(): bool
 std.time  period.def is_zero(): bool
 std.time  period.def minus(other: period): period
-std.time  period.def months(): double
-std.time  period.def multiplied_by(factor: double): period
+std.time  period.def months(): long
+std.time  period.def multiplied_by(factor: long): period
 std.time  period.def negated(): period
 std.time  period.def normalized(): period
 std.time  period.def operator!=(other: period): bool
-std.time  period.def operator*(factor: double): period
+std.time  period.def operator*(factor: long): period
 std.time  period.def operator+(other: period): period
 std.time  period.def operator-(other: period): period
 std.time  period.def operator==(other: period): bool
 std.time  period.def plus(other: period): period
-std.time  period.def plus_days(days: double): period
-std.time  period.def plus_months(months: double): period
-std.time  period.def plus_years(years: double): period
-std.time  period.def to_total_months(): double
-std.time  period.def with_days(days: double): period
-std.time  period.def with_months(months: double): period
-std.time  period.def with_years(years: double): period
-std.time  period.def years(): double
+std.time  period.def plus_days(days: long): period
+std.time  period.def plus_months(months: long): period
+std.time  period.def plus_years(years: long): period
+std.time  period.def to_total_months(): long
+std.time  period.def with_days(days: long): period
+std.time  period.def with_months(months: long): period
+std.time  period.def with_years(years: long): period
+std.time  period.def years(): long
 std.time  period.override def hash_code() : long
 std.time  period.override def to_string(): string?
 std.time  period.static def between(start: date, end: date): period
-std.time  period.static def of(years: double, months: double, days: double): period
-std.time  period.static def of_days(days: double): period
-std.time  period.static def of_months(months: double): period
-std.time  period.static def of_weeks(weeks: double): period
-std.time  period.static def of_years(years: double): period
+std.time  period.static def of(years: long, months: long, days: long): period
+std.time  period.static def of_days(days: long): period
+std.time  period.static def of_months(months: long): period
+std.time  period.static def of_weeks(weeks: long): period
+std.time  period.static def of_years(years: long): period
 std.time  period.static def parse(text: string): period
 std.time  period.zero : period
-std.time  rate_limiter.def available(): double
+std.time  rate_limiter.def available(): long
 std.time  rate_limiter.def interval(): duration
-std.time  rate_limiter.def permits_per_window(): double
+std.time  rate_limiter.def permits_per_window(): long
 std.time  rate_limiter.def time_until_available(): duration
-std.time  rate_limiter.def time_until_available(count: double): duration
+std.time  rate_limiter.def time_until_available(count: long): duration
 std.time  rate_limiter.def try_acquire(): bool
-std.time  rate_limiter.def try_acquire(count: double): bool
-std.time  rate_limiter.rate_limiter(permits: double, window: duration)
-std.time  rate_limiter.rate_limiter(permits: double, window: duration, time_source: clock)
+std.time  rate_limiter.def try_acquire(count: long): bool
+std.time  rate_limiter.rate_limiter(permits: long, window: duration)
+std.time  rate_limiter.rate_limiter(permits: long, window: duration, time_source: clock)
 std.time  stopwatch.def elapsed(): duration
-std.time  stopwatch.def elapsed_millis(): double
+std.time  stopwatch.def elapsed_millis(): long
 std.time  stopwatch.def is_running(): bool
 std.time  stopwatch.def lap(): duration
-std.time  stopwatch.def lap_at(index: double): duration
-std.time  stopwatch.def lap_count(): double
+std.time  stopwatch.def lap_at(index: long): duration
+std.time  stopwatch.def lap_count(): long
 std.time  stopwatch.def laps(): duration[]
 std.time  stopwatch.def reset(): stopwatch
 std.time  stopwatch.def restart(): stopwatch
@@ -14641,9 +14793,9 @@ std.time  stopwatch.static def started(): stopwatch
 std.time  stopwatch.static def started(time_source: clock): stopwatch
 std.time  stopwatch.stopwatch()
 std.time  stopwatch.stopwatch(time_source: clock)
-std.time  system_clock.def micros(): double
-std.time  system_clock.def millis(): double
-std.time  system_clock.def nanos(): double
+std.time  system_clock.def micros(): long
+std.time  system_clock.def millis(): long
+std.time  system_clock.def nanos(): long
 std.time  system_clock.instance : system_clock
 std.time  system_clock.local_day : long
 std.time  system_clock.local_daylight_saving : long
@@ -14655,35 +14807,36 @@ std.time  system_clock.local_week_day : long
 std.time  system_clock.local_year : long
 std.time  system_clock.local_year_day : long
 std.time  system_clock.override def now(): instant
-std.time  system_clock.static def local_field(which: long): double
-std.time  time_math.max_exact : double
-std.time  time_math.static def abs(n: double): double
-std.time  time_math.static def check_range(what: string, value: double, min: double, max: double)
-std.time  time_math.static def check_whole(what: string, value: double)
-std.time  time_math.static def compare(a: double, b: double): double
-std.time  time_math.static def floor_div(a: double, b: double): double
-std.time  time_math.static def floor_mod(a: double, b: double): double
+std.time  system_clock.static def local_field(which: long): long
+std.time  time_math.max_exact : long
+std.time  time_math.static def abs(n: long): long
+std.time  time_math.static def check_range(what: string, value: long, min: long, max: long)
+std.time  time_math.static def check_whole(what: string, value: long)
+std.time  time_math.static def compare(a: long, b: long): long
+std.time  time_math.static def floor_div(a: long, b: long): long
+std.time  time_math.static def floor_mod(a: long, b: long): long
 std.time  time_math.static def fraction_of(n: double): double
 std.time  time_math.static def is_whole(n: double): bool
 std.time  time_math.static def number_text(n: double): string
 std.time  time_math.static def trunc(n: double): double
-std.time  time_math.static def trunc_div(a: double, b: double): double
-std.time  time_math.static def whole_text(n: double): string
+std.time  time_math.static def trunc_div(a: long, b: long): long
+std.time  time_math.static def whole_text(n: long): string
 std.time  time_of_day.def at_date(day: date): date_time
-std.time  time_of_day.def compare_to(other: time_of_day): double
-std.time  time_of_day.def hour(): double
-std.time  time_of_day.def hour_12(): double
+std.time  time_of_day.def compare_to(other: time_of_day): long
+std.time  time_of_day.def format(pattern: string): string
+std.time  time_of_day.def hour(): long
+std.time  time_of_day.def hour_12(): long
 std.time  time_of_day.def is_after(other: time_of_day): bool
 std.time  time_of_day.def is_before(other: time_of_day): bool
 std.time  time_of_day.def is_pm(): bool
-std.time  time_of_day.def milli(): double
+std.time  time_of_day.def milli(): long
 std.time  time_of_day.def minus(amount: duration): time_of_day
-std.time  time_of_day.def minus_hours(hours: double): time_of_day
-std.time  time_of_day.def minus_minutes(minutes: double): time_of_day
-std.time  time_of_day.def minus_nanos(nanos: double): time_of_day
-std.time  time_of_day.def minus_seconds(seconds: double): time_of_day
-std.time  time_of_day.def minute(): double
-std.time  time_of_day.def nano(): double
+std.time  time_of_day.def minus_hours(hours: long): time_of_day
+std.time  time_of_day.def minus_minutes(minutes: long): time_of_day
+std.time  time_of_day.def minus_nanos(nanos: long): time_of_day
+std.time  time_of_day.def minus_seconds(seconds: long): time_of_day
+std.time  time_of_day.def minute(): long
+std.time  time_of_day.def nano(): long
 std.time  time_of_day.def operator!=(other: time_of_day): bool
 std.time  time_of_day.def operator+(amount: duration): time_of_day
 std.time  time_of_day.def operator-(amount: duration): time_of_day
@@ -14693,39 +14846,40 @@ std.time  time_of_day.def operator==(other: time_of_day): bool
 std.time  time_of_day.def operator>(other: time_of_day): bool
 std.time  time_of_day.def operator>=(other: time_of_day): bool
 std.time  time_of_day.def plus(amount: duration): time_of_day
-std.time  time_of_day.def plus_hours(hours: double): time_of_day
-std.time  time_of_day.def plus_minutes(minutes: double): time_of_day
-std.time  time_of_day.def plus_nanos(nanos: double): time_of_day
-std.time  time_of_day.def plus_seconds(seconds: double): time_of_day
-std.time  time_of_day.def second(): double
-std.time  time_of_day.def to_nano_of_day(): double
-std.time  time_of_day.def to_second_of_day(): double
+std.time  time_of_day.def plus_hours(hours: long): time_of_day
+std.time  time_of_day.def plus_minutes(minutes: long): time_of_day
+std.time  time_of_day.def plus_nanos(nanos: long): time_of_day
+std.time  time_of_day.def plus_seconds(seconds: long): time_of_day
+std.time  time_of_day.def second(): long
+std.time  time_of_day.def to_nano_of_day(): long
+std.time  time_of_day.def to_second_of_day(): long
 std.time  time_of_day.def truncated_to_hours(): time_of_day
 std.time  time_of_day.def truncated_to_minutes(): time_of_day
 std.time  time_of_day.def truncated_to_seconds(): time_of_day
 std.time  time_of_day.def until(other: time_of_day): duration
-std.time  time_of_day.def with_hour(hour: double): time_of_day
-std.time  time_of_day.def with_minute(minute: double): time_of_day
-std.time  time_of_day.def with_nano(nano: double): time_of_day
-std.time  time_of_day.def with_second(second: double): time_of_day
+std.time  time_of_day.def with_hour(hour: long): time_of_day
+std.time  time_of_day.def with_minute(minute: long): time_of_day
+std.time  time_of_day.def with_nano(nano: long): time_of_day
+std.time  time_of_day.def with_second(second: long): time_of_day
 std.time  time_of_day.def write_to(w: time_text_writer)
 std.time  time_of_day.max : time_of_day
 std.time  time_of_day.midnight : time_of_day
 std.time  time_of_day.min : time_of_day
-std.time  time_of_day.nanos_per_day : double
-std.time  time_of_day.nanos_per_second : double
+std.time  time_of_day.nanos_per_day : long
+std.time  time_of_day.nanos_per_second : long
 std.time  time_of_day.noon : time_of_day
 std.time  time_of_day.override def hash_code() : long
 std.time  time_of_day.override def to_string(): string?
-std.time  time_of_day.seconds_per_day : double
+std.time  time_of_day.seconds_per_day : long
 std.time  time_of_day.static def now(): time_of_day
 std.time  time_of_day.static def now(source: clock, offset: zone_offset): time_of_day
-std.time  time_of_day.static def of(hour: double, minute: double): time_of_day
-std.time  time_of_day.static def of(hour: double, minute: double, second: double): time_of_day
-std.time  time_of_day.static def of(hour: double, minute: double, second: double, nano: double): time_of_day
-std.time  time_of_day.static def of_nano_of_day(nano_of_day: double): time_of_day
-std.time  time_of_day.static def of_second_of_day(second_of_day: double): time_of_day
+std.time  time_of_day.static def of(hour: long, minute: long): time_of_day
+std.time  time_of_day.static def of(hour: long, minute: long, second: long): time_of_day
+std.time  time_of_day.static def of(hour: long, minute: long, second: long, nano: long): time_of_day
+std.time  time_of_day.static def of_nano_of_day(nano_of_day: long): time_of_day
+std.time  time_of_day.static def of_second_of_day(second_of_day: long): time_of_day
 std.time  time_of_day.static def parse(text: string): time_of_day
+std.time  time_of_day.static def parse(text: string, pattern: string): time_of_day
 std.time  time_of_day.static def read_from(r: time_text_reader): time_of_day
 std.time  time_text_reader.def accept(ch: long): bool
 std.time  time_text_reader.def accept_ignore_case(ch: long): bool
@@ -14790,21 +14944,21 @@ std.time  zone_id.static def of_offset(offset: zone_offset) : zone_id
 std.time  zone_id.static def of_windows_name(windows_name: string) : zone_id
 std.time  zone_id.static def system_default() : zone_id
 std.time  zone_id.static def utc() : zone_id
-std.time  zone_offset.def compare_to(other: zone_offset): double
-std.time  zone_offset.def hours(): double
+std.time  zone_offset.def compare_to(other: zone_offset): long
+std.time  zone_offset.def hours(): long
 std.time  zone_offset.def is_utc(): bool
-std.time  zone_offset.def minutes(): double
+std.time  zone_offset.def minutes(): long
 std.time  zone_offset.def operator!=(other: zone_offset): bool
 std.time  zone_offset.def operator==(other: zone_offset): bool
-std.time  zone_offset.def seconds(): double
-std.time  zone_offset.def total_seconds(): double
-std.time  zone_offset.def write_to(w: time_text_writer, with_colon: double, z_for_utc: double)
-std.time  zone_offset.max_seconds : double
+std.time  zone_offset.def seconds(): long
+std.time  zone_offset.def total_seconds(): long
+std.time  zone_offset.def write_to(w: time_text_writer, with_colon: long, z_for_utc: long)
+std.time  zone_offset.max_seconds : long
 std.time  zone_offset.override def hash_code() : long
 std.time  zone_offset.override def to_string(): string?
-std.time  zone_offset.static def of_hours(hours: double): zone_offset
-std.time  zone_offset.static def of_hours_minutes(hours: double, minutes: double): zone_offset
-std.time  zone_offset.static def of_total_seconds(total_seconds: double): zone_offset
+std.time  zone_offset.static def of_hours(hours: long): zone_offset
+std.time  zone_offset.static def of_hours_minutes(hours: long, minutes: long): zone_offset
+std.time  zone_offset.static def of_total_seconds(total_seconds: long): zone_offset
 std.time  zone_offset.static def parse(text: string): zone_offset
 std.time  zone_offset.static def read_from(r: time_text_reader): zone_offset
 std.time  zone_offset.static def system_default(): zone_offset
@@ -14812,7 +14966,7 @@ std.time  zone_offset.utc : zone_offset
 std.time  zone_offset_transition.def date_time_after() : date_time
 std.time  zone_offset_transition.def date_time_before() : date_time
 std.time  zone_offset_transition.def duration() : duration
-std.time  zone_offset_transition.def epoch_second() : double
+std.time  zone_offset_transition.def epoch_second() : long
 std.time  zone_offset_transition.def instant() : instant
 std.time  zone_offset_transition.def is_gap() : bool
 std.time  zone_offset_transition.def is_overlap() : bool
@@ -14830,7 +14984,7 @@ std.time  zone_rules.def is_daylight_saving(moment: instant) : bool
 std.time  zone_rules.def is_fixed_offset() : bool
 std.time  zone_rules.def next_transition(moment: instant) : zone_offset_transition?
 std.time  zone_rules.def offset_at(moment: instant) : zone_offset
-std.time  zone_rules.def offset_at_epoch_second(epoch_second: double) : zone_offset
+std.time  zone_rules.def offset_at_epoch_second(epoch_second: long) : zone_offset
 std.time  zone_rules.def previous_transition(moment: instant) : zone_offset_transition?
 std.time  zone_rules.def standard_offset(moment: instant) : zone_offset
 std.time  zone_rules.def transition_at(wall: date_time) : zone_offset_transition?
@@ -14842,34 +14996,35 @@ std.time  zone_rules.static def of_fixed(offset: zone_offset) : zone_rules
 std.time  zone_text.static def format(value: zoned_date_time, pattern: string) : string
 std.time  zone_text.static def parse(text: string, pattern: string) : zoned_date_time
 std.time  zoned_date_time.def abbreviation() : string
-std.time  zoned_date_time.def compare_to(other: zoned_date_time) : double
-std.time  zoned_date_time.def day() : double
+std.time  zoned_date_time.def compare_to(other: zoned_date_time) : long
+std.time  zoned_date_time.def day() : long
 std.time  zoned_date_time.def day_of_week() : day_of_week
-std.time  zoned_date_time.def day_of_year() : double
+std.time  zoned_date_time.def day_of_year() : long
 std.time  zoned_date_time.def format(pattern: string) : string
-std.time  zoned_date_time.def hour() : double
+std.time  zoned_date_time.def hour() : long
 std.time  zoned_date_time.def is_after(other: zoned_date_time) : bool
 std.time  zoned_date_time.def is_before(other: zoned_date_time) : bool
 std.time  zoned_date_time.def is_daylight_saving() : bool
 std.time  zoned_date_time.def is_same_instant(other: zoned_date_time) : bool
 std.time  zoned_date_time.def minus(amount: duration) : zoned_date_time
 std.time  zoned_date_time.def minus(amount: period) : zoned_date_time
-std.time  zoned_date_time.def minus_days(days: double) : zoned_date_time
-std.time  zoned_date_time.def minus_hours(hours: double) : zoned_date_time
-std.time  zoned_date_time.def minus_minutes(minutes: double) : zoned_date_time
-std.time  zoned_date_time.def minus_months(months: double) : zoned_date_time
-std.time  zoned_date_time.def minus_nanos(nanos: double) : zoned_date_time
-std.time  zoned_date_time.def minus_seconds(seconds: double) : zoned_date_time
-std.time  zoned_date_time.def minus_weeks(weeks: double) : zoned_date_time
-std.time  zoned_date_time.def minus_years(years: double) : zoned_date_time
-std.time  zoned_date_time.def minute() : double
+std.time  zoned_date_time.def minus_days(days: long) : zoned_date_time
+std.time  zoned_date_time.def minus_hours(hours: long) : zoned_date_time
+std.time  zoned_date_time.def minus_minutes(minutes: long) : zoned_date_time
+std.time  zoned_date_time.def minus_months(months: long) : zoned_date_time
+std.time  zoned_date_time.def minus_nanos(nanos: long) : zoned_date_time
+std.time  zoned_date_time.def minus_seconds(seconds: long) : zoned_date_time
+std.time  zoned_date_time.def minus_weeks(weeks: long) : zoned_date_time
+std.time  zoned_date_time.def minus_years(years: long) : zoned_date_time
+std.time  zoned_date_time.def minute() : long
 std.time  zoned_date_time.def month_of_year() : month
-std.time  zoned_date_time.def month_value() : double
-std.time  zoned_date_time.def nano() : double
+std.time  zoned_date_time.def month_value() : long
+std.time  zoned_date_time.def nano() : long
 std.time  zoned_date_time.def offset() : zone_offset
 std.time  zoned_date_time.def operator!=(other: zoned_date_time) : bool
 std.time  zoned_date_time.def operator+(amount: duration) : zoned_date_time
 std.time  zoned_date_time.def operator-(amount: duration) : zoned_date_time
+std.time  zoned_date_time.def operator-(other: zoned_date_time) : duration
 std.time  zoned_date_time.def operator<(other: zoned_date_time) : bool
 std.time  zoned_date_time.def operator<=(other: zoned_date_time) : bool
 std.time  zoned_date_time.def operator==(other: zoned_date_time) : bool
@@ -14877,18 +15032,18 @@ std.time  zoned_date_time.def operator>(other: zoned_date_time) : bool
 std.time  zoned_date_time.def operator>=(other: zoned_date_time) : bool
 std.time  zoned_date_time.def plus(amount: duration) : zoned_date_time
 std.time  zoned_date_time.def plus(amount: period) : zoned_date_time
-std.time  zoned_date_time.def plus_days(days: double) : zoned_date_time
-std.time  zoned_date_time.def plus_hours(hours: double) : zoned_date_time
-std.time  zoned_date_time.def plus_minutes(minutes: double) : zoned_date_time
-std.time  zoned_date_time.def plus_months(months: double) : zoned_date_time
-std.time  zoned_date_time.def plus_nanos(nanos: double) : zoned_date_time
-std.time  zoned_date_time.def plus_seconds(seconds: double) : zoned_date_time
-std.time  zoned_date_time.def plus_weeks(weeks: double) : zoned_date_time
-std.time  zoned_date_time.def plus_years(years: double) : zoned_date_time
-std.time  zoned_date_time.def second() : double
+std.time  zoned_date_time.def plus_days(days: long) : zoned_date_time
+std.time  zoned_date_time.def plus_hours(hours: long) : zoned_date_time
+std.time  zoned_date_time.def plus_minutes(minutes: long) : zoned_date_time
+std.time  zoned_date_time.def plus_months(months: long) : zoned_date_time
+std.time  zoned_date_time.def plus_nanos(nanos: long) : zoned_date_time
+std.time  zoned_date_time.def plus_seconds(seconds: long) : zoned_date_time
+std.time  zoned_date_time.def plus_weeks(weeks: long) : zoned_date_time
+std.time  zoned_date_time.def plus_years(years: long) : zoned_date_time
+std.time  zoned_date_time.def second() : long
 std.time  zoned_date_time.def to_date() : date
 std.time  zoned_date_time.def to_date_time() : date_time
-std.time  zoned_date_time.def to_epoch_second() : double
+std.time  zoned_date_time.def to_epoch_second() : long
 std.time  zoned_date_time.def to_instant() : instant
 std.time  zoned_date_time.def to_offset_date_time() : offset_date_time
 std.time  zoned_date_time.def to_time() : time_of_day
@@ -14904,7 +15059,7 @@ std.time  zoned_date_time.def with_later_offset_at_overlap() : zoned_date_time
 std.time  zoned_date_time.def with_time(at: time_of_day) : zoned_date_time
 std.time  zoned_date_time.def with_zone_same_instant(zone: zone_id) : zoned_date_time
 std.time  zoned_date_time.def with_zone_same_local(zone: zone_id) : zoned_date_time
-std.time  zoned_date_time.def year() : double
+std.time  zoned_date_time.def year() : long
 std.time  zoned_date_time.def zone() : zone_id
 std.time  zoned_date_time.override def hash_code() : long
 std.time  zoned_date_time.override def to_string() : string?
@@ -14913,8 +15068,8 @@ std.time  zoned_date_time.static def now(source: clock, zone: zone_id) : zoned_d
 std.time  zoned_date_time.static def now(zone: zone_id) : zoned_date_time
 std.time  zoned_date_time.static def of(day: date, at: time_of_day, zone: zone_id) : zoned_date_time
 std.time  zoned_date_time.static def of(wall: date_time, zone: zone_id) : zoned_date_time
-std.time  zoned_date_time.static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double, nano: double, zone: zone_id) : zoned_date_time
-std.time  zoned_date_time.static def of_epoch_second(epoch_second: double, nano: double, zone: zone_id) : zoned_date_time
+std.time  zoned_date_time.static def of(year: long, month_number: long, day: long, hour: long, minute: long, second: long, nano: long, zone: zone_id) : zoned_date_time
+std.time  zoned_date_time.static def of_epoch_second(epoch_second: long, nano: long, zone: zone_id) : zoned_date_time
 std.time  zoned_date_time.static def of_instant(moment: instant, zone: zone_id) : zoned_date_time
 std.time  zoned_date_time.static def of_local(wall: date_time, zone: zone_id, preferred: zone_offset?) : zoned_date_time
 std.time  zoned_date_time.static def of_offset_date_time(value: offset_date_time, zone: zone_id) : zoned_date_time
@@ -15139,6 +15294,7 @@ std.util  class comparator<T>
 std.util  class comparators
 std.util  class counter
 std.util  class data_size
+std.util  class double_range
 std.util  class either<L, R>
 std.util  class hashing
 std.util  class id_generator
@@ -15240,6 +15396,28 @@ std.util  data_size.static def of_zettabytes(count: double) : data_size
 std.util  data_size.static def parse(text: string) : data_size
 std.util  data_size.static def parse_or_null(text: string) : data_size?
 std.util  data_size.step : double
+std.util  double_range.def at(index: double): double
+std.util  double_range.def contains(value: double): bool
+std.util  double_range.def for_each(action: (double)())
+std.util  double_range.def index_of(value: double): double
+std.util  double_range.def is_empty(): bool
+std.util  double_range.def operator!=(other: double_range): bool
+std.util  double_range.def operator==(other: double_range): bool
+std.util  double_range.def reversed(): double_range
+std.util  double_range.def size(): double
+std.util  double_range.def stepped(new_step: double): double_range
+std.util  double_range.def sum(): double
+std.util  double_range.def to_array(): double[]
+std.util  double_range.double_range(first: double, last: double)
+std.util  double_range.double_range(first: double, last: double, step: double)
+std.util  double_range.first : double
+std.util  double_range.last : double
+std.util  double_range.override def get_elements(): double[]?
+std.util  double_range.override def to_string(): string?
+std.util  double_range.static def down_to(first: double, last: double): double_range
+std.util  double_range.static def indices(count: double): double_range
+std.util  double_range.static def until(first: double, end: double): double_range
+std.util  double_range.step : double
 std.util  either.def if_left(action: (L)())
 std.util  either.def if_right(action: (R)())
 std.util  either.def is_left(): bool
@@ -15307,28 +15485,28 @@ std.util  preconditions.static def require_not_empty(text: string?, message: str
 std.util  preconditions.static def require_not_null(value: object, message: string): object
 std.util  preconditions.static def todo()
 std.util  preconditions.static def todo(what: string)
-std.util  range.def at(index: double): double
-std.util  range.def contains(value: double): bool
-std.util  range.def for_each(action: (double)())
-std.util  range.def index_of(value: double): double
+std.util  range.def at(index: long): long
+std.util  range.def contains(value: long): bool
+std.util  range.def for_each(action: (long)())
+std.util  range.def index_of(value: long): long
 std.util  range.def is_empty(): bool
 std.util  range.def operator!=(other: range): bool
 std.util  range.def operator==(other: range): bool
 std.util  range.def reversed(): range
-std.util  range.def size(): double
-std.util  range.def stepped(new_step: double): range
-std.util  range.def sum(): double
-std.util  range.def to_array(): double[]
-std.util  range.first : double
-std.util  range.last : double
-std.util  range.override def get_elements(): double[]?
+std.util  range.def size(): long
+std.util  range.def stepped(new_step: long): range
+std.util  range.def sum(): long
+std.util  range.def to_array(): long[]
+std.util  range.first : long
+std.util  range.last : long
+std.util  range.override def get_elements(): long[]?
 std.util  range.override def to_string(): string?
-std.util  range.range(first: double, last: double)
-std.util  range.range(first: double, last: double, step: double)
-std.util  range.static def down_to(first: double, last: double): range
-std.util  range.static def indices(count: double): range
-std.util  range.static def until(first: double, end: double): range
-std.util  range.step : double
+std.util  range.range(first: long, last: long)
+std.util  range.range(first: long, last: long, step: long)
+std.util  range.static def down_to(first: long, last: long): range
+std.util  range.static def indices(count: long): range
+std.util  range.static def until(first: long, end: long): range
+std.util  range.step : long
 std.util  ref.def replace(new_value: T): T
 std.util  ref.def same_as(other: ref<T>): bool
 std.util  ref.def swap(other: ref<T>)
@@ -15450,3 +15628,9 @@ std.vars  vars_http.static def mount(server: http_server, source: vars, allowed:
 std.vars  vars_http.static def profile_handler(allowed: (http_exchange)(bool)) : (http_exchange)()
 std.vars  vars_http.static def reset_handler(allowed: (http_exchange)(bool)) : (http_exchange)()
 std.vars  vars_http.static def vars_handler(source: vars, allowed: (http_exchange)(bool)) : (http_exchange)()
+std.wraps_writer  async_generator.override def write(target: declared, code: generated_code)
+std.wraps_writer  class async_generator
+std.wraps_writer  class companion_generator
+std.wraps_writer  class retry_generator
+std.wraps_writer  companion_generator.override def write(target: declared, code: generated_code)
+std.wraps_writer  retry_generator.override def write(target: declared, code: generated_code)

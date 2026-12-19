@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,12 +74,13 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.sync</p>
 <h1>std.sync <small>module</small></h1>
-<p class="contents"><a href="#barrier_broken_exception">barrier_broken_exception</a> <a href="#cancel_hook">cancel_hook</a> <a href="#chan_node">chan_node</a> <a href="#context">context</a> <a href="#context_cancelled_exception">context_cancelled_exception</a> <a href="#count_down_latch">count_down_latch</a> <a href="#cyclic_barrier">cyclic_barrier</a> <a href="#deadline_exceeded_exception">deadline_exceeded_exception</a> <a href="#deadline_timer">deadline_timer</a> <a href="#default_case">default_case</a> <a href="#error_group">error_group</a> <a href="#event">event</a> <a href="#event_case">event_case</a> <a href="#flight">flight</a> <a href="#key_entry">key_entry</a> <a href="#keyed_mutex">keyed_mutex</a> <a href="#keyed_shard">keyed_shard</a> <a href="#map_shard">map_shard</a> <a href="#node_queue">node_queue</a> <a href="#object_pool">object_pool</a> <a href="#once">once</a> <a href="#once_gate">once_gate</a> <a href="#once_value">once_value</a> <a href="#receive_case">receive_case</a> <a href="#rw_lock">rw_lock</a> <a href="#select_case">select_case</a> <a href="#select_channel">select_channel</a> <a href="#select_run">select_run</a> <a href="#select_ticket">select_ticket</a> <a href="#selector">selector</a> <a href="#send_case">send_case</a> <a href="#sharded_map">sharded_map</a> <a href="#single_flight">single_flight</a> <a href="#sync_support">sync_support</a> <a href="#task_body">task_body</a> <a href="#timer_case">timer_case</a> <a href="#wait_group">wait_group</a></p>
+<p class="contents"><a href="#barrier_broken_exception">barrier_broken_exception</a> <a href="#cancel_hook">cancel_hook</a> <a href="#chan_node">chan_node</a> <a href="#context">context</a> <a href="#context_cancelled_exception">context_cancelled_exception</a> <a href="#count_down_latch">count_down_latch</a> <a href="#cyclic_barrier">cyclic_barrier</a> <a href="#deadline_exceeded_exception">deadline_exceeded_exception</a> <a href="#deadline_timer">deadline_timer</a> <a href="#default_case">default_case</a> <a href="#error_group">error_group</a> <a href="#event">event</a> <a href="#event_case">event_case</a> <a href="#flight">flight</a> <a href="#key_entry">key_entry</a> <a href="#keyed_mutex">keyed_mutex</a> <a href="#keyed_shard">keyed_shard</a> <a href="#map_shard">map_shard</a> <a href="#node_queue">node_queue</a> <a href="#object_pool">object_pool</a> <a href="#once">once</a> <a href="#once_gate">once_gate</a> <a href="#once_value">once_value</a> <a href="#receive_case">receive_case</a> <a href="#rw_lock">rw_lock</a> <a href="#select_case">select_case</a> <a href="#select_channel">select_channel</a> <a href="#select_run">select_run</a> <a href="#select_ticket">select_ticket</a> <a href="#selector">selector</a> <a href="#send_case">send_case</a> <a href="#sharded_map">sharded_map</a> <a href="#single_flight">single_flight</a> <a href="#sync_support">sync_support</a> <a href="#task_body">task_body</a> <a href="#timer_case">timer_case</a> <a href="#wait_group">wait_group</a> <a href="#functions">functions</a></p>
 <section class="type" id="barrier_broken_exception">
 <h2><span class="kind">class</span> barrier_broken_exception</h2>
 <p class="meta"><code>base illegal_state_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/cyclic_barrier.sharp">source</a></p>
@@ -727,6 +728,12 @@ if(!ready.wait_for(500)) { println(&quot;not all of them in time&quot;); }</pre>
 <div class="fn" id="wait_group.wait_for"><div class="sig">def <b>wait_for</b>(ms: double) : bool</div><p>wait() with a time limit (a negative number: none). @return true when the counter is zero, false when the time ran out</p></div>
 </div>
 </section>
+<section class="type" id="functions"><h2>Functions</h2><div>
+<div class="fn" id="list_T_.parallel_for_each"><div class="sig">def <b>list&lt;T&gt;.parallel_for_each</b>(block: (T)())</div><p>Run <code>block</code> for every item at the same time and come back when all of them are finished. Throws, after all blocks finished, the exception of the first item whose block failed.</p></div>
+<div class="fn" id="list_T_.parallel_map"><div class="sig">def <b>list&lt;T&gt;.parallel_map</b>&lt;R&gt;(block: (T)(R)) : list&lt;R&gt;</div><p>Run <code>block</code> for every item at the same time and give the results as a list in the order of the items. Throws, after all blocks finished, the exception of the first item whose block failed.</p></div>
+<div class="fn" id="run_in_parallel"><div class="sig">def <b>run_in_parallel</b>(work: list&lt;job&gt;)</div><p>Start every prepared coroutine on the default pool and wait until all of them are finished, however they ended. For the two functions above, not meant to be called from a program.</p>
+<p>Their parent is the global scope, not the caller: a block that fails must not cancel the caller or the other items (a deferred keeps its failure for await()). A caller cancelled while it waits takes the unfinished ones with it.</p></div>
+</div></section>
     </main>
 </div></div>
 <script src="search.js"></script>

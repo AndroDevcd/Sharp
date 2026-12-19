@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.cache.cached - Sharp standard library</title>
+<meta name="description" content="The std.cache.cached module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=c104f752">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
+    <span class="version">0.8.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../packages.html">Packages</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li class="on sub"><a href="std.cache.cached.html">std.cache.cached</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.cache.html">std.cache</a> / std.cache.cached</p>
+<h1>std.cache.cached <small>module</small></h1>
+<p class="contents"><a href="#cache_store">cache_store</a> <a href="#cache_window">cache_window</a> <a href="#cached_generator">cached_generator</a> <a href="#default_cache_store">default_cache_store</a></p>
+<section class="type" id="cache_store">
+<h2><span class="kind">class</span> cache_store&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cached/cached.sharp">source</a></p>
+<p>Where <code>@cached</code> keeps values: extend it to keep them your own way. It has a constructor without arguments; a new one is made for each window.</p>
+<p>The three functions have no body here, so every store writes all three. <code>close</code> is called when the store&#x27;s window is over, before the next store is made: release what the store holds there (a file, a connection); a store with nothing to release leaves it empty.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cache_store.close"><div class="sig">def <b>close</b>()</div><p>the store is done with: its window is over</p></div>
+<div class="fn" id="cache_store.retrieve"><div class="sig">def <b>retrieve</b>(key: string) : t?</div><p>what is kept under <code>key</code>; null: nothing is</p></div>
+<div class="fn" id="cache_store.store"><div class="sig">def <b>store</b>(key: string, value: t)</div><p>keep <code>value</code> under <code>key</code></p></div>
+</div>
+</section>
+<section class="type" id="cache_window">
+<h2><span class="kind">class</span> cache_window</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cached/cached.sharp">source</a></p>
+<p>(What a <code>@cached</code> layer keeps beside its store.) The window of a cache: how long a store is good for, and when the one in use is over. The time is the library&#x27;s clock (std: time_source), which a test moves.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="cache_window.cache_window"><div class="sig"><b>cache_window</b>(timeout: long)</div><p>a window of <code>timeout</code> milliseconds; 0: it is never over</p></div>
+<div class="fn" id="cache_window.is_over"><div class="sig">def <b>is_over</b>() : bool</div><p>is the window of the store in use over?</p></div>
+<div class="fn" id="cache_window.open"><div class="sig">def <b>open</b>()</div><p>a store was just made: its window starts now</p></div>
+</div>
+</section>
+<section class="type" id="cached_generator">
+<h2><span class="kind">class</span> cached_generator</h2>
+<p class="meta"><code>base generator&lt;cached&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cached/cached.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="cached_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
+</div>
+</section>
+<section class="type" id="default_cache_store">
+<h2><span class="kind">class</span> default_cache_store&lt;t&gt;</h2>
+<p class="meta"><code>base cache_store&lt;t&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/cache/cached/cached.sharp">source</a></p>
+<p>the store <code>@cached</code> uses when none is named: the values in memory, as they are (a plain number as a plain number)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="default_cache_store.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="default_cache_store.retrieve"><div class="sig">override def <b>retrieve</b>(key: string) : t?</div></div>
+<div class="fn" id="default_cache_store.store"><div class="sig">override def <b>store</b>(key: string, value: t)</div></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=c104f752"></script>
+</body>
+</html>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,6 +74,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -318,7 +319,7 @@ ages[&quot;ann&quot;] = 32;                            // an old key: its value 
 ages[&quot;dee&quot;];                                 // no such key: no_such_element_exception</pre></div>
 <p>and, without an exception when the key is missing:</p>
 <div class="code"><pre class="sharp">ages.at(&quot;dee&quot;);                              // null
-ages.at_or_default(&quot;dee&quot;, 0);                // 0
+ages.get_or(&quot;dee&quot;, 0);                       // 0
 ages.contains_key(&quot;dee&quot;);                    // false</pre></div>
 <div class="code"><pre class="sharp">ages.remove(&quot;bob&quot;);
 ages.size();                                 // 2
@@ -334,11 +335,11 @@ counts.update(word, 0) { old -&gt; old + 1 };     // one lookup: 1 the first tim
 <div class="fn" id="dictionary.dictionary"><div class="sig"><b>dictionary</b>()</div><p>an empty dictionary</p></div>
 <div class="fn" id="dictionary.dictionary-2"><div class="sig"><b>dictionary</b>(pairs : pair&lt;k,v&gt;[])</div><p>a dictionary of these pairs, in this order (what a literal calls); a key given twice keeps its later value</p></div>
 <div class="fn" id="dictionary.at"><div class="sig">def <b>at</b>(key: k) : v?</div><p>the value of a key, or null when the dictionary does not have the key</p></div>
-<div class="fn" id="dictionary.at_or_default"><div class="sig">def <b>at_or_default</b>(key: k, fallback: v) : v</div><p>the value of a key, or <code>fallback</code> when the dictionary does not have the key</p></div>
 <div class="fn" id="dictionary.clear"><div class="sig">def <b>clear</b>()</div><p>take everything out</p></div>
 <div class="fn" id="dictionary.contains_key"><div class="sig">def <b>contains_key</b>(key: k) : bool</div><p>does the dictionary have this key?</p></div>
 <div class="fn" id="dictionary.contains_value"><div class="sig">def <b>contains_value</b>(wanted: v) : bool</div><p>does some key have this value (compared with <code>==</code>)? O(n).</p></div>
 <div class="fn" id="dictionary.get_elements"><div class="sig">override def <b>get_elements</b>() : pair&lt;k,v&gt;[]?</div><p>The pairs as an array, in the order they were added (<code>first</code> is the key, <code>second</code> the value), or null when there are none. It is what <code>foreach(entry in my_dictionary)</code> uses. The pairs are copies: changing one does not change the dictionary. O(n).</p></div>
+<div class="fn" id="dictionary.get_or"><div class="sig">def <b>get_or</b>(key: k, fallback: v) : v</div><p>the value of a key, or <code>fallback</code> when the dictionary does not have the key</p></div>
 <div class="fn" id="dictionary.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>is there nothing in it? O(1).</p></div>
 <div class="fn" id="dictionary.keys"><div class="sig">def <b>keys</b>() : list&lt;k&gt;</div><p>a new list of the keys, in the order they were added. O(n).</p></div>
 <div class="fn" id="dictionary.operator_"><div class="sig">def <b>operator[]</b>(key: k) : v</div><p><code>d[key]</code>: the value of a key. Throws no_such_element_exception when the dictionary does not have the key; at() gives null then.</p></div>
@@ -413,7 +414,8 @@ counts.update(word, 0) { old -&gt; old + 1 };     // one lookup: 1 the first tim
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/flat_hash_map.sharp">source</a></p>
 <p>A hash map with no object per entry: a faster, smaller companion to hash_map.</p>
 <div class="code"><pre class="sharp">users := new flat_hash_map&lt;string, user&gt;();
-users.put(u.email, u);
+users[u.email] = u;                            // the same as users.put(u.email, u)
+ana := users[&quot;ana@example.com&quot;];               // the user; no such key: no_such_element_exception
 found := users.at(&quot;ana@example.com&quot;);          // the user, or null
 users.remove(&quot;ana@example.com&quot;);</pre></div>
 <div class="code"><pre class="sharp">counts := new flat_hash_map&lt;string, long&gt;();
@@ -434,12 +436,14 @@ codes       int[]    what slot i holds: 0 empty, -1 removed, else the key&#x27;s
 <div class="fn" id="flat_hash_map.flat_hash_map"><div class="sig">public <b>flat_hash_map</b>()</div><p>An empty map; its first 16 slots are made with the first put.</p></div>
 <div class="fn" id="flat_hash_map.flat_hash_map-2"><div class="sig">public <b>flat_hash_map</b>(capacity: long)</div><p>An empty map with room for <code>capacity</code> entries before it has to grow.</p></div>
 <div class="fn" id="flat_hash_map.at"><div class="sig">public def <b>at</b>(key: k) : v?</div><p>The value stored for a key, or null when the map does not have the key. O(1) on average.</p></div>
-<div class="fn" id="flat_hash_map.at_or_default"><div class="sig">public def <b>at_or_default</b>(key: k, fallback: v) : v</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(1) on average.</p></div>
 <div class="fn" id="flat_hash_map.clear"><div class="sig">public def <b>clear</b>()</div><p>Remove every entry; the map goes back to 16 slots.</p></div>
 <div class="fn" id="flat_hash_map.contains_key"><div class="sig">public def <b>contains_key</b>(key: k) : bool</div><p>true when the map has the key. O(1) on average.</p></div>
 <div class="fn" id="flat_hash_map.entries"><div class="sig">public def <b>entries</b>() : list&lt;map_entry&lt;k, v&gt; &gt;</div><p>A new list with a map_entry (a copy: changing it does not change the map) per entry. O(slots).</p></div>
+<div class="fn" id="flat_hash_map.get_or"><div class="sig">public def <b>get_or</b>(key: k, fallback: v) : v</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(1) on average.</p></div>
 <div class="fn" id="flat_hash_map.is_empty"><div class="sig">public def <b>is_empty</b>() : bool</div><p>true when the map has no entries. O(1).</p></div>
 <div class="fn" id="flat_hash_map.keys"><div class="sig">public def <b>keys</b>() : list&lt;k&gt;</div><p>A new list with every key, in slot order. O(slots).</p></div>
+<div class="fn" id="flat_hash_map.operator_"><div class="sig">public def <b>operator[]</b>(key: k) : v</div><p><code>map[key]</code>: the value stored for a key, as it is (a plain number stays a plain number). Throws no_such_element_exception when the map does not have the key; at() gives null then and get_or() a value of your choice. O(1) on average.</p>
+<p><code>map[key] = value</code> is put(key, value), and <code>map[key] += 1</code> reads here and stores with put - so it throws for a key that is not there yet.</p></div>
 <div class="fn" id="flat_hash_map.put"><div class="sig">public def <b>put</b>(key: k, value: v) : bool</div><p>Store a value for a key, replacing the value the key had before. O(1) on average. @return true when the key is new, false when an existing value was replaced</p></div>
 <div class="fn" id="flat_hash_map.put_if_absent"><div class="sig">public def <b>put_if_absent</b>(key: k, value: v) : bool</div><p>Store a value only when the map does not have the key yet. @return true when it was stored, false when the key was there (nothing changes)</p></div>
 <div class="fn" id="flat_hash_map.remove"><div class="sig">public def <b>remove</b>(key: k) : bool</div><p>Remove a key and its value: the slot is marked removed, no entry moves. O(1) on average. @return true when the key was removed, false when the map did not have it</p></div>
@@ -454,18 +458,21 @@ codes       int[]    what slot i holds: 0 empty, -1 removed, else the key&#x27;s
 <section class="type" id="hash_map">
 <h2><span class="kind">class</span> hash_map&lt;k, v&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/hash_map.sharp">source</a></p>
-<p>A map from keys to values with O(1) average lookup: put a value under a key, get it back with at().</p>
+<p>A map from keys to values with O(1) average lookup: store a value under a key, read it back by the key.</p>
 <div class="code"><pre class="sharp">ages := new hash_map&lt;string, int&gt;();
-ages.put(&quot;ann&quot;, 31);
-ages.at(&quot;ann&quot;);             // 31
+ages[&quot;ann&quot;] = 31;           // the same as ages.put(&quot;ann&quot;, 31)
+ages[&quot;ann&quot;];                // 31
+ages[&quot;bob&quot;];                // no such key: no_such_element_exception
 ages.at(&quot;bob&quot;);             // null: no such key
-ages.contains_key(&quot;ann&quot;);   // true
+ages.get_or(&quot;bob&quot;, 0);      // 0: no such key
+ages.contains_key(&quot;ann&quot;);   // true; also: &quot;ann&quot; in ages
 ages.remove(&quot;ann&quot;);
 foreach(entry in ages.entries()) println(entry.key + &quot; is &quot; + entry.value);</pre></div>
 <p>The value may be a plain number, which the map stores as it is - the quickest way to count:</p>
 <div class="code"><pre class="sharp">counts := new hash_map&lt;string, long&gt;();
 counts.update(word, 0) { old -&gt; old + 1 };     // one lookup: 1 the first time, then 2, 3 ...
-counts.at_or_default(&quot;the&quot;, 0);               // the count, or 0</pre></div>
+counts.get_or(&quot;the&quot;, 0);                       // the count, or 0
+counts[&quot;the&quot;] += 1;                            // for a key that is there (it throws for one that is not)</pre></div>
 <p>A key that is not there has no entry; a map whose values may be null says so in its type: <code>hash_map&lt;string, part?&gt;</code>.</p>
 <p>How it works: an array of buckets; <code>key.hash_code()</code> picks the bucket and the entries of one bucket form a chain that is searched with <code>==</code>. When the map holds more than <code>threshold</code> (0.75) entries per bucket the bucket array grows and every entry is moved to its new bucket.</p>
 <p>What keeps it quick: a key is hashed once per call; every entry keeps its key&#x27;s hash, so growing the table hashes nothing again and a chain is searched by comparing numbers first, keys (<code>==</code>) only when the numbers agree; and the bucket of a hash is found with <code>&amp;</code> when the number of buckets is a power of two - which it is unless a map is made with another number - and with <code>%</code> otherwise. Both ways give the same bucket.</p>
@@ -478,15 +485,17 @@ children.at(digit);</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="hash_map.hash_map"><div class="sig">public <b>hash_map</b>(capacity: int_ref)</div><p>Create an empty map with <code>capacity</code> buckets, at least one (it grows when needed).</p></div>
 <div class="fn" id="hash_map.hash_map-2"><div class="sig">public <b>hash_map</b>()</div><p>Create an empty map; its 16 buckets are made with the first entry (it grows when needed).</p></div>
-<div class="fn" id="hash_map.at"><div class="sig">public def <b>at</b>(key: k) : v?</div><p>The value stored for a key, or null when the map does not have the key (in a map whose values may be null, also when null was stored for it - see contains_key). O(1) on average. A number comes back in an object here; at_or_default gives it as it is.</p></div>
-<div class="fn" id="hash_map.at_or_default"><div class="sig">public def <b>at_or_default</b>(key: k, fallback: v) : v</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(1) on average.</p></div>
+<div class="fn" id="hash_map.at"><div class="sig">public def <b>at</b>(key: k) : v?</div><p>The value stored for a key, or null when the map does not have the key (in a map whose values may be null, also when null was stored for it - see contains_key). O(1) on average. A number comes back in an object here; <code>map[key]</code> and get_or give it as it is.</p></div>
 <div class="fn" id="hash_map.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every entry; the map goes back to its first number of buckets (16). O(1).</p></div>
 <div class="fn" id="hash_map.contains_key"><div class="sig">public def <b>contains_key</b>(key: k) : bool</div><p>true when the map has the key (also when the value stored for it is null). O(1) on average.</p></div>
 <div class="fn" id="hash_map.contains_value"><div class="sig">public def <b>contains_value</b>(wanted: v) : bool</div><p>true when a key has <code>wanted</code> as its value (compared with <code>==</code>). O(n).</p></div>
 <div class="fn" id="hash_map.entries"><div class="sig">public def <b>entries</b>() : list&lt;map_entry&lt;k, v&gt; &gt;</div><p>A new list with a map_entry (<code>key</code>, <code>value</code>) per entry. The entries are copies; changing them does not change the map. O(n).</p>
 <div class="code"><pre class="sharp">foreach(e in ages.entries()) println(e.key + &quot; = &quot; + e.value);</pre></div></div>
+<div class="fn" id="hash_map.get_or"><div class="sig">public def <b>get_or</b>(key: k, fallback: v) : v</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(1) on average.</p></div>
 <div class="fn" id="hash_map.is_empty"><div class="sig">public def <b>is_empty</b>() : bool</div><p>true when the map has no entries. O(1).</p></div>
 <div class="fn" id="hash_map.keys"><div class="sig">public def <b>keys</b>() : list&lt;k&gt;</div><p>A new list with every key, in bucket order (see the class comment). O(n).</p></div>
+<div class="fn" id="hash_map.operator_"><div class="sig">public def <b>operator[]</b>(key: k) : v</div><p><code>map[key]</code>: the value stored for a key, as it is (a plain number stays a plain number). Throws no_such_element_exception when the map does not have the key; at() gives null then and get_or() a value of your choice. O(1) on average.</p>
+<p><code>map[key] = value</code> is put(key, value), and <code>map[key] += 1</code> reads here and stores with put - so it throws for a key that is not there yet.</p></div>
 <div class="fn" id="hash_map.put"><div class="sig">public def <b>put</b>(key: k, value: v) : bool</div><p>Store a value for a key, replacing the value the key had before. O(1) on average.</p>
 <p>@return true when the key is new, false when an existing value was replaced</p></div>
 <div class="fn" id="hash_map.put_all"><div class="sig">public def <b>put_all</b>(other: hash_map&lt;k, v&gt;)</div><p>Store every entry of another map in this one (a key both have gets the other map&#x27;s value).</p></div>
@@ -509,8 +518,10 @@ children.at(digit);</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/hash_table.sharp">source</a></p>
 <p>A hash_map that several threads may use at the same time: the same functions, each run inside lock(self).</p>
 <div class="code"><pre class="sharp">hits := new hash_table&lt;string, int&gt;();
-hits.put(&quot;home&quot;, 1);
-hits.at(&quot;home&quot;);                // 1
+hits.put(&quot;home&quot;, 1);            // also: hits[&quot;home&quot;] = 1
+hits[&quot;home&quot;];                   // 1; no such key: no_such_element_exception
+hits.at(&quot;about&quot;);               // null: no such key
+hits.get_or(&quot;about&quot;, 0);        // 0: no such key
 hits.contains_key(&quot;about&quot;);     // false
 hits.remove(&quot;home&quot;);</pre></div>
 <p>The value may be a plain number (<code>hash_table&lt;string, long&gt;</code>), stored as it is; see hash_map.</p>
@@ -520,13 +531,15 @@ hits.remove(&quot;home&quot;);</pre></div>
 <div class="fn" id="hash_table.hash_table"><div class="sig">public <b>hash_table</b>(capacity: int_ref)</div><p>Create an empty table with <code>capacity</code> buckets (it grows when needed).</p></div>
 <div class="fn" id="hash_table.hash_table-2"><div class="sig">public <b>hash_table</b>()</div><p>Create an empty table.</p></div>
 <div class="fn" id="hash_table.at"><div class="sig">public def <b>at</b>(key: k) : v?</div><p>The value stored for a key, or null when the table does not have the key.</p></div>
-<div class="fn" id="hash_table.at_or_default"><div class="sig">public def <b>at_or_default</b>(key: k, fallback: v) : v</div><p>The value stored for a key, or <code>fallback</code> when the table does not have the key.</p></div>
 <div class="fn" id="hash_table.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every entry.</p></div>
 <div class="fn" id="hash_table.contains_key"><div class="sig">public def <b>contains_key</b>(key: k) : bool</div><p>true when the table has the key.</p></div>
 <div class="fn" id="hash_table.contains_value"><div class="sig">public def <b>contains_value</b>(wanted: v) : bool</div><p>true when a key has <code>wanted</code> as its value. O(n).</p></div>
 <div class="fn" id="hash_table.entries"><div class="sig">public def <b>entries</b>() : list&lt;map_entry&lt;k, v&gt; &gt;</div><p>A new list with a map_entry (<code>key</code>, <code>value</code>) per entry: copies, safe to loop over.</p></div>
+<div class="fn" id="hash_table.get_or"><div class="sig">public def <b>get_or</b>(key: k, fallback: v) : v</div><p>The value stored for a key, or <code>fallback</code> when the table does not have the key.</p></div>
 <div class="fn" id="hash_table.is_empty"><div class="sig">public def <b>is_empty</b>() : bool</div><p>true when the table has no entries.</p></div>
 <div class="fn" id="hash_table.keys"><div class="sig">public def <b>keys</b>() : list&lt;k&gt;</div><p>A new list with every key (in no particular order).</p></div>
+<div class="fn" id="hash_table.operator_"><div class="sig">public def <b>operator[]</b>(key: k) : v</div><p><code>table[key]</code>: the value stored for a key, as it is. Throws no_such_element_exception when the table does not have the key; at() gives null then and get_or() a value of your choice.</p>
+<p><code>table[key] = value</code> is put(key, value). <code>table[key] += 1</code> is two calls (a read here, then put) and another thread may come between them: update() is the one step.</p></div>
 <div class="fn" id="hash_table.put"><div class="sig">public def <b>put</b>(key: k, value: v) : bool</div><p>Store a value for a key, replacing the value the key had before.</p>
 <p>@return true when the key is new, false when an existing value was replaced</p></div>
 <div class="fn" id="hash_table.put_if_absent"><div class="sig">public def <b>put_if_absent</b>(key: k, value: v) : bool</div><p>Store a value for a key only when the table does not have the key yet - the test and the put are one step, no other thread comes between.</p>
@@ -1578,13 +1591,12 @@ rng.shuffle(cards);</pre></div>
 <div class="fn" id="seeded_random.next_string-2"><div class="sig">def <b>next_string</b>(length: long, alphabet: string): string</div><p>A text of <code>length</code> characters, each drawn with equal chance from the characters of <code>alphabet</code>: next_string(8, &quot;01&quot;) is 8 binary digits. Throws illegal_argument_exception when length is negative or the alphabet is empty.</p></div>
 <div class="fn" id="seeded_random.next_u32"><div class="sig">def <b>next_u32</b>(): long</div><p>The next raw value: a whole number in 1 .. 4294967295 (one xorshift32 step). All other functions are built on this one.</p></div>
 <div class="fn" id="seeded_random.permutation"><div class="sig">def <b>permutation</b>(count: long): long[]</div><p>The numbers 0 .. count - 1 in a random order: a shuffled list of indexes, usable to visit ANY collection in random order. Throws illegal_argument_exception when count is negative.</p></div>
-<div class="fn" id="seeded_random.pick"><div class="sig">def <b>pick</b>(values: double[]): double</div><p>One of the numbers of the array, each with equal chance. Throws illegal_argument_exception when the array is empty.</p></div>
-<div class="fn" id="seeded_random.pick-2"><div class="sig">def <b>pick</b>(values: list&lt;string&gt;): string</div><p>One of the strings of the list, each with equal chance. Throws illegal_argument_exception when the list is empty.</p></div>
-<div class="fn" id="seeded_random.pick_object"><div class="sig">def <b>pick_object</b>(values: object[]): object</div><p>One of the objects of the array, each with equal chance. The result has the type <code>object</code>; cast it back (<code>rng.pick_object(names) as string</code>). Throws illegal_argument_exception when the array is empty.</p></div>
+<div class="fn" id="seeded_random.pick"><div class="sig">def <b>pick</b>&lt;T&gt;(values: T[], count: long = -1): T</div><p>One of the items of the array, each with equal chance, as the array&#x27;s own type: numbers, strings, objects of a class of yours. With <code>count</code>, one of the first <code>count</code> items; without it, of all of them. (The list form has no <code>count</code>: two generic functions of one name must differ in how many parameters they have.) Throws illegal_argument_exception when there is nothing to pick from, or <code>count</code> is more than the array holds.</p></div>
+<div class="fn" id="seeded_random.pick-2"><div class="sig">def <b>pick</b>&lt;T&gt;(values: list&lt;T&gt;): T</div><p>One of the items of the list, each with equal chance, as the list&#x27;s own type. Throws illegal_argument_exception when the list is empty.</p></div>
 <div class="fn" id="seeded_random.seed"><div class="sig">def <b>seed</b>(seed_value: double)</div><p>Restart the sequence from <code>seed_value</code>. Any number is accepted: the sign and the fractional part are dropped and the rest is reduced modulo 2^32; a result of 0 is replaced by a fixed non-zero constant. Throws illegal_argument_exception for NaN or an infinite seed.</p></div>
-<div class="fn" id="seeded_random.shuffle"><div class="sig">def <b>shuffle</b>(values: double[])</div><p>Put the numbers of the array into a random order, in place.</p>
-<p>Algorithm: Fisher-Yates. Walk from the last position down; swap each element with a randomly chosen one at or before it. Every one of the n! orders is equally likely (as far as the generator allows).</p></div>
-<div class="fn" id="seeded_random.shuffle_objects"><div class="sig">def <b>shuffle_objects</b>(values: object[])</div><p>put the objects of the array (strings, your own classes ...) into a random order, in place (Fisher-Yates)</p></div>
+<div class="fn" id="seeded_random.shuffle"><div class="sig">def <b>shuffle</b>&lt;T&gt;(values: T[], count: long = -1)</div><p>Put the items of the array - of any type - into a random order, in place. With <code>count</code>, only the first <code>count</code> items are shuffled, among themselves.</p>
+<p>Algorithm: Fisher-Yates. Walk from the last position down; swap each element with a randomly chosen one at or before it. Every one of the n! orders is equally likely (as far as the generator allows). Throws illegal_argument_exception when <code>count</code> is more than the array holds.</p></div>
+<div class="fn" id="seeded_random.shuffle-2"><div class="sig">def <b>shuffle</b>&lt;T&gt;(values: list&lt;T&gt;)</div><p>put the items of the list into a random order, in place (Fisher-Yates, as for an array)</p></div>
 </div>
 </section>
 <section class="type" id="short_ref">
@@ -1958,86 +1970,38 @@ mock_time_hal   a time a test sets and moves by hand. What a test puts
 <div class="fn" id="element_text-3"><div class="sig">def <b>element_text</b>(element: double) : string?</div></div>
 <div class="fn" id="element_text-4"><div class="sig">def <b>element_text</b>(element: bool) : string?</div></div>
 <div class="fn" id="list_T_.add_every"><div class="sig">def <b>list&lt;T&gt;.add_every</b>(others: loopable&lt;T&gt;)</div><p>adds every element of another collection (a list, a set, a queue ...) at the end</p></div>
-<div class="fn" id="list_T_.all"><div class="sig">inline def <b>list&lt;T&gt;.all</b>(wanted: (T)(bool)) : bool</div><p>true when the block says yes to every element (and when there is none)</p></div>
-<div class="fn" id="list_T_.any"><div class="sig">def <b>list&lt;T&gt;.any</b>() : bool</div><p>true when there is an element (the same as is_not_empty)</p></div>
-<div class="fn" id="list_T_.any-2"><div class="sig">inline def <b>list&lt;T&gt;.any</b>(wanted: (T)(bool)) : bool</div><p>true when the block says yes to at least one element</p></div>
-<div class="fn" id="list_T_.associate_by"><div class="sig">inline def <b>list&lt;T&gt;.associate_by</b>&lt;K&gt;(key: (T)(K)) : linked_hash_map&lt;K, T&gt;</div><p>a map from the key the block gives to its element (the last one, when two give the same key)</p></div>
-<div class="fn" id="list_T_.associate_with"><div class="sig">inline def <b>list&lt;T&gt;.associate_with</b>&lt;V&gt;(value: (T)(V)) : linked_hash_map&lt;T, V&gt;</div><p>a map from each element to what the block gives for it</p></div>
 <div class="fn" id="list_T_.at_or"><div class="sig">def <b>list&lt;T&gt;.at_or</b>(index: long, otherwise: T) : T</div><p>the element at a position, or <code>otherwise</code> when the collection has no such position</p></div>
 <div class="fn" id="list_T_.at_or_null"><div class="sig">def <b>list&lt;T&gt;.at_or_null</b>(index: long) : T?</div><p>the element at a position, or null when the collection has no such position</p></div>
-<div class="fn" id="list_T_.average_of"><div class="sig">inline def <b>list&lt;T&gt;.average_of</b>(number: (T)(double)) : double</div><p>the average of the numbers the block gives; 0 when there is no element</p></div>
 <div class="fn" id="list_T_.binary_search"><div class="sig">inline def <b>list&lt;T&gt;.binary_search</b>(key: T, compare: (T, T)(double)) : long</div><p>Where <code>key</code> is in a list that is SORTED by <code>compare</code>, found by halving the range: O(log n).</p>
 <p>When no element compares equal to the key the answer is negative: -(insertion point) - 1, the insertion point being where the key would have to go to keep the list sorted. So the answer is 0 or more exactly when the key was found.</p></div>
-<div class="fn" id="list_T_.contains_all"><div class="sig">def <b>list&lt;T&gt;.contains_all</b>(others: loopable&lt;T&gt;) : bool</div><p>true when every element of <code>others</code> is in this collection</p></div>
-<div class="fn" id="list_T_.count"><div class="sig">def <b>list&lt;T&gt;.count</b>() : long</div><p>how many elements there are</p></div>
-<div class="fn" id="list_T_.count-2"><div class="sig">inline def <b>list&lt;T&gt;.count</b>(wanted: (T)(bool)) : long</div><p>how many elements the block says yes to</p></div>
-<div class="fn" id="list_T_.count_by"><div class="sig">inline def <b>list&lt;T&gt;.count_by</b>&lt;K&gt;(key: (T)(K)) : linked_hash_map&lt;K, int_ref&gt;</div><p>how many elements the block gives each key for</p></div>
 <div class="fn" id="list_T_.count_of"><div class="sig">def <b>list&lt;T&gt;.count_of</b>(element: T) : long</div><p>how many elements equal <code>element</code></p></div>
-<div class="fn" id="list_T_.distinct"><div class="sig">def <b>list&lt;T&gt;.distinct</b>() : list&lt;T&gt;</div><p>the elements without the ones that are equal to an earlier one</p></div>
-<div class="fn" id="list_T_.distinct_by"><div class="sig">inline def <b>list&lt;T&gt;.distinct_by</b>&lt;K&gt;(key: (T)(K)) : list&lt;T&gt;</div><p>of the elements whose block gives an equal key, only the first</p></div>
 <div class="fn" id="list_T_.drop"><div class="sig">def <b>list&lt;T&gt;.drop</b>(count: long) : list&lt;T&gt;</div><p>all but the first <code>count</code> elements</p></div>
 <div class="fn" id="list_T_.drop_last"><div class="sig">def <b>list&lt;T&gt;.drop_last</b>(count: long) : list&lt;T&gt;</div><p>all but the last <code>count</code> elements</p></div>
 <div class="fn" id="list_T_.drop_last_while"><div class="sig">inline def <b>list&lt;T&gt;.drop_last_while</b>(unwanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements without the ones at the end the block says yes to</p></div>
 <div class="fn" id="list_T_.drop_while"><div class="sig">inline def <b>list&lt;T&gt;.drop_while</b>(unwanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements from the first one the block says no to</p></div>
 <div class="fn" id="list_T_.equals"><div class="sig">def <b>list&lt;T&gt;.equals</b>(other: list&lt;T&gt;) : bool</div><p>true when the other list has as many elements and an equal one at every position</p></div>
 <div class="fn" id="list_T_.fill"><div class="sig">def <b>list&lt;T&gt;.fill</b>(element: T)</div><p>every position gets <code>element</code></p></div>
-<div class="fn" id="list_T_.filter"><div class="sig">inline def <b>list&lt;T&gt;.filter</b>(wanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements the block says yes to</p></div>
 <div class="fn" id="list_T_.filter_indexed"><div class="sig">inline def <b>list&lt;T&gt;.filter_indexed</b>(wanted: (long, T)(bool)) : list&lt;T&gt;</div><p>filter, with the position of the element (0 for the first) given to the block as well</p></div>
-<div class="fn" id="list_T_.filter_not"><div class="sig">inline def <b>list&lt;T&gt;.filter_not</b>(unwanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements the block says no to</p></div>
-<div class="fn" id="list_T_.find"><div class="sig">inline def <b>list&lt;T&gt;.find</b>(wanted: (T)(bool)) : T?</div><p>the first element the block says yes to, or null (the same as first_or_null)</p></div>
 <div class="fn" id="list_T_.find_last"><div class="sig">inline def <b>list&lt;T&gt;.find_last</b>(wanted: (T)(bool)) : T?</div><p>the last element the block says yes to, or null (the same as last_or_null)</p></div>
-<div class="fn" id="list_T_.first"><div class="sig">inline def <b>list&lt;T&gt;.first</b>(wanted: (T)(bool)) : T</div><p>the first element the block says yes to; throws no_such_element_exception when there is none</p></div>
-<div class="fn" id="list_T_.first_not_null_of"><div class="sig">inline def <b>list&lt;T&gt;.first_not_null_of</b>&lt;R&gt;(made_of: (T)(R?)) : R?</div><p>what the block first gives something other than null for; null when it never does</p></div>
-<div class="fn" id="list_T_.first_or_null"><div class="sig">def <b>list&lt;T&gt;.first_or_null</b>() : T?</div><p>the first element, or null when there is none</p></div>
-<div class="fn" id="list_T_.first_or_null-2"><div class="sig">inline def <b>list&lt;T&gt;.first_or_null</b>(wanted: (T)(bool)) : T?</div><p>the first element the block says yes to, or null</p></div>
-<div class="fn" id="list_T_.flat_map"><div class="sig">inline def <b>list&lt;T&gt;.flat_map</b>&lt;R&gt;(made_of: (T)(list&lt;R&gt;)) : list&lt;R&gt;</div><p>the block gives a list for each element; all of those lists as one</p></div>
-<div class="fn" id="list_T_.fold"><div class="sig">inline def <b>list&lt;T&gt;.fold</b>&lt;R&gt;(start: R, next: (R, T)(R)) : R</div><p>One value made of all elements: it starts as <code>start</code>, and the block gives the next value from the value so far and each element.</p>
-<div class="code"><pre class="sharp">total := prices.fold&lt;int&gt;(0) { so_far, price -&gt; so_far + price }</pre></div></div>
 <div class="fn" id="list_T_.fold_right"><div class="sig">inline def <b>list&lt;T&gt;.fold_right</b>&lt;R&gt;(start: R, next: (T, R)(R)) : R</div><p>fold from the last element to the first</p></div>
-<div class="fn" id="list_T_.for_each"><div class="sig">inline def <b>list&lt;T&gt;.for_each</b>(action: (T)())</div><p>runs the block for each element</p></div>
 <div class="fn" id="list_T_.for_each_indexed"><div class="sig">inline def <b>list&lt;T&gt;.for_each_indexed</b>(action: (long, T)())</div><p>runs the block for each element with its position: <code>names.for_each_indexed { at, name -&gt; ... };</code></p></div>
-<div class="fn" id="list_T_.group_by"><div class="sig">inline def <b>list&lt;T&gt;.group_by</b>&lt;K&gt;(key: (T)(K)) : linked_hash_map&lt;K, list&lt;T&gt; &gt;</div><p>the elements in lists by the key the block gives; the keys in the order they first came up</p></div>
 <div class="fn" id="list_T_.index_of_first"><div class="sig">inline def <b>list&lt;T&gt;.index_of_first</b>(wanted: (T)(bool)) : long</div><p>the position of the first element the block says yes to, or -1</p></div>
 <div class="fn" id="list_T_.index_of_last"><div class="sig">inline def <b>list&lt;T&gt;.index_of_last</b>(wanted: (T)(bool)) : long</div><p>the position of the last element the block says yes to, or -1</p></div>
 <div class="fn" id="list_T_.insert_all"><div class="sig">def <b>list&lt;T&gt;.insert_all</b>(index: long, others: loopable&lt;T&gt;)</div><p>Puts the elements of another collection in at <code>index</code>: the first of them ends up there, and what was there moves back. insert_all(size(), others) adds them at the end. A list can be put into itself. Throws out_of_bounds_exception when index &lt; 0 or index &gt; size().</p></div>
 <div class="fn" id="list_T_.intersect"><div class="sig">def <b>list&lt;T&gt;.intersect</b>(others: loopable&lt;T&gt;) : list&lt;T&gt;</div><p>the elements that are in <code>others</code> as well, each once</p></div>
-<div class="fn" id="list_T_.is_not_empty"><div class="sig">def <b>list&lt;T&gt;.is_not_empty</b>() : bool</div><p>true when there is an element</p></div>
 <div class="fn" id="list_T_.is_sorted_by"><div class="sig">inline def <b>list&lt;T&gt;.is_sorted_by</b>(number: (T)(double)) : bool</div><p>true when the numbers the block gives never go down from one element to the next</p></div>
 <div class="fn" id="list_T_.is_sorted_with"><div class="sig">inline def <b>list&lt;T&gt;.is_sorted_with</b>(compare: (T, T)(double)) : bool</div><p>true when no element sorts before the one in front of it, by a comparison of two elements (also for an empty list)</p></div>
 <div class="fn" id="list_T_.iterator"><div class="sig">def <b>list&lt;T&gt;.iterator</b>() : iterator&lt;T&gt;</div><p>An <code>iterator</code> (has_next / next) from the first element to the last. It walks a copy, so the list may be changed while it is walked.</p></div>
-<div class="fn" id="list_T_.join_to_string"><div class="sig">def <b>list&lt;T&gt;.join_to_string</b>(between: string) : string</div><p>the elements as one text, <code>between</code> between them (each element&#x27;s to_string)</p></div>
-<div class="fn" id="list_T_.join_to_string-2"><div class="sig">inline def <b>list&lt;T&gt;.join_to_string</b>(between: string, shown: (T)(string)) : string</div><p>what the block gives for each element as one text: <code>people.join_to_string(&quot;, &quot;) { it.name }</code></p></div>
-<div class="fn" id="list_T_.join_to_string-3"><div class="sig">def <b>list&lt;T&gt;.join_to_string</b>(between: string, before: string, after: string) : string</div><p>join_to_string with a text before the first and after the last element: <code>numbers.join_to_string(&quot;, &quot;, &quot;[&quot;, &quot;]&quot;)</code></p></div>
 <div class="fn" id="list_T_.last"><div class="sig">inline def <b>list&lt;T&gt;.last</b>(wanted: (T)(bool)) : T</div><p>the last element the block says yes to; throws no_such_element_exception when there is none</p></div>
 <div class="fn" id="list_T_.last_or_null"><div class="sig">def <b>list&lt;T&gt;.last_or_null</b>() : T?</div><p>the last element, or null when there is none</p></div>
 <div class="fn" id="list_T_.last_or_null-2"><div class="sig">inline def <b>list&lt;T&gt;.last_or_null</b>(wanted: (T)(bool)) : T?</div><p>the last element the block says yes to, or null</p></div>
-<div class="fn" id="list_T_.map"><div class="sig">inline def <b>list&lt;T&gt;.map</b>&lt;R&gt;(made_of: (T)(R)) : list&lt;R&gt;</div><p>what the block makes of each element: <code>names := people.map&lt;string&gt;() { it.name };</code></p></div>
 <div class="fn" id="list_T_.map_indexed"><div class="sig">inline def <b>list&lt;T&gt;.map_indexed</b>&lt;R&gt;(made_of: (long, T)(R)) : list&lt;R&gt;</div><p>map, with the position of the element given to the block as well</p></div>
-<div class="fn" id="list_T_.map_not_null"><div class="sig">inline def <b>list&lt;T&gt;.map_not_null</b>&lt;R&gt;(made_of: (T)(R?)) : list&lt;R&gt;</div><p>map, without the elements the block gives null for</p></div>
-<div class="fn" id="list_T_.max_by"><div class="sig">inline def <b>list&lt;T&gt;.max_by</b>(number: (T)(double)) : T</div><p>the element the block gives the largest number for; throws no_such_element_exception when there is none</p></div>
-<div class="fn" id="list_T_.max_by_or_null"><div class="sig">inline def <b>list&lt;T&gt;.max_by_or_null</b>(number: (T)(double)) : T?</div><p>the element the block gives the largest number for (the first of them), or null when there is none</p></div>
-<div class="fn" id="list_T_.max_of"><div class="sig">inline def <b>list&lt;T&gt;.max_of</b>(number: (T)(double)) : double</div><p>the largest number the block gives; throws no_such_element_exception when there is no element</p></div>
-<div class="fn" id="list_T_.max_with_or_null"><div class="sig">inline def <b>list&lt;T&gt;.max_with_or_null</b>(compare: (T, T)(double)) : T?</div><p>the element that comes last by <code>compare</code>, or null when there is none</p></div>
-<div class="fn" id="list_T_.min_by"><div class="sig">inline def <b>list&lt;T&gt;.min_by</b>(number: (T)(double)) : T</div><p>the element the block gives the smallest number for; throws no_such_element_exception when there is none</p></div>
-<div class="fn" id="list_T_.min_by_or_null"><div class="sig">inline def <b>list&lt;T&gt;.min_by_or_null</b>(number: (T)(double)) : T?</div><p>the element the block gives the smallest number for (the first of them), or null when there is none</p></div>
-<div class="fn" id="list_T_.min_of"><div class="sig">inline def <b>list&lt;T&gt;.min_of</b>(number: (T)(double)) : double</div><p>the smallest number the block gives; throws no_such_element_exception when there is no element</p></div>
-<div class="fn" id="list_T_.min_with_or_null"><div class="sig">inline def <b>list&lt;T&gt;.min_with_or_null</b>(compare: (T, T)(double)) : T?</div><p>the element that comes first by <code>compare</code> (negative: the first argument comes first), or null when there is none</p></div>
 <div class="fn" id="list_T_.minus"><div class="sig">def <b>list&lt;T&gt;.minus</b>(others: loopable&lt;T&gt;) : list&lt;T&gt;</div><p>the elements that are not in <code>others</code></p></div>
 <div class="fn" id="list_T_.minus_one"><div class="sig">def <b>list&lt;T&gt;.minus_one</b>(element: T) : list&lt;T&gt;</div><p>the elements without the first one equal to <code>element</code></p></div>
-<div class="fn" id="list_T_.none"><div class="sig">def <b>list&lt;T&gt;.none</b>() : bool</div><p>true when there is no element</p></div>
-<div class="fn" id="list_T_.none-2"><div class="sig">inline def <b>list&lt;T&gt;.none</b>(wanted: (T)(bool)) : bool</div><p>true when the block says yes to no element</p></div>
-<div class="fn" id="list_T_.only"><div class="sig">def <b>list&lt;T&gt;.only</b>() : T</div><p>the one element there is; throws when there is none or more than one</p></div>
-<div class="fn" id="list_T_.only_or_null"><div class="sig">def <b>list&lt;T&gt;.only_or_null</b>() : T?</div><p>the one element there is, or null when there is none or more than one</p></div>
-<div class="fn" id="list_T_.only_or_null-2"><div class="sig">inline def <b>list&lt;T&gt;.only_or_null</b>(wanted: (T)(bool)) : T?</div><p>the one element the block says yes to, or null when it is none or more than one</p></div>
-<div class="fn" id="list_T_.ordered_by_number"><div class="sig">inline def <b>list&lt;T&gt;.ordered_by_number</b>(number: (T)(double), backwards: bool) : list&lt;T&gt;</div><p>(the work of sorted_by: the block is asked once for each element, then the positions are put in the order of the numbers)</p></div>
-<div class="fn" id="list_T_.ordered_by_text"><div class="sig">inline def <b>list&lt;T&gt;.ordered_by_text</b>(text: (T)(string), backwards: bool) : list&lt;T&gt;</div><p>(the work of sorted_by_text: the block is asked once for each element, then the positions are sorted by their texts)</p></div>
-<div class="fn" id="list_T_.partition"><div class="sig">inline def <b>list&lt;T&gt;.partition</b>(wanted: (T)(bool)) : two_lists&lt;T&gt;</div><p>two lists: <code>first</code> the elements the block says yes to, <code>second</code> the rest</p></div>
 <div class="fn" id="list_T_.plus"><div class="sig">def <b>list&lt;T&gt;.plus</b>(others: loopable&lt;T&gt;) : list&lt;T&gt;</div><p>the elements, then the elements of <code>others</code></p></div>
 <div class="fn" id="list_T_.plus_one"><div class="sig">def <b>list&lt;T&gt;.plus_one</b>(element: T) : list&lt;T&gt;</div><p>the elements, then <code>element</code></p></div>
 <div class="fn" id="list_T_.random"><div class="sig">def <b>list&lt;T&gt;.random</b>() : T</div><p>an element picked at random; throws no_such_element_exception when there is none</p></div>
 <div class="fn" id="list_T_.random_or_null"><div class="sig">def <b>list&lt;T&gt;.random_or_null</b>() : T?</div><p>an element picked at random, or null when there is none</p></div>
-<div class="fn" id="list_T_.reduce"><div class="sig">inline def <b>list&lt;T&gt;.reduce</b>(next: (T, T)(T)) : T</div><p>fold that starts with the first element; throws no_such_element_exception when there is none</p></div>
-<div class="fn" id="list_T_.reduce_or_null"><div class="sig">inline def <b>list&lt;T&gt;.reduce_or_null</b>(next: (T, T)(T)) : T?</div><p>reduce, or null when there is no element</p></div>
 <div class="fn" id="list_T_.remove_all"><div class="sig">inline def <b>list&lt;T&gt;.remove_all</b>(unwanted: (T)(bool)) : long</div><p>takes out every element the block says yes to; answers how many went</p></div>
 <div class="fn" id="list_T_.remove_every"><div class="sig">def <b>list&lt;T&gt;.remove_every</b>(element: T) : long</div><p>takes out EVERY element that equals <code>element</code> (remove takes the first only); answers how many went</p></div>
 <div class="fn" id="list_T_.remove_range"><div class="sig">def <b>list&lt;T&gt;.remove_range</b>(from: long, to: long)</div><p>Takes out the elements at positions from .. to - 1; the elements behind them move up. Throws out_of_bounds_exception when from &lt; 0, to &gt; size() or from &gt; to.</p></div>
@@ -2051,20 +2015,12 @@ mock_time_hal   a time a test sets and moves by hand. What a test puts
 <div class="fn" id="list_T_.sort_by"><div class="sig">inline def <b>list&lt;T&gt;.sort_by</b>(number: (T)(double))</div><p>puts the list in the order of the number the block gives, smallest first</p></div>
 <div class="fn" id="list_T_.sort_by_descending"><div class="sig">inline def <b>list&lt;T&gt;.sort_by_descending</b>(number: (T)(double))</div><p>puts the list in the order of the number the block gives, largest first</p></div>
 <div class="fn" id="list_T_.sort_by_text"><div class="sig">inline def <b>list&lt;T&gt;.sort_by_text</b>(text: (T)(string))</div><p>puts the list in the order of the text the block gives</p></div>
-<div class="fn" id="list_T_.sorted_by"><div class="sig">inline def <b>list&lt;T&gt;.sorted_by</b>(number: (T)(double)) : list&lt;T&gt;</div><p>the elements by the number the block gives, smallest first</p></div>
-<div class="fn" id="list_T_.sorted_by_descending"><div class="sig">inline def <b>list&lt;T&gt;.sorted_by_descending</b>(number: (T)(double)) : list&lt;T&gt;</div><p>the elements by the number the block gives, largest first</p></div>
-<div class="fn" id="list_T_.sorted_by_text"><div class="sig">inline def <b>list&lt;T&gt;.sorted_by_text</b>(text: (T)(string)) : list&lt;T&gt;</div><p>the elements by the text the block gives, in the order of a dictionary (&quot;a&quot; before &quot;b&quot;)</p></div>
-<div class="fn" id="list_T_.sorted_by_text_descending"><div class="sig">inline def <b>list&lt;T&gt;.sorted_by_text_descending</b>(text: (T)(string)) : list&lt;T&gt;</div><p>the elements by the text the block gives, from the end of the dictionary</p></div>
-<div class="fn" id="list_T_.sorted_with"><div class="sig">inline def <b>list&lt;T&gt;.sorted_with</b>(compare: (T, T)(double)) : list&lt;T&gt;</div><p>the elements in the order <code>compare</code> gives (negative: the first argument comes first). Equal ones keep their order.</p></div>
-<div class="fn" id="list_T_.sum_of"><div class="sig">inline def <b>list&lt;T&gt;.sum_of</b>(number: (T)(double)) : double</div><p>the numbers the block gives for the elements, added up</p></div>
 <div class="fn" id="list_T_.swap"><div class="sig">def <b>list&lt;T&gt;.swap</b>(first: long, second: long)</div><p>the elements at two positions change places; throws out_of_bounds_exception for a position outside the list</p></div>
 <div class="fn" id="list_T_.take"><div class="sig">def <b>list&lt;T&gt;.take</b>(count: long) : list&lt;T&gt;</div><p>the first <code>count</code> elements (all of them when there are fewer)</p></div>
 <div class="fn" id="list_T_.take_last"><div class="sig">def <b>list&lt;T&gt;.take_last</b>(count: long) : list&lt;T&gt;</div><p>the last <code>count</code> elements</p></div>
 <div class="fn" id="list_T_.take_last_while"><div class="sig">inline def <b>list&lt;T&gt;.take_last_while</b>(wanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements at the end for as long as the block says yes, in their order</p></div>
 <div class="fn" id="list_T_.take_while"><div class="sig">inline def <b>list&lt;T&gt;.take_while</b>(wanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements from the start for as long as the block says yes</p></div>
-<div class="fn" id="list_T_.to_list"><div class="sig">def <b>list&lt;T&gt;.to_list</b>() : list&lt;T&gt;</div><p>a new list with the same elements</p></div>
 <div class="fn" id="list_T_.union"><div class="sig">def <b>list&lt;T&gt;.union</b>(others: loopable&lt;T&gt;) : list&lt;T&gt;</div><p>the elements of both, each once</p></div>
-<div class="fn" id="list_T_.zip"><div class="sig">def <b>list&lt;T&gt;.zip</b>&lt;R&gt;(others: loopable&lt;R&gt;) : list&lt;pair&lt;T, R&gt; &gt;</div><p>pairs of the elements at the same position in both; as long as the shorter of the two</p></div>
 <div class="fn" id="list_double_ref_.average"><div class="sig">def <b>list&lt;double_ref&gt;.average</b>() : double</div><p>the average of the numbers; 0 for an empty list</p></div>
 <div class="fn" id="list_double_ref_.max"><div class="sig">def <b>list&lt;double_ref&gt;.max</b>() : double</div><p>the largest number; throws no_such_element_exception for an empty list</p></div>
 <div class="fn" id="list_double_ref_.min"><div class="sig">def <b>list&lt;double_ref&gt;.min</b>() : double</div><p>the smallest number; throws no_such_element_exception for an empty list</p></div>
@@ -2080,7 +2036,66 @@ mock_time_hal   a time a test sets and moves by hand. What a test puts
 <div class="fn" id="list_long_ref_.sum"><div class="sig">def <b>list&lt;long_ref&gt;.sum</b>() : long</div><p>the numbers added up</p></div>
 <div class="fn" id="list_string_.sorted"><div class="sig">def <b>list&lt;string&gt;.sorted</b>() : list&lt;string&gt;</div><p>the texts in the order of a dictionary</p></div>
 <div class="fn" id="list_string_.sorted_descending"><div class="sig">def <b>list&lt;string&gt;.sorted_descending</b>() : list&lt;string&gt;</div><p>the texts from the end of the dictionary</p></div>
-<div class="fn" id="list_of"><div class="sig">def <b>list_of</b>&lt;T&gt;(items: T[]?) : list&lt;T&gt;</div><p>A list of the elements of an array (an empty one for null): <code>list_of&lt;string&gt;(line.split(&quot;,&quot;)).filter { it.is_not_blank() }</code>. The array is copied; it stays what it was.</p></div>
+<div class="fn" id="list_of"><div class="sig">def <b>list_of</b>&lt;T&gt;(items: T...) : list&lt;T&gt;</div><p>A list of the values given: <code>nums := list_of(1, 2, 3);</code>. One array is taken as the values: <code>list_of(line.split(&quot;,&quot;)).filter { it.is_not_blank() }</code> (it is copied; it stays what it was). No values: an empty list, <code>list_of&lt;string&gt;()</code>.</p></div>
+<div class="fn" id="loopable_T_.all"><div class="sig">inline def <b>loopable&lt;T&gt;.all</b>(wanted: (T)(bool)) : bool</div><p>true when the block says yes to every element (and when there is none)</p></div>
+<div class="fn" id="loopable_T_.any"><div class="sig">def <b>loopable&lt;T&gt;.any</b>() : bool</div><p>true when there is an element (the same as is_not_empty)</p></div>
+<div class="fn" id="loopable_T_.any-2"><div class="sig">inline def <b>loopable&lt;T&gt;.any</b>(wanted: (T)(bool)) : bool</div><p>true when the block says yes to at least one element</p></div>
+<div class="fn" id="loopable_T_.associate_by"><div class="sig">inline def <b>loopable&lt;T&gt;.associate_by</b>&lt;K&gt;(key: (T)(K)) : linked_hash_map&lt;K, T&gt;</div><p>a map from the key the block gives to its element (the last one, when two give the same key)</p></div>
+<div class="fn" id="loopable_T_.associate_with"><div class="sig">inline def <b>loopable&lt;T&gt;.associate_with</b>&lt;V&gt;(value: (T)(V)) : linked_hash_map&lt;T, V&gt;</div><p>a map from each element to what the block gives for it</p></div>
+<div class="fn" id="loopable_T_.average_of"><div class="sig">inline def <b>loopable&lt;T&gt;.average_of</b>(number: (T)(double)) : double</div><p>the average of the numbers the block gives; 0 when there is no element</p></div>
+<div class="fn" id="loopable_T_.contains_all"><div class="sig">def <b>loopable&lt;T&gt;.contains_all</b>(others: loopable&lt;T&gt;) : bool</div><p>true when every element of <code>others</code> is in this collection</p></div>
+<div class="fn" id="loopable_T_.count"><div class="sig">def <b>loopable&lt;T&gt;.count</b>() : long</div><p>how many elements there are</p></div>
+<div class="fn" id="loopable_T_.count-2"><div class="sig">inline def <b>loopable&lt;T&gt;.count</b>(wanted: (T)(bool)) : long</div><p>how many elements the block says yes to</p></div>
+<div class="fn" id="loopable_T_.count_by"><div class="sig">inline def <b>loopable&lt;T&gt;.count_by</b>&lt;K&gt;(key: (T)(K)) : linked_hash_map&lt;K, int_ref&gt;</div><p>how many elements the block gives each key for</p></div>
+<div class="fn" id="loopable_T_.distinct"><div class="sig">def <b>loopable&lt;T&gt;.distinct</b>() : list&lt;T&gt;</div><p>the elements without the ones that are equal to an earlier one</p></div>
+<div class="fn" id="loopable_T_.distinct_by"><div class="sig">inline def <b>loopable&lt;T&gt;.distinct_by</b>&lt;K&gt;(key: (T)(K)) : list&lt;T&gt;</div><p>of the elements whose block gives an equal key, only the first</p></div>
+<div class="fn" id="loopable_T_.filter"><div class="sig">inline def <b>loopable&lt;T&gt;.filter</b>(wanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements the block says yes to</p></div>
+<div class="fn" id="loopable_T_.filter_not"><div class="sig">inline def <b>loopable&lt;T&gt;.filter_not</b>(unwanted: (T)(bool)) : list&lt;T&gt;</div><p>the elements the block says no to</p></div>
+<div class="fn" id="loopable_T_.find"><div class="sig">inline def <b>loopable&lt;T&gt;.find</b>(wanted: (T)(bool)) : T?</div><p>the first element the block says yes to, or null (the same as first_or_null)</p></div>
+<div class="fn" id="loopable_T_.first"><div class="sig">inline def <b>loopable&lt;T&gt;.first</b>(wanted: (T)(bool)) : T</div><p>the first element the block says yes to; throws no_such_element_exception when there is none</p></div>
+<div class="fn" id="loopable_T_.first_not_null_of"><div class="sig">inline def <b>loopable&lt;T&gt;.first_not_null_of</b>&lt;R&gt;(made_of: (T)(R?)) : R?</div><p>what the block first gives something other than null for; null when it never does</p></div>
+<div class="fn" id="loopable_T_.first_or_null"><div class="sig">def <b>loopable&lt;T&gt;.first_or_null</b>() : T?</div><p>the first element, or null when there is none</p></div>
+<div class="fn" id="loopable_T_.first_or_null-2"><div class="sig">inline def <b>loopable&lt;T&gt;.first_or_null</b>(wanted: (T)(bool)) : T?</div><p>the first element the block says yes to, or null</p></div>
+<div class="fn" id="loopable_T_.flat_map"><div class="sig">inline def <b>loopable&lt;T&gt;.flat_map</b>&lt;R&gt;(made_of: (T)(list&lt;R&gt;)) : list&lt;R&gt;</div><p>the block gives a list for each element; all of those lists as one</p></div>
+<div class="fn" id="loopable_T_.fold"><div class="sig">inline def <b>loopable&lt;T&gt;.fold</b>&lt;R&gt;(start: R, next: (R, T)(R)) : R</div><p>One value made of all elements: it starts as <code>start</code>, and the block gives the next value from the value so far and each element.</p>
+<div class="code"><pre class="sharp">total := prices.fold&lt;int&gt;(0) { so_far, price -&gt; so_far + price }</pre></div></div>
+<div class="fn" id="loopable_T_.for_each"><div class="sig">inline def <b>loopable&lt;T&gt;.for_each</b>(action: (T)())</div><p>runs the block for each element</p></div>
+<div class="fn" id="loopable_T_.group_by"><div class="sig">inline def <b>loopable&lt;T&gt;.group_by</b>&lt;K&gt;(key: (T)(K)) : linked_hash_map&lt;K, list&lt;T&gt; &gt;</div><p>the elements in lists by the key the block gives; the keys in the order they first came up</p></div>
+<div class="fn" id="loopable_T_.is_not_empty"><div class="sig">def <b>loopable&lt;T&gt;.is_not_empty</b>() : bool</div><p>true when there is an element</p></div>
+<div class="fn" id="loopable_T_.join"><div class="sig">def <b>loopable&lt;T&gt;.join</b>(between: string) : string</div><p>The elements as one text, <code>between</code> between them: <code>names.join(&quot;, &quot;)</code>. Each element is turned to text as <code>&quot;&quot; + element</code> would (its to_string; a number as its digits), so it follows a filter or a map: <code>people.filter { it.active }.map { it.name }.join(&quot;, &quot;)</code>.</p></div>
+<div class="fn" id="loopable_T_.join-2"><div class="sig">inline def <b>loopable&lt;T&gt;.join</b>(between: string, shown: (T)(string)) : string</div><p>what the block gives for each element as one text: <code>people.join(&quot;, &quot;) { it.name }</code></p></div>
+<div class="fn" id="loopable_T_.map"><div class="sig">inline def <b>loopable&lt;T&gt;.map</b>&lt;R&gt;(made_of: (T)(R)) : list&lt;R&gt;</div><p>what the block makes of each element: <code>names := people.map&lt;string&gt;() { it.name };</code></p></div>
+<div class="fn" id="loopable_T_.map_not_null"><div class="sig">inline def <b>loopable&lt;T&gt;.map_not_null</b>&lt;R&gt;(made_of: (T)(R?)) : list&lt;R&gt;</div><p>map, without the elements the block gives null for</p></div>
+<div class="fn" id="loopable_T_.max_by"><div class="sig">inline def <b>loopable&lt;T&gt;.max_by</b>(number: (T)(double)) : T</div><p>the element the block gives the largest number for; throws no_such_element_exception when there is none</p></div>
+<div class="fn" id="loopable_T_.max_by_or_null"><div class="sig">inline def <b>loopable&lt;T&gt;.max_by_or_null</b>(number: (T)(double)) : T?</div><p>the element the block gives the largest number for (the first of them), or null when there is none</p></div>
+<div class="fn" id="loopable_T_.max_of"><div class="sig">inline def <b>loopable&lt;T&gt;.max_of</b>(number: (T)(double)) : double</div><p>the largest number the block gives; throws no_such_element_exception when there is no element</p></div>
+<div class="fn" id="loopable_T_.max_with_or_null"><div class="sig">inline def <b>loopable&lt;T&gt;.max_with_or_null</b>(compare: (T, T)(double)) : T?</div><p>the element that comes last by <code>compare</code>, or null when there is none</p></div>
+<div class="fn" id="loopable_T_.min_by"><div class="sig">inline def <b>loopable&lt;T&gt;.min_by</b>(number: (T)(double)) : T</div><p>the element the block gives the smallest number for; throws no_such_element_exception when there is none</p></div>
+<div class="fn" id="loopable_T_.min_by_or_null"><div class="sig">inline def <b>loopable&lt;T&gt;.min_by_or_null</b>(number: (T)(double)) : T?</div><p>the element the block gives the smallest number for (the first of them), or null when there is none</p></div>
+<div class="fn" id="loopable_T_.min_of"><div class="sig">inline def <b>loopable&lt;T&gt;.min_of</b>(number: (T)(double)) : double</div><p>the smallest number the block gives; throws no_such_element_exception when there is no element</p></div>
+<div class="fn" id="loopable_T_.min_with_or_null"><div class="sig">inline def <b>loopable&lt;T&gt;.min_with_or_null</b>(compare: (T, T)(double)) : T?</div><p>the element that comes first by <code>compare</code> (negative: the first argument comes first), or null when there is none</p></div>
+<div class="fn" id="loopable_T_.none"><div class="sig">def <b>loopable&lt;T&gt;.none</b>() : bool</div><p>true when there is no element</p></div>
+<div class="fn" id="loopable_T_.none-2"><div class="sig">inline def <b>loopable&lt;T&gt;.none</b>(wanted: (T)(bool)) : bool</div><p>true when the block says yes to no element</p></div>
+<div class="fn" id="loopable_T_.only"><div class="sig">def <b>loopable&lt;T&gt;.only</b>() : T</div><p>the one element there is; throws when there is none or more than one</p></div>
+<div class="fn" id="loopable_T_.only_or_null"><div class="sig">def <b>loopable&lt;T&gt;.only_or_null</b>() : T?</div><p>the one element there is, or null when there is none or more than one</p></div>
+<div class="fn" id="loopable_T_.only_or_null-2"><div class="sig">inline def <b>loopable&lt;T&gt;.only_or_null</b>(wanted: (T)(bool)) : T?</div><p>the one element the block says yes to, or null when it is none or more than one</p></div>
+<div class="fn" id="loopable_T_.ordered_by_number"><div class="sig">inline def <b>loopable&lt;T&gt;.ordered_by_number</b>(number: (T)(double), backwards: bool) : list&lt;T&gt;</div><p>(the work of sorted_by: the block is asked once for each element, then the positions are put in the order of the numbers)</p></div>
+<div class="fn" id="loopable_T_.ordered_by_text"><div class="sig">inline def <b>loopable&lt;T&gt;.ordered_by_text</b>(text: (T)(string), backwards: bool) : list&lt;T&gt;</div><p>(the work of sorted_by_text: the block is asked once for each element, then the positions are sorted by their texts)</p></div>
+<div class="fn" id="loopable_T_.partition"><div class="sig">inline def <b>loopable&lt;T&gt;.partition</b>(wanted: (T)(bool)) : two_lists&lt;T&gt;</div><p>two lists: <code>first</code> the elements the block says yes to, <code>second</code> the rest</p></div>
+<div class="fn" id="loopable_T_.reduce"><div class="sig">inline def <b>loopable&lt;T&gt;.reduce</b>(next: (T, T)(T)) : T</div><p>fold that starts with the first element; throws no_such_element_exception when there is none</p></div>
+<div class="fn" id="loopable_T_.reduce_or_null"><div class="sig">inline def <b>loopable&lt;T&gt;.reduce_or_null</b>(next: (T, T)(T)) : T?</div><p>reduce, or null when there is no element</p></div>
+<div class="fn" id="loopable_T_.sorted_by"><div class="sig">inline def <b>loopable&lt;T&gt;.sorted_by</b>(number: (T)(double)) : list&lt;T&gt;</div><p>the elements by the number the block gives, smallest first</p></div>
+<div class="fn" id="loopable_T_.sorted_by_descending"><div class="sig">inline def <b>loopable&lt;T&gt;.sorted_by_descending</b>(number: (T)(double)) : list&lt;T&gt;</div><p>the elements by the number the block gives, largest first</p></div>
+<div class="fn" id="loopable_T_.sorted_by_text"><div class="sig">inline def <b>loopable&lt;T&gt;.sorted_by_text</b>(text: (T)(string)) : list&lt;T&gt;</div><p>the elements by the text the block gives, in the order of a dictionary (&quot;a&quot; before &quot;b&quot;)</p></div>
+<div class="fn" id="loopable_T_.sorted_by_text_descending"><div class="sig">inline def <b>loopable&lt;T&gt;.sorted_by_text_descending</b>(text: (T)(string)) : list&lt;T&gt;</div><p>the elements by the text the block gives, from the end of the dictionary</p></div>
+<div class="fn" id="loopable_T_.sorted_with"><div class="sig">inline def <b>loopable&lt;T&gt;.sorted_with</b>(compare: (T, T)(double)) : list&lt;T&gt;</div><p>the elements in the order <code>compare</code> gives (negative: the first argument comes first). Equal ones keep their order.</p></div>
+<div class="fn" id="loopable_T_.sum_of"><div class="sig">inline def <b>loopable&lt;T&gt;.sum_of</b>(number: (T)(double)) : double</div><p>the numbers the block gives for the elements, added up</p></div>
+<div class="fn" id="loopable_T_.to_list"><div class="sig">def <b>loopable&lt;T&gt;.to_list</b>() : list&lt;T&gt;</div><p>a new list with the same elements</p></div>
+<div class="fn" id="loopable_T_.zip"><div class="sig">def <b>loopable&lt;T&gt;.zip</b>&lt;R&gt;(others: loopable&lt;R&gt;) : list&lt;pair&lt;T, R&gt; &gt;</div><p>pairs of the elements at the same position in both; as long as the shorter of the two</p></div>
+<div class="fn" id="map_of"><div class="sig">def <b>map_of</b>&lt;K, V&gt;(pairs: pair&lt;K, V&gt;...) : hash_map&lt;K, V&gt;</div><p>A hash_map with an entry per pair: <code>first</code> is the key, <code>second</code> its value. A key given twice keeps its later value.</p>
+<div class="code"><pre class="sharp">ports := map_of(pair(&quot;http&quot;, 80), pair(&quot;https&quot;, 443));
+ports[&quot;http&quot;];        // 80</pre></div></div>
+<div class="fn" id="pair-2"><div class="sig">def <b>pair</b>&lt;A, B&gt;(first: A, second: B) : pair&lt;A, B&gt;</div></div>
 <div class="fn" id="rand"><div class="sig">def <b>rand</b>() : double</div><p>RANDOM NUMBERS. Each of these asks the program&#x27;s random_source (random_source.sharp): the runtime&#x27;s generator - or, in a test, the numbers the test decided (test_random(), std.testing).</p></div>
 <div class="fn" id="rand_bool"><div class="sig">def <b>rand_bool</b>(): bool</div><p>true or false with equal chance</p></div>
 <div class="fn" id="rand_bool-2"><div class="sig">def <b>rand_bool</b>(probability: double): bool</div><p>true with the given probability (0 = never, 1 = always). Throws illegal_argument_exception when probability is outside 0 .. 1.</p></div>
@@ -2093,17 +2108,19 @@ mock_time_hal   a time a test sets and moves by hand. What a test puts
 <div class="fn" id="rand_int"><div class="sig">def <b>rand_int</b>(min: long, max: long) : long</div></div>
 <div class="fn" id="rand_int-2"><div class="sig">def <b>rand_int</b>() : long</div></div>
 <div class="fn" id="rand_permutation"><div class="sig">def <b>rand_permutation</b>(count: long): long[]</div><p>The numbers 0 .. count - 1 in a random order: shuffled indexes, usable to visit any collection in random order. Throws illegal_argument_exception when count is negative.</p></div>
-<div class="fn" id="rand_pick"><div class="sig">def <b>rand_pick</b>(values: double[]): double</div><p>One of the numbers of the array, each with equal chance. Throws illegal_argument_exception when the array is empty.</p></div>
-<div class="fn" id="rand_pick-2"><div class="sig">def <b>rand_pick</b>(values: list&lt;string&gt;): string</div><p>One of the strings of the list, each with equal chance. Throws illegal_argument_exception when the list is empty.</p></div>
-<div class="fn" id="rand_pick_object"><div class="sig">def <b>rand_pick_object</b>(values: object[]): object</div><p>One of the objects of the array, each with equal chance. The result has the type <code>object</code>; cast it back (<code>rand_pick_object(names) as string</code>). Throws illegal_argument_exception when the array is empty.</p></div>
+<div class="fn" id="rand_pick"><div class="sig">def <b>rand_pick</b>&lt;T&gt;(values: T[], count: long = -1): T</div><p>One of the items of the array, each with equal chance: numbers, strings, objects of a class of yours - what comes back is of the array&#x27;s own type.</p>
+<div class="code"><pre class="sharp">c := rand_pick(cards);              // cards : card[]  -&gt;  c : card</pre></div>
+<p>With <code>count</code>, one of the first <code>count</code> items (for an array that is only filled that far); without it, of all of them. (Why the array form has <code>count</code> and the list form has nothing: two generic functions of one name must differ in how many parameters they have, and a list knows how far it is filled.) Throws illegal_argument_exception when there is nothing to pick from, or <code>count</code> is more than the array holds.</p></div>
+<div class="fn" id="rand_pick-2"><div class="sig">def <b>rand_pick</b>&lt;T&gt;(values: list&lt;T&gt;): T</div><p>One of the items of the list, each with equal chance, as the list&#x27;s own type: <code>name := rand_pick(names);</code> Throws illegal_argument_exception when the list is empty.</p></div>
 <div class="fn" id="rand_range"><div class="sig">def <b>rand_range</b>(low: long, high: long): long</div><p>A random whole number in low .. high, BOTH ends included: rand_range(1, 6) is a die roll. Throws illegal_argument_exception when low &gt; high.</p></div>
-<div class="fn" id="rand_shuffle"><div class="sig">def <b>rand_shuffle</b>(values: double[])</div><p>Put the numbers of the array into a random order, in place (Fisher-Yates: from the last position down, swap each element with a randomly chosen one at or before it).</p></div>
-<div class="fn" id="rand_shuffle_objects"><div class="sig">def <b>rand_shuffle_objects</b>(values: object[])</div><p>put the objects of the array (strings, your own classes ...) into a random order, in place (Fisher-Yates)</p></div>
+<div class="fn" id="rand_shuffle"><div class="sig">def <b>rand_shuffle</b>&lt;T&gt;(values: T[], count: long = -1)</div><p>Put the items of the array - of any type - into a random order, in place (Fisher-Yates: from the last position down, swap each item with a randomly chosen one at or before it). With <code>count</code>, only the first <code>count</code> items are shuffled, among themselves. Throws illegal_argument_exception when <code>count</code> is more than the array holds.</p></div>
+<div class="fn" id="rand_shuffle-2"><div class="sig">def <b>rand_shuffle</b>&lt;T&gt;(values: list&lt;T&gt;)</div><p>put the items of the list into a random order, in place (Fisher-Yates, as for an array)</p></div>
 <div class="fn" id="rand_string"><div class="sig">def <b>rand_string</b>(length: long): string</div><p>A random text of <code>length</code> characters drawn from a-z, A-Z and 0-9. Throws illegal_argument_exception when length is negative.</p></div>
 <div class="fn" id="rand_string-2"><div class="sig">def <b>rand_string</b>(length: long, alphabet: string): string</div><p>A random text of <code>length</code> characters, each drawn with equal chance from the characters of <code>alphabet</code>. Throws illegal_argument_exception when length is negative or the alphabet is empty.</p></div>
 <div class="fn" id="rand_unit"><div class="sig">def <b>rand_unit</b>(): double</div><p>A random number in 0 &lt;= result &lt; 1. (rand() itself may return exactly 1; that one value is folded back to 0 here so the result can safely be scaled to an index.)</p></div>
 <div class="fn" id="runtime_error"><div class="sig">def <b>runtime_error</b>(message: string?) : runtime_exception</div></div>
 <div class="fn" id="runtime_error-2"><div class="sig">def <b>runtime_error</b>() : runtime_exception</div></div>
+<div class="fn" id="set_of"><div class="sig">def <b>set_of</b>&lt;T&gt;(items: T...) : hash_set&lt;T&gt;</div><p>A hash_set of these values, in this order (a value given twice is in it once). An array of values may be given in their place: <code>set_of(names)</code>.</p></div>
 <div class="fn" id="set_seed"><div class="sig">def <b>set_seed</b>(seed: long)</div></div>
 <div class="fn" id="todo"><div class="sig">def <b>todo</b>(message: string?)</div></div>
 </div></section>

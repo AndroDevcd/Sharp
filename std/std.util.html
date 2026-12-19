@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,12 +74,13 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li class="on"><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.util</p>
 <h1>std.util <small>module</small></h1>
-<p class="contents"><a href="#bit_flags">bit_flags</a> <a href="#comparator">comparator</a> <a href="#comparators">comparators</a> <a href="#counter">counter</a> <a href="#data_size">data_size</a> <a href="#either">either</a> <a href="#hashing">hashing</a> <a href="#id_generator">id_generator</a> <a href="#lazy">lazy</a> <a href="#optional">optional</a> <a href="#preconditions">preconditions</a> <a href="#range">range</a> <a href="#ref">ref</a> <a href="#ulid">ulid</a> <a href="#uuid">uuid</a> <a href="#version">version</a> <a href="#version_range">version_range</a></p>
+<p class="contents"><a href="#bit_flags">bit_flags</a> <a href="#comparator">comparator</a> <a href="#comparators">comparators</a> <a href="#counter">counter</a> <a href="#data_size">data_size</a> <a href="#double_range">double_range</a> <a href="#either">either</a> <a href="#hashing">hashing</a> <a href="#id_generator">id_generator</a> <a href="#lazy">lazy</a> <a href="#optional">optional</a> <a href="#preconditions">preconditions</a> <a href="#range">range</a> <a href="#ref">ref</a> <a href="#ulid">ulid</a> <a href="#uuid">uuid</a> <a href="#version">version</a> <a href="#version_range">version_range</a></p>
 <section class="type" id="bit_flags">
 <h2><span class="kind">class</span> bit_flags</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/bit_flags.sharp">source</a></p>
@@ -275,6 +276,41 @@ data_size.of_bytes(1572864).megabytes()      // 1.5</pre></div>
 <div class="fn" id="data_size.zettabytes"><div class="sig">def <b>zettabytes</b>() : double</div></div>
 </div>
 </section>
+<section class="type" id="double_range">
+<h2><span class="kind">class</span> double_range</h2>
+<p class="meta"><code>: loopable&lt;double&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/double_range.sharp">source</a></p>
+<p><code>range</code> for numbers with a fraction (range itself counts in whole numbers). An arithmetic progression of decimals: first, first + step, first + 2 * step ... up to and INCLUDING the last value (Kotlin&#x27;s IntRange / IntProgression).</p>
+<div class="code"><pre class="sharp">foreach(i in new double_range(1, 5)) { ... }            // 1 2 3 4 5
+foreach(i in new double_range(10, 1, 0 - 3)) { ... }    // 10 7 4 1
+foreach(i in double_range.until(0, 4)) { ... }          // 0 1 2 3
+new double_range(1, 10).contains(7)               // true
+new double_range(1, 10).stepped(2).to_array()           // { 1, 3, 5, 7, 9 }</pre></div>
+<p>A double_range is a VALUE: it cannot be changed after it is made; reversed() and stepped() return new ranges.</p>
+<p>The end is normalised: <code>last</code> is always a value the double_range really reaches, so new double_range(1, 10, 4) has last == 9 (1, 5, 9). A double_range whose start lies beyond its end in the direction of the step is EMPTY (size 0), e.g. new double_range(5, 1) - that is not an error, loops over it just do not run.</p>
+<p>Steps and bounds need not be whole numbers (new double_range(0, 1, 0.25) is 0, 0.25, 0.5, 0.75, 1), but then the usual floating point caveats apply.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>first</code></td><td><code>double</code></td><td>the first value (read only)</td></tr><tr><td><code>last</code></td><td><code>double</code></td><td>the last value the double_range reaches (read only); meaningless when the double_range is empty</td></tr><tr><td><code>step</code></td><td><code>double</code></td><td>the distance between two neighbouring values; never 0, negative for a falling double_range (read only)</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="double_range.double_range"><div class="sig"><b>double_range</b>(first: double, last: double)</div><p>the double_range first, first + 1, ... last (empty when first &gt; last)</p></div>
+<div class="fn" id="double_range.double_range-2"><div class="sig"><b>double_range</b>(first: double, last: double, step: double)</div><p>The double_range first, first + step, ... not going past <code>last</code>. A negative step counts down. Throws illegal_argument_exception when step is 0.</p></div>
+<div class="fn" id="double_range.at"><div class="sig">def <b>at</b>(index: double): double</div><p>The value at position <code>index</code> (0 is the first): first + index * step. Throws out_of_bounds_exception when index is outside 0 .. size() - 1.</p></div>
+<div class="fn" id="double_range.contains"><div class="sig">def <b>contains</b>(value: double): bool</div><p>True when <code>value</code> is one of the values of the range: inside the bounds AND on the step grid. new double_range(1, 9, 2).contains(4) is false.</p></div>
+<div class="fn" id="double_range.down_to"><div class="sig">static def <b>down_to</b>(first: double, last: double): double_range</div><p>the falling double_range first, first - 1, ... last (Kotlin <code>downTo</code>). Empty when first &lt; last.</p></div>
+<div class="fn" id="double_range.for_each"><div class="sig">def <b>for_each</b>(action: (double)())</div><p>call <code>action</code> with every value, in order</p></div>
+<div class="fn" id="double_range.get_elements"><div class="sig">override def <b>get_elements</b>(): double[]?</div><p>The values for a foreach loop: <code>foreach(i in some_range) { ... }</code>. (The loopable interface; the same array as to_array().)</p></div>
+<div class="fn" id="double_range.index_of"><div class="sig">def <b>index_of</b>(value: double): double</div><p>The position of <code>value</code> in the double_range (0 for the first value), or -1 when the double_range does not contain it.</p></div>
+<div class="fn" id="double_range.indices"><div class="sig">static def <b>indices</b>(count: double): double_range</div><p>the double_range 0 .. count - 1: the valid indexes of something with <code>count</code> elements</p></div>
+<div class="fn" id="double_range.is_empty"><div class="sig">def <b>is_empty</b>(): bool</div><p>true when the double_range has no values</p></div>
+<div class="fn" id="double_range.operator_"><div class="sig">def <b>operator!=</b>(other: double_range): bool</div><p>true when the ranges produce different values</p></div>
+<div class="fn" id="double_range.operator_-2"><div class="sig">def <b>operator==</b>(other: double_range): bool</div><p>true when both ranges produce exactly the same values in the same order (two empty ranges are equal)</p></div>
+<div class="fn" id="double_range.reversed"><div class="sig">def <b>reversed</b>(): double_range</div><p>the same values in the opposite order: (1, 3, 5) becomes (5, 3, 1)</p></div>
+<div class="fn" id="double_range.size"><div class="sig">def <b>size</b>(): double</div><p>how many values the double_range has</p></div>
+<div class="fn" id="double_range.stepped"><div class="sig">def <b>stepped</b>(new_step: double): double_range</div><p>The same double_range walked with a different step size, keeping the direction (Kotlin <code>step</code>): new double_range(1, 10).stepped(3) is 1, 4, 7, 10 and double_range.down_to(10, 1).stepped(3) is 10, 7, 4, 1. Throws illegal_argument_exception when new_step is not positive.</p></div>
+<div class="fn" id="double_range.sum"><div class="sig">def <b>sum</b>(): double</div><p>the sum of all values: size * (first + last) / 2 (0 for an empty double_range)</p></div>
+<div class="fn" id="double_range.to_array"><div class="sig">def <b>to_array</b>(): double[]</div><p>all values as a new array (of length 0 for an empty double_range)</p></div>
+<div class="fn" id="double_range.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>&quot;1..10&quot;, &quot;1..9 step 2&quot;, &quot;10..1 step -3&quot;</p></div>
+<div class="fn" id="double_range.until"><div class="sig">static def <b>until</b>(first: double, end: double): double_range</div><p>the double_range first .. end - 1: the end is NOT included (Kotlin <code>until</code>). Empty when first &gt;= end.</p></div>
+</div>
+</section>
 <section class="type" id="either">
 <h2><span class="kind">class</span> either&lt;L, R&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/either.sharp">source</a></p>
@@ -449,8 +485,8 @@ todo(...)             the code is not written yet        -&gt; not_implemented_e
 </section>
 <section class="type" id="range">
 <h2><span class="kind">class</span> range</h2>
-<p class="meta"><code>: loopable&lt;double&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/range.sharp">source</a></p>
-<p>An arithmetic progression of native numbers: first, first + step, first + 2 * step ... up to and INCLUDING the last value (Kotlin&#x27;s IntRange / IntProgression).</p>
+<p class="meta"><code>: loopable&lt;long&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/range.sharp">source</a></p>
+<p>An arithmetic progression of whole numbers: first, first + step, first + 2 * step ... up to and INCLUDING the last value (Kotlin&#x27;s IntRange / IntProgression).</p>
 <div class="code"><pre class="sharp">foreach(i in new range(1, 5)) { ... }            // 1 2 3 4 5
 foreach(i in new range(10, 1, 0 - 3)) { ... }    // 10 7 4 1
 foreach(i in range.until(0, 4)) { ... }          // 0 1 2 3
@@ -458,28 +494,28 @@ new range(1, 10).contains(7)               // true
 new range(1, 10).stepped(2).to_array()           // { 1, 3, 5, 7, 9 }</pre></div>
 <p>A range is a VALUE: it cannot be changed after it is made; reversed() and stepped() return new ranges.</p>
 <p>The end is normalised: <code>last</code> is always a value the range really reaches, so new range(1, 10, 4) has last == 9 (1, 5, 9). A range whose start lies beyond its end in the direction of the step is EMPTY (size 0), e.g. new range(5, 1) - that is not an error, loops over it just do not run.</p>
-<p>Steps and bounds need not be whole numbers (new range(0, 1, 0.25) is 0, 0.25, 0.5, 0.75, 1), but then the usual floating point caveats apply.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>first</code></td><td><code>double</code></td><td>the first value (read only)</td></tr><tr><td><code>last</code></td><td><code>double</code></td><td>the last value the range reaches (read only); meaningless when the range is empty</td></tr><tr><td><code>step</code></td><td><code>double</code></td><td>the distance between two neighbouring values; never 0, negative for a falling range (read only)</td></tr></table></div>
+<p>The values are whole numbers (<code>long</code>); <code>double_range</code> is the same for steps and bounds with a fraction (new double_range(0, 1, 0.25)).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>first</code></td><td><code>long</code></td><td>the first value (read only)</td></tr><tr><td><code>last</code></td><td><code>long</code></td><td>the last value the range reaches (read only); meaningless when the range is empty</td></tr><tr><td><code>step</code></td><td><code>long</code></td><td>the distance between two neighbouring values; never 0, negative for a falling range (read only)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="range.range"><div class="sig"><b>range</b>(first: double, last: double)</div><p>the range first, first + 1, ... last (empty when first &gt; last)</p></div>
-<div class="fn" id="range.range-2"><div class="sig"><b>range</b>(first: double, last: double, step: double)</div><p>The range first, first + step, ... not going past <code>last</code>. A negative step counts down. Throws illegal_argument_exception when step is 0.</p></div>
-<div class="fn" id="range.at"><div class="sig">def <b>at</b>(index: double): double</div><p>The value at position <code>index</code> (0 is the first): first + index * step. Throws out_of_bounds_exception when index is outside 0 .. size() - 1.</p></div>
-<div class="fn" id="range.contains"><div class="sig">def <b>contains</b>(value: double): bool</div><p>True when <code>value</code> is one of the values of the range: inside the bounds AND on the step grid. new range(1, 9, 2).contains(4) is false.</p></div>
-<div class="fn" id="range.down_to"><div class="sig">static def <b>down_to</b>(first: double, last: double): range</div><p>the falling range first, first - 1, ... last (Kotlin <code>downTo</code>). Empty when first &lt; last.</p></div>
-<div class="fn" id="range.for_each"><div class="sig">def <b>for_each</b>(action: (double)())</div><p>call <code>action</code> with every value, in order</p></div>
-<div class="fn" id="range.get_elements"><div class="sig">override def <b>get_elements</b>(): double[]?</div><p>The values for a foreach loop: <code>foreach(i in some_range) { ... }</code>. (The loopable interface; the same array as to_array().)</p></div>
-<div class="fn" id="range.index_of"><div class="sig">def <b>index_of</b>(value: double): double</div><p>The position of <code>value</code> in the range (0 for the first value), or -1 when the range does not contain it.</p></div>
-<div class="fn" id="range.indices"><div class="sig">static def <b>indices</b>(count: double): range</div><p>the range 0 .. count - 1: the valid indexes of something with <code>count</code> elements</p></div>
+<div class="fn" id="range.range"><div class="sig"><b>range</b>(first: long, last: long)</div><p>the range first, first + 1, ... last (empty when first &gt; last)</p></div>
+<div class="fn" id="range.range-2"><div class="sig"><b>range</b>(first: long, last: long, step: long)</div><p>The range first, first + step, ... not going past <code>last</code>. A negative step counts down. Throws illegal_argument_exception when step is 0.</p></div>
+<div class="fn" id="range.at"><div class="sig">def <b>at</b>(index: long): long</div><p>The value at position <code>index</code> (0 is the first): first + index * step. Throws out_of_bounds_exception when index is outside 0 .. size() - 1.</p></div>
+<div class="fn" id="range.contains"><div class="sig">def <b>contains</b>(value: long): bool</div><p>True when <code>value</code> is one of the values of the range: inside the bounds AND on the step grid. new range(1, 9, 2).contains(4) is false.</p></div>
+<div class="fn" id="range.down_to"><div class="sig">static def <b>down_to</b>(first: long, last: long): range</div><p>the falling range first, first - 1, ... last (Kotlin <code>downTo</code>). Empty when first &lt; last.</p></div>
+<div class="fn" id="range.for_each"><div class="sig">def <b>for_each</b>(action: (long)())</div><p>call <code>action</code> with every value, in order</p></div>
+<div class="fn" id="range.get_elements"><div class="sig">override def <b>get_elements</b>(): long[]?</div><p>The values for a foreach loop: <code>foreach(i in some_range) { ... }</code>. (The loopable interface; the same array as to_array().)</p></div>
+<div class="fn" id="range.index_of"><div class="sig">def <b>index_of</b>(value: long): long</div><p>The position of <code>value</code> in the range (0 for the first value), or -1 when the range does not contain it.</p></div>
+<div class="fn" id="range.indices"><div class="sig">static def <b>indices</b>(count: long): range</div><p>the range 0 .. count - 1: the valid indexes of something with <code>count</code> elements</p></div>
 <div class="fn" id="range.is_empty"><div class="sig">def <b>is_empty</b>(): bool</div><p>true when the range has no values</p></div>
 <div class="fn" id="range.operator_"><div class="sig">def <b>operator!=</b>(other: range): bool</div><p>true when the ranges produce different values</p></div>
 <div class="fn" id="range.operator_-2"><div class="sig">def <b>operator==</b>(other: range): bool</div><p>true when both ranges produce exactly the same values in the same order (two empty ranges are equal)</p></div>
 <div class="fn" id="range.reversed"><div class="sig">def <b>reversed</b>(): range</div><p>the same values in the opposite order: (1, 3, 5) becomes (5, 3, 1)</p></div>
-<div class="fn" id="range.size"><div class="sig">def <b>size</b>(): double</div><p>how many values the range has</p></div>
-<div class="fn" id="range.stepped"><div class="sig">def <b>stepped</b>(new_step: double): range</div><p>The same range walked with a different step size, keeping the direction (Kotlin <code>step</code>): new range(1, 10).stepped(3) is 1, 4, 7, 10 and range.down_to(10, 1).stepped(3) is 10, 7, 4, 1. Throws illegal_argument_exception when new_step is not positive.</p></div>
-<div class="fn" id="range.sum"><div class="sig">def <b>sum</b>(): double</div><p>the sum of all values: size * (first + last) / 2 (0 for an empty range)</p></div>
-<div class="fn" id="range.to_array"><div class="sig">def <b>to_array</b>(): double[]</div><p>all values as a new array (of length 0 for an empty range)</p></div>
+<div class="fn" id="range.size"><div class="sig">def <b>size</b>(): long</div><p>how many values the range has</p></div>
+<div class="fn" id="range.stepped"><div class="sig">def <b>stepped</b>(new_step: long): range</div><p>The same range walked with a different step size, keeping the direction (Kotlin <code>step</code>): new range(1, 10).stepped(3) is 1, 4, 7, 10 and range.down_to(10, 1).stepped(3) is 10, 7, 4, 1. Throws illegal_argument_exception when new_step is not positive.</p></div>
+<div class="fn" id="range.sum"><div class="sig">def <b>sum</b>(): long</div><p>the sum of all values: size * (first + last) / 2 (0 for an empty range)</p></div>
+<div class="fn" id="range.to_array"><div class="sig">def <b>to_array</b>(): long[]</div><p>all values as a new array (of length 0 for an empty range)</p></div>
 <div class="fn" id="range.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>&quot;1..10&quot;, &quot;1..9 step 2&quot;, &quot;10..1 step -3&quot;</p></div>
-<div class="fn" id="range.until"><div class="sig">static def <b>until</b>(first: double, end: double): range</div><p>the range first .. end - 1: the end is NOT included (Kotlin <code>until</code>). Empty when first &gt;= end.</p></div>
+<div class="fn" id="range.until"><div class="sig">static def <b>until</b>(first: long, end: long): range</div><p>the range first .. end - 1: the end is NOT included (Kotlin <code>until</code>). Empty when first &gt;= end.</p></div>
 </div>
 </section>
 <section class="type" id="ref">

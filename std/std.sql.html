@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,6 +74,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -386,13 +387,13 @@ pool.close();</pre></div>
 <div class="fn" id="db_query.exists"><div class="sig">def <b>exists</b>() : bool</div></div>
 <div class="fn" id="db_query.first"><div class="sig">def <b>first</b>&lt;t&gt;() : t?</div></div>
 <div class="fn" id="db_query.first_row"><div class="sig">def <b>first_row</b>() : db_row?</div></div>
+<div class="fn" id="db_query.float"><div class="sig">def <b>float</b>() : double</div></div>
+<div class="fn" id="db_query.integer"><div class="sig">def <b>integer</b>() : long</div></div>
 <div class="fn" id="db_query.list"><div class="sig">def <b>list</b>() : list&lt;db_row&gt;</div></div>
-<div class="fn" id="db_query.number"><div class="sig">def <b>number</b>() : double</div></div>
 <div class="fn" id="db_query.rows"><div class="sig">def <b>rows</b>() : db_rows</div></div>
 <div class="fn" id="db_query.run"><div class="sig">def <b>run</b>() : long</div></div>
 <div class="fn" id="db_query.text"><div class="sig">def <b>text</b>() : string</div></div>
 <div class="fn" id="db_query.timeout"><div class="sig">def <b>timeout</b>(milliseconds: long) : db_query</div><p>this statement may take this long (milliseconds)</p></div>
-<div class="fn" id="db_query.whole"><div class="sig">def <b>whole</b>() : long</div></div>
 <div class="fn" id="db_query.with"><div class="sig">def <b>with</b>(value: string) : db_query</div></div>
 <div class="fn" id="db_query.with-2"><div class="sig">def <b>with</b>(value: double) : db_query</div></div>
 <div class="fn" id="db_query.with-3"><div class="sig">def <b>with</b>(value: long) : db_query</div><p>a whole number as it is, to the last digit</p></div>
@@ -412,10 +413,12 @@ pool.close();</pre></div>
 <h2><span class="kind">class</span> db_row</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
 <p>ONE ROW of a result: values by column name (case does not matter) or by position (0 = the first)</p>
-<div class="code"><pre class="sharp">row.text(&quot;name&quot;)   row.whole(&quot;id&quot;)   row.number(&quot;price&quot;)   row.flag(&quot;admin&quot;)   row.bytes(&quot;photo&quot;)
+<div class="code"><pre class="sharp">row.text(&quot;name&quot;)   row.integer(&quot;id&quot;)   row.float(&quot;price&quot;)   row.flag(&quot;admin&quot;)   row.bytes(&quot;photo&quot;)
 row.date_value(&quot;born&quot;)   row.date_time_value(&quot;created&quot;)   row.offset_date_time_value(&quot;seen&quot;)   row.json_text(&quot;settings&quot;)
-row.is_null(&quot;email&quot;)   row.maybe_text(&quot;email&quot;)   row.text_or(&quot;email&quot;, &quot;-&quot;)   row.whole_or(&quot;age&quot;, 0)
-row.text_at(0)   row.whole_at(1)   row.value_at(2)   row.size()   row.name_at(0)</pre></div>
+row.is_null(&quot;email&quot;)   row.maybe_text(&quot;email&quot;)   row.text_or(&quot;email&quot;, &quot;-&quot;)   row.integer_or(&quot;age&quot;, 0)
+row.text_at(0)   row.integer_at(1)   row.value_at(2)   row.size()   row.name_at(0)
+row[&quot;name&quot;]   row[0]                 the value as text, &quot;&quot; for NULL (what text_or(name, &quot;&quot;) gives)</pre></div>
+<p>integer() is a whole number (a <code>long</code>, exact to the last digit), float() a number with a fraction (a <code>double</code>).</p>
 <p>See db_value for how a value is read as what is asked for. A column that is not in the result is a db_error.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="db_row.db_row"><div class="sig"><b>db_row</b>(names: string[], cells: db_value[])</div></div>
@@ -426,20 +429,25 @@ row.text_at(0)   row.whole_at(1)   row.value_at(2)   row.size()   row.name_at(0)
 <div class="fn" id="db_row.flag"><div class="sig">def <b>flag</b>(name: string) : bool</div></div>
 <div class="fn" id="db_row.flag_at"><div class="sig">def <b>flag_at</b>(index: long) : bool</div></div>
 <div class="fn" id="db_row.flag_or"><div class="sig">def <b>flag_or</b>(name: string, otherwise: bool) : bool</div></div>
+<div class="fn" id="db_row.float"><div class="sig">def <b>float</b>(name: string) : double</div></div>
+<div class="fn" id="db_row.float_at"><div class="sig">def <b>float_at</b>(index: long) : double</div></div>
+<div class="fn" id="db_row.float_or"><div class="sig">def <b>float_or</b>(name: string, otherwise: double) : double</div></div>
 <div class="fn" id="db_row.has"><div class="sig">def <b>has</b>(name: string) : bool</div></div>
+<div class="fn" id="db_row.integer"><div class="sig">def <b>integer</b>(name: string) : long</div></div>
+<div class="fn" id="db_row.integer_at"><div class="sig">def <b>integer_at</b>(index: long) : long</div></div>
+<div class="fn" id="db_row.integer_or"><div class="sig">def <b>integer_or</b>(name: string, otherwise: long) : long</div></div>
 <div class="fn" id="db_row.is_null"><div class="sig">def <b>is_null</b>(name: string) : bool</div></div>
 <div class="fn" id="db_row.is_null_at"><div class="sig">def <b>is_null_at</b>(index: long) : bool</div></div>
 <div class="fn" id="db_row.items"><div class="sig">def <b>items</b>(name: string) : list&lt;db_value&gt;</div></div>
 <div class="fn" id="db_row.json_text"><div class="sig">def <b>json_text</b>(name: string) : string</div><p>the text of a json or jsonb column (parse it with json.parse)</p></div>
 <div class="fn" id="db_row.maybe_flag"><div class="sig">def <b>maybe_flag</b>(name: string) : bool?</div></div>
-<div class="fn" id="db_row.maybe_number"><div class="sig">def <b>maybe_number</b>(name: string) : double?</div></div>
+<div class="fn" id="db_row.maybe_float"><div class="sig">def <b>maybe_float</b>(name: string) : double?</div></div>
+<div class="fn" id="db_row.maybe_integer"><div class="sig">def <b>maybe_integer</b>(name: string) : long?</div></div>
 <div class="fn" id="db_row.maybe_text"><div class="sig">def <b>maybe_text</b>(name: string) : string?</div></div>
-<div class="fn" id="db_row.maybe_whole"><div class="sig">def <b>maybe_whole</b>(name: string) : long?</div></div>
 <div class="fn" id="db_row.name_at"><div class="sig">def <b>name_at</b>(index: long) : string</div></div>
-<div class="fn" id="db_row.number"><div class="sig">def <b>number</b>(name: string) : double</div></div>
-<div class="fn" id="db_row.number_at"><div class="sig">def <b>number_at</b>(index: long) : double</div></div>
-<div class="fn" id="db_row.number_or"><div class="sig">def <b>number_or</b>(name: string, otherwise: double) : double</div></div>
 <div class="fn" id="db_row.offset_date_time_value"><div class="sig">def <b>offset_date_time_value</b>(name: string) : offset_date_time</div></div>
+<div class="fn" id="db_row.operator_"><div class="sig">def <b>operator[]</b>(name: string) : string</div><p><code>row[&quot;name&quot;]</code>: the value of that column as text, whatever it is; &quot;&quot; when it is NULL</p></div>
+<div class="fn" id="db_row.operator_-2"><div class="sig">def <b>operator[]</b>(index: long) : string</div><p><code>row[0]</code>: the value at that position (0 = the first) as text; &quot;&quot; when it is NULL</p></div>
 <div class="fn" id="db_row.position"><div class="sig">def <b>position</b>(name: string) : long</div><p>where the column is, or -1</p></div>
 <div class="fn" id="db_row.size"><div class="sig">def <b>size</b>() : long</div></div>
 <div class="fn" id="db_row.text"><div class="sig">def <b>text</b>(name: string) : string</div></div>
@@ -450,9 +458,6 @@ row.text_at(0)   row.whole_at(1)   row.value_at(2)   row.size()   row.name_at(0)
 <div class="fn" id="db_row.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
 <div class="fn" id="db_row.value"><div class="sig">def <b>value</b>(name: string) : db_value</div><p>the value as the driver made it</p></div>
 <div class="fn" id="db_row.value_at"><div class="sig">def <b>value_at</b>(index: long) : db_value</div></div>
-<div class="fn" id="db_row.whole"><div class="sig">def <b>whole</b>(name: string) : long</div></div>
-<div class="fn" id="db_row.whole_at"><div class="sig">def <b>whole_at</b>(index: long) : long</div></div>
-<div class="fn" id="db_row.whole_or"><div class="sig">def <b>whole_or</b>(name: string, otherwise: long) : long</div></div>
 </div>
 </section>
 <section class="type" id="db_rows">
@@ -486,7 +491,7 @@ try { while(rows.next()) { use(rows.row()); } } finally { rows.close(); }</pre><
 <div class="code"><pre class="sharp">pool := databases.open(&quot;postgres://app@localhost/shop&quot;);</pre></div>
 <div class="code"><pre class="sharp">pool.sql(&quot;insert into items (name, price) values (?, ?)&quot;).with(&quot;lamp&quot;).with(19.5).run();
 adults := pool.sql(&quot;select * from people where age &gt;= ?&quot;).with(18).all&lt;person&gt;();      // list&lt;person&gt;
-count := pool.sql(&quot;select count(*) from people&quot;).whole();</pre></div>
+count := pool.sql(&quot;select count(*) from people&quot;).integer();</pre></div>
 <div class="code"><pre class="sharp">pool.transaction { tx -&gt;                        // all of it, or - when the block throws - none of it
     tx.sql(&quot;update accounts set balance = balance - ? where id = ?&quot;).with(50).with(1).run();
     tx.sql(&quot;update accounts set balance = balance + ? where id = ?&quot;).with(50).with(2).run();
@@ -496,7 +501,7 @@ count := pool.sql(&quot;select count(*) from people&quot;).whole();</pre></div>
     rows := c.sql(&quot;select * from invoices&quot;).list();
 };</pre></div>
 <p>Statement text uses <code>?</code> for every value, whatever the server (PostgreSQL&#x27;s <code>$1</code> is made from them). Values go in with with(...): a text, a number, true / false, bytes (with_bytes), null (with_null), a date, an array (with_array). Never paste a value into the text.</p>
-<p>THE WAYS TO RUN A STATEMENT (db_query) run()           how many rows it changed (insert, update, delete, DDL) execute()       the db_outcome: rows changed, the id it made (MySQL, SQLite), the command tag (PostgreSQL) rows()          the result as a db_rows to read row by row (the connection is held until it is read to its end or closed: read it, or close it) list()          every row, as a list of db_row first_row()     the first row, or null; all&lt;t&gt;() / first&lt;t&gt;() as objects of a class of yours each { }        the block once per row (<code>it</code> is the row); the rows are not all held at once whole() / number() / text()    the first column of the first row (0 or &quot;&quot; when there is none or it is NULL); exists() is there a row at all timeout(ms)     give this statement that long (default: the settings&#x27; query timeout)</p>
+<p>THE WAYS TO RUN A STATEMENT (db_query) run()           how many rows it changed (insert, update, delete, DDL) execute()       the db_outcome: rows changed, the id it made (MySQL, SQLite), the command tag (PostgreSQL) rows()          the result as a db_rows to read row by row (the connection is held until it is read to its end or closed: read it, or close it) list()          every row, as a list of db_row first_row()     the first row, or null; all&lt;t&gt;() / first&lt;t&gt;() as objects of a class of yours each { }        the block once per row (<code>it</code> is the row); the rows are not all held at once integer() / float() / text()    the first column of the first row (0 or &quot;&quot; when there is none or it is NULL); exists() is there a row at all timeout(ms)     give this statement that long (default: the settings&#x27; query timeout)</p>
 <p>ONE CONNECTION, ONE THING AT A TIME. A db_lease (what with_connection gives, and a transaction&#x27;s connection) refuses a statement while a result of it is still being read: a db_error that says so, not a corrupted conversation. Statements through the pool itself take a connection each and give it back.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="db_runner.run_execute"><div class="sig">def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: long) : db_outcome</div><p>run a statement for its outcome. <code>timeout_ms</code> 0: the default.</p></div>
@@ -594,12 +599,12 @@ header := stream.take(5);               // waits until 5 bytes are there; throws
 <p>db_value      one value going into a statement or coming out of a row: null, a flag, a whole number, a real number, an exact decimal (kept as its text), a text, bytes, a date or time (as ISO text), a uuid, a json text, or an array of values db_column     the name and type of one column of a result db_row        one row: values by column name or position, as what is asked for db_rows       a result being read row by row (streaming), closed when read to its end or by close() db_outcome    what a statement that gives no rows did: rows changed, the id it made</p>
 <div class="code"><pre class="sharp">rows := db.sql(&quot;select id, name, born from people where age &gt; ?&quot;).with(30).rows();
 while(rows.next()) {
-    id := rows.row().whole(&quot;id&quot;);                   // exact to the last digit
+    id := rows.row().integer(&quot;id&quot;);                   // exact to the last digit
     name := rows.row().text(&quot;name&quot;);
     born := rows.row().maybe_text(&quot;born&quot;);          // string?: null when the column is NULL
 }                                                    // (read to the end: the connection is free again)</pre></div>
-<p>TYPED ACCESS AND NULL. text(), whole(), number(), flag(), bytes() ... THROW a db_error when the column is NULL or cannot be read as that (a text that is not a number, 2.5 as a whole number): a surprise in the data is not turned into a 0. For columns that may be NULL: is_null(name), maybe_text(name), text_or(name, otherwise) and the like. Conversions that do hold: a whole number as text, a text as a number when it is one, a real number as a whole number when it has no fraction, a flag as 0 and 1, bytes as text (their UTF-8).</p>
-<p>WHAT A COLUMN COMES OUT AS (kind): PostgreSQL bool -&gt; BOOL; int2 / int4 / int8 -&gt; WHOLE; float4 / float8 -&gt; REAL; numeric -&gt; EXACT (text of the digits, so no cent is lost: number() reads it as a decimal, which has about 15 digits); text, varchar, char, name -&gt; TEXT; bytea -&gt; BYTES; date -&gt; DATE; time -&gt; TIME; timestamp -&gt; TIMESTAMP; timestamptz -&gt; TIMESTAMP_ZONE; uuid -&gt; UUID; json, jsonb -&gt; JSON; arrays -&gt; ARRAY. MySQL and SQLite likewise (MySQL tinyint(1) is WHOLE, not BOOL: the server does not say it is a flag). Dates and times are ISO text (&quot;2024-01-31&quot;, &quot;10:30:00&quot;, &quot;2024-01-31T10:30:00&quot;, &quot;2024-01-31T10:30:00+00:00&quot;): date_value(), date_time_value(), offset_date_time_value() read them as std.time values.</p>
+<p>TYPED ACCESS AND NULL. text(), integer(), float(), flag(), bytes() ... THROW a db_error when the column is NULL or cannot be read as that (a text that is not a number, 2.5 as a whole number): a surprise in the data is not turned into a 0. For columns that may be NULL: is_null(name), maybe_text(name), text_or(name, otherwise) and the like. Conversions that do hold: a whole number as text, a text as a number when it is one, a real number as a whole number when it has no fraction, a flag as 0 and 1, bytes as text (their UTF-8).</p>
+<p>WHAT A COLUMN COMES OUT AS (kind): PostgreSQL bool -&gt; BOOL; int2 / int4 / int8 -&gt; WHOLE; float4 / float8 -&gt; REAL; numeric -&gt; EXACT (text of the digits, so no cent is lost: float() reads it as a decimal, which has about 15 digits); text, varchar, char, name -&gt; TEXT; bytea -&gt; BYTES; date -&gt; DATE; time -&gt; TIME; timestamp -&gt; TIMESTAMP; timestamptz -&gt; TIMESTAMP_ZONE; uuid -&gt; UUID; json, jsonb -&gt; JSON; arrays -&gt; ARRAY. MySQL and SQLite likewise (MySQL tinyint(1) is WHOLE, not BOOL: the server does not say it is a flag). Dates and times are ISO text (&quot;2024-01-31&quot;, &quot;10:30:00&quot;, &quot;2024-01-31T10:30:00&quot;, &quot;2024-01-31T10:30:00+00:00&quot;): date_value(), date_time_value(), offset_date_time_value() read them as std.time values.</p>
 <p>WHOLE NUMBERS are exact: a bigint comes out as the long it is, not as a decimal that keeps 15 digits.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>NOTHING</code></td><td><code>long</code></td><td></td></tr><tr><td><code>BOOL</code></td><td><code>long</code></td><td></td></tr><tr><td><code>WHOLE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>REAL</code></td><td><code>long</code></td><td></td></tr><tr><td><code>EXACT</code></td><td><code>long</code></td><td></td></tr><tr><td><code>TEXT</code></td><td><code>long</code></td><td></td></tr><tr><td><code>BYTES</code></td><td><code>long</code></td><td></td></tr><tr><td><code>DATE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>TIME</code></td><td><code>long</code></td><td></td></tr><tr><td><code>TIMESTAMP</code></td><td><code>long</code></td><td></td></tr><tr><td><code>TIMESTAMP_ZONE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>UUID</code></td><td><code>long</code></td><td></td></tr><tr><td><code>JSON</code></td><td><code>long</code></td><td></td></tr><tr><td><code>ARRAY</code></td><td><code>long</code></td><td></td></tr><tr><td><code>INTERVAL</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>long</code></td><td></td></tr><tr><td><code>whole</code></td><td><code>long</code></td><td>WHOLE, and BOOL (0 or 1)</td></tr><tr><td><code>real</code></td><td><code>double</code></td><td>REAL, and WHOLE as a decimal</td></tr><tr><td><code>text</code></td><td><code>string?</code></td><td>EXACT, TEXT, DATE, TIME, TIMESTAMP, TIMESTAMP_ZONE, UUID, JSON, INTERVAL</td></tr><tr><td><code>bytes</code></td><td><code>char[]?</code></td><td>BYTES</td></tr><tr><td><code>items</code></td><td><code>list&lt;db_value&gt;?</code></td><td>ARRAY</td></tr></table></div>
 <h3>Functions</h3><div>

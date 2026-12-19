@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -75,6 +75,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -84,7 +85,18 @@
 <div class="modgrid">
 <a class="modcard" href="std.generate.sendable.html"><b>std.generate.sendable</b><span>1 types, 4 functions</span><span class="names">sendable</span></a>
 </div>
-<p class="contents"><a href="#declared">declared</a> <a href="#declared_field">declared_field</a> <a href="#declared_function">declared_function</a> <a href="#declared_parameter">declared_parameter</a> <a href="#declared_type">declared_type</a> <a href="#generated_code">generated_code</a> <a href="#generator">generator</a> <a href="#generator_steps">generator_steps</a> <a href="#written_function">written_function</a> <a href="#written_parameter">written_parameter</a> <a href="#written_values">written_values</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#annotation_written">annotation_written</a> <a href="#declared">declared</a> <a href="#declared_field">declared_field</a> <a href="#declared_function">declared_function</a> <a href="#declared_parameter">declared_parameter</a> <a href="#declared_type">declared_type</a> <a href="#generated_code">generated_code</a> <a href="#generator">generator</a> <a href="#generator_steps">generator_steps</a> <a href="#wrap_layer">wrap_layer</a> <a href="#written_function">written_function</a> <a href="#written_parameter">written_parameter</a> <a href="#written_values">written_values</a> <a href="#functions">functions</a></p>
+<section class="type" id="annotation_written">
+<h2><span class="kind">class</span> annotation_written</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
+<p>One annotation as it is written in front of a function: <code>@retry(times: 3)</code> (declared_function. written_annotations has them in order).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>full_name</code></td><td><code>string</code></td><td>&quot;std#retry&quot;</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>&quot;retry&quot;</td></tr><tr><td><code>values</code></td><td><code>string</code></td><td>&quot;(times: 3)&quot;: the values as they are written, from the <code>(</code> to its <code>)</code>; &quot;&quot; when none are</td></tr><tr><td><code>changes_result</code></td><td><code>bool</code></td><td>does it give the wrapped call another result type (<code>@changes_result</code>, std)?</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="annotation_written.annotation_written"><div class="sig"><b>annotation_written</b>(full_name: string, name: string, values: string)</div></div>
+<div class="fn" id="annotation_written.full_text"><div class="sig">def <b>full_text</b>() : string</div><p>&quot;@std#retry(times: 3)&quot;: with the annotation&#x27;s module, to write it again in code of any module</p></div>
+<div class="fn" id="annotation_written.text"><div class="sig">def <b>text</b>() : string</div><p>&quot;@retry(times: 3)&quot;: as the program has it, to show</p></div>
+</div>
+</section>
 <section class="type" id="declared">
 <h2><span class="kind">class</span> declared</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
@@ -133,9 +145,10 @@
 <h2><span class="kind">class</span> declared_function</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
 <p>a function or a constructor of a class</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parameters</code></td><td><code>list&lt;declared_parameter&gt;</code></td><td></td></tr><tr><td><code>result</code></td><td><code>declared_type?</code></td><td>what it gives; null for a function that gives nothing, and for a constructor</td></tr><tr><td><code>is_static</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_private</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_protected</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_constructor</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>mirror</code></td><td><code>function_info?</code></td><td>(the compiler&#x27;s: where its annotations are read)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parameters</code></td><td><code>list&lt;declared_parameter&gt;</code></td><td></td></tr><tr><td><code>result</code></td><td><code>declared_type?</code></td><td>what it gives; null for a function that gives nothing, and for a constructor</td></tr><tr><td><code>is_static</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_private</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_protected</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>is_constructor</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>mirror</code></td><td><code>function_info?</code></td><td>(the compiler&#x27;s: where its annotations are read)</td></tr><tr><td><code>written_annotations</code></td><td><code>list&lt;annotation_written&gt;</code></td><td>The annotations in front of it AS THEY ARE WRITTEN, in the order they are written (the first is the top one).</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="declared_function.declared_function"><div class="sig"><b>declared_function</b>(name: string, result: declared_type?, marks: long, mirror: function_info?)</div><p>@param marks  1 static, 2 private, 4 protected, 8 a constructor - added up</p></div>
+<div class="fn" id="declared_function.annotated"><div class="sig">def <b>annotated</b>(full_name: string, name: string, values: string) : declared_function</div><p>(the compiler&#x27;s) the next annotation written in front of this: its full name, its name, its values from <code>(</code> to <code>)</code> or &quot;&quot;</p></div>
 <div class="fn" id="declared_function.class_of"><div class="sig">def <b>class_of</b>&lt;x&gt;(value: string) : declared?</div><p>the class written for the value <code>value</code> of the annotation x, described (a <code>declared</code>); null when there is none</p></div>
 <div class="fn" id="declared_function.classes_of"><div class="sig">def <b>classes_of</b>&lt;x&gt;(value: string) : list&lt;declared&gt;</div><p>the classes written for the value <code>value</code> of the annotation x - an array of them - described, in order</p></div>
 <div class="fn" id="declared_function.find"><div class="sig">def <b>find</b>&lt;x&gt;() : x?</div></div>
@@ -226,6 +239,40 @@ on_finish(all, code)       every class there ever was, once everything is over</
 <div class="fn" id="generator_steps.on_written"><div class="sig">def <b>on_written</b>(all: list&lt;declared&gt;, code: generated_code)</div></div>
 </div>
 </section>
+<section class="type" id="wrap_layer">
+<h2><span class="kind">class</span> wrap_layer</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/layers.sharp">source</a></p>
+<p>THE LAYERS OF A COMPANION: what the generator of a wrapping annotation uses</p>
+<p>(std: wraps_annotation.sharp says what <code>@wraps</code> and the companion <code>name_()</code> are for. This file is the ONE place that knows what the layers are called and which comes after which - every generator asks here, so no two of them can disagree.)</p>
+<div class="code"><pre class="sharp">@cached(timeout: 60000)
+@retry(times: 3)
+def find_user(name: string) : user { ... }</pre></div>
+<p>has two layers, in the order the annotations are written:</p>
+<div class="code"><pre class="sharp">layer of     its function           what it calls when its own part is done
+@cached      find_user_             __find_user_retry(name)
+@retry       __find_user_retry      self-&gt;find_user(name)</pre></div>
+<p>THE NAMES. The FIRST layer is the companion itself: the function&#x27;s name with an underscore behind it. Every other layer is <code>__&lt;function&gt;_&lt;annotation&gt;</code>, private. The LAST layer&#x27;s next call is the function as written - on the object (<code>self-&gt;</code>), by its class for a static one, by its module for one outside a class.</p>
+<p>A GENERATOR asks for its layer and writes it:</p>
+<div class="code"><pre class="sharp">@repeat
+class retry_generator base generator&lt;retry&gt; {
+    override def write(target: declared, code: generated_code) {
+        foreach(function in target.functions_with&lt;retry&gt;()) {
+            layer := function.layer&lt;retry&gt;(target);
+            if(layer == null) { continue; }             // an interface: nothing to wrap here
+            result : string = function.result!!.source;
+            code.add_layer(target, `
+                ${layer!!.comment}
+                ${layer!!.head} : $result {
+                    return ...call&lt;$result&gt;({ -&gt; ($result) return ${layer!!.next}; });
+                }
+            `);
+        }
+    }
+}</pre></div>
+<p>It never names another annotation: <code>next</code> is whatever comes after it ON THIS FUNCTION, and that is read from the function&#x27;s own annotations each time. <code>@repeat</code>, because a generator may write a class whose functions have the annotation (the client of an <code>@api</code> interface does): the layers of that class are written in the round after.</p>
+<p>WHY NO GENERATOR NEEDS ANOTHER TO HAVE RUN. A layer only WRITES the name of the next one, as text. Whether a function of that name exists is settled when the compiler compiles everything the generators wrote, together: then every layer is there, or the build stops at the call of the one that is not. So the generators of the layers run in any order.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>the function this layer is: &quot;find_user_&quot; for the first layer, &quot;__find_user_retry&quot; for another</td></tr><tr><td><code>is_first</code></td><td><code>bool</code></td><td>is it the first layer - the companion itself, the one the program calls?</td></tr><tr><td><code>head</code></td><td><code>string</code></td><td>&quot;def find_user_(name: std#string)&quot;: the layer&#x27;s declaration up to its parameters, with <code>private</code> (a layer that is not the first, in a class) and <code>static</code> (as the function is).</td></tr><tr><td><code>next</code></td><td><code>string</code></td><td>The call that does everything after this layer, to be written where the layer is done with its own part: &quot;__find_user_retry(name)&quot; - the next layer - or, for the last one, the f...</td></tr><tr><td><code>comment</code></td><td><code>string</code></td><td>The comment for above the layer.</td></tr></table></div>
+</section>
 <section class="type" id="written_function">
 <h2><span class="kind">class</span> written_function</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/generate.sharp">source</a></p>
@@ -297,9 +344,13 @@ owner : declared? = field.class_of&lt;foreign_key&gt;(&quot;entity&quot;);</pre>
 <div class="fn" id="declared.refuse_type_parameters"><div class="sig">def <b>declared.refuse_type_parameters</b>(code: generated_code, writer: string) : bool</div><p>a class with type parameters, where the generator cannot write for every instance: an error and true when it has any</p></div>
 <div class="fn" id="declared.short_type"><div class="sig">def <b>declared.short_type</b>() : string</div><p>the name with its type parameters as written: &quot;point&quot;, &quot;page&lt;t&gt;&quot;, &quot;pair&lt;k, v&gt;&quot;</p></div>
 <div class="fn" id="declared_function.argument_list"><div class="sig">def <b>declared_function.argument_list</b>() : string</div><p>&quot;a, b&quot;: its parameters by name, to hand them on</p></div>
+<div class="fn" id="declared_function.companion_name"><div class="sig">def <b>declared_function.companion_name</b>() : string</div><p>the name of its companion: &quot;find_user_&quot;</p></div>
 <div class="fn" id="declared_function.gives_nothing"><div class="sig">def <b>declared_function.gives_nothing</b>() : bool</div><p>does it give nothing - no result, or one the compiler could not read?</p></div>
+<div class="fn" id="declared_function.inner_layer_name"><div class="sig">def <b>declared_function.inner_layer_name</b>(annotation: string) : string</div><p>the name of the layer the annotation called <code>annotation</code> writes when it is not the first: &quot;__find_user_retry&quot;</p></div>
 <div class="fn" id="declared_function.internal_name"><div class="sig">def <b>declared_function.internal_name</b>(wanted: string) : string</div><p>internal_prefix() + wanted: the name of one local of the function&#x27;s written body</p></div>
 <div class="fn" id="declared_function.internal_prefix"><div class="sig">def <b>declared_function.internal_prefix</b>() : string</div><p>The underscores in front of every local the function&#x27;s written body uses: &quot;__&quot;, or more when a parameter of the function starts with that many - so that no local of the body can be a parameter&#x27;s name. One prefix for the whole body, so its locals move together: <code>__request</code>, <code>__out</code> ... or <code>___request</code>, <code>___out</code> ...</p></div>
+<div class="fn" id="declared_function.layer"><div class="sig">def <b>declared_function.layer</b>&lt;x&gt;(target: declared) : wrap_layer?</div><p>The layer the annotation x writes for this function of <code>target</code> (wrap_layer: its name, head, next call and comment). null when there is nothing to write: x is not in front of the function, or <code>target</code> is an interface - its functions have no body to wrap; what is written for the interface (an <code>@api</code> client) carries the annotations to its own functions, and the layers are written there.</p></div>
+<div class="fn" id="declared_function.layers"><div class="sig">def <b>declared_function.layers</b>() : list&lt;annotation_written&gt;</div><p>Its annotations that wrap the call (they have <code>@wraps</code>, std), in the order they are written: the layers of its companion, outermost first. Empty for a function with none. <code>changes_result</code> of each is filled in.</p></div>
 <div class="fn" id="declared_function.parameter_list"><div class="sig">def <b>declared_function.parameter_list</b>() : string</div><p>&quot;a: long, b: std#string&quot;: its parameters as they are declared, to write them again</p></div>
 <div class="fn" id="declared_function.signature"><div class="sig">def <b>declared_function.signature</b>() : string</div><p>&quot;move(a: long, b: std#string) : shop#point&quot; - without the result when it gives nothing: the function as a declaration names it</p></div>
 <div class="fn" id="declared_type.is_any_number"><div class="sig">def <b>declared_type.is_any_number</b>() : bool</div><p>a number of any spelling: a plain one, one that may be null (<code>long?</code>), or a number class (<code>std#int_ref</code>) - not bool</p></div>
@@ -314,6 +365,7 @@ owner : declared? = field.class_of&lt;foreign_key&gt;(&quot;entity&quot;);</pre>
 <div class="fn" id="declared_type.short_name"><div class="sig">def <b>declared_type.short_name</b>() : string</div><p>the class&#x27;s name without its module: &quot;order&quot; for &quot;shop#order&quot;; &quot;&quot; for a type that names no class</p></div>
 <div class="fn" id="declared_type.shown"><div class="sig">def <b>declared_type.shown</b>() : string</div><p>the source as a person reads it, every module left out: &quot;list&lt;order&gt;?&quot; for &quot;std#list&lt;shop#order&gt;?&quot;</p></div>
 <div class="fn" id="declared_type.value"><div class="sig">def <b>declared_type.value</b>() : declared_type?</div><p>the <code>v</code> of a map type; null for any other type</p></div>
+<div class="fn" id="generated_code.add_layer"><div class="sig">def <b>generated_code.add_layer</b>(target: declared, body: string)</div><p>the layers a generator wrote for the functions of <code>target</code>, added to it (a class: its members; a module: functions beside the others)</p></div>
 <div class="fn" id="generated_code.add_to"><div class="sig">def <b>generated_code.add_to</b>(target: declared, written_by: string, body: string)</div><p>Members added to the class - a <code>mutate</code> of it - with what every generator writes in front of one: a doc line saying who wrote it (&quot;written by std.json#json_generator for <code>class point</code>&quot;), then <code>mutate point { body }</code>. (<code>mutate</code> is a word of the language, so the function cannot be called that.)</p>
 <p>@param written_by  the generator, with its module: &quot;std.json#json_generator&quot; @param body        the members to add, as source</p></div>
 <div class="fn" id="generated_code.error_at"><div class="sig">def <b>generated_code.error_at</b>(target: declared, field: declared_field, message: string)</div><p>an error about a field of the class: &quot;the field <code>shop#point.x</code> &quot; + message, at the class</p></div>

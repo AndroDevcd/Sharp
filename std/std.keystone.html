@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,6 +74,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -496,7 +497,7 @@ store.database&lt;app_data&gt;(&quot;app.db&quot;)         // the very database 
 <div class="fn" id="mock_keystone_engine.paths_opened"><div class="sig">def <b>paths_opened</b>() : list&lt;string&gt;</div><p>the paths opened so far, in order</p></div>
 <div class="fn" id="mock_keystone_engine.queries"><div class="sig">def <b>queries</b>(path: string) : list&lt;string&gt;</div><p>Every statement run on the database at that path since the program opened it, with its values: <code>select * from user where id = ?  [3]</code>. A test can say &quot;no N+1&quot;: <code>expect(store.queries(&quot;app.db&quot;).size()).should_be(2)</code>.</p></div>
 <div class="fn" id="mock_keystone_engine.release"><div class="sig">override def <b>release</b>(path: string, connection: sqlite)</div><p>the data stays (a file would keep it) until forget() or the end of the test</p></div>
-<div class="fn" id="mock_keystone_engine.sql"><div class="sig">def <b>sql</b>(path: string, text: string) : sql_statement</div><p>one statement against the database at that path (not through a DAO): store.sql(&quot;app.db&quot;, &quot;select count(*) from user&quot;).number()</p></div>
+<div class="fn" id="mock_keystone_engine.sql"><div class="sig">def <b>sql</b>(path: string, text: string) : sql_statement</div><p>one statement against the database at that path (not through a DAO): store.sql(&quot;app.db&quot;, &quot;select count(*) from user&quot;).integer()</p></div>
 <div class="fn" id="mock_keystone_engine.start_at"><div class="sig">def <b>start_at</b>(path: string, version: long) : sqlite</div><p>The database at that path as it was at an earlier version, for the program&#x27;s own <code>open</code> to migrate: the connection comes back with <code>user_version</code> set and nothing else in it - make the old tables with it (<code>db.run(&quot;create table ...&quot;)</code>).</p>
 <div class="code"><pre class="sharp">old := store.start_at(&quot;app.db&quot;, 1);
 old.run(&quot;create table user (id integer primary key autoincrement not null, name text not null)&quot;);

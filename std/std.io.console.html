@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -79,6 +79,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -200,21 +201,23 @@ mock_console_hal    what a test puts in its place: everything printed is
 <div class="fn" id="eprint-2"><div class="sig">def <b>eprint</b>(str: string)</div></div>
 <div class="fn" id="eprint-3"><div class="sig">def <b>eprint</b>(flag: bool)</div></div>
 <div class="fn" id="eprint-4"><div class="sig">def <b>eprint</b>(data: double)</div></div>
-<div class="fn" id="eprint-5"><div class="sig">def <b>eprint</b>(o: printable?)</div></div>
+<div class="fn" id="eprint-5"><div class="sig">def <b>eprint</b>(data: long)</div></div>
+<div class="fn" id="eprint-6"><div class="sig">def <b>eprint</b>(o: printable?)</div></div>
 <div class="fn" id="eprintln"><div class="sig">def <b>eprintln</b>(data: char[])</div></div>
 <div class="fn" id="eprintln-2"><div class="sig">def <b>eprintln</b>(str: string)</div></div>
 <div class="fn" id="eprintln-3"><div class="sig">def <b>eprintln</b>(flag: bool)</div></div>
 <div class="fn" id="eprintln-4"><div class="sig">def <b>eprintln</b>(data: double)</div></div>
-<div class="fn" id="eprintln-5"><div class="sig">def <b>eprintln</b>(o: printable?)</div></div>
-<div class="fn" id="eprintln-6"><div class="sig">def <b>eprintln</b>()</div></div>
-<div class="fn" id="eprintln-7"><div class="sig">def <b>eprintln</b>(data: double[])</div></div>
-<div class="fn" id="eprintln-8"><div class="sig">def <b>eprintln</b>(data: short[])</div></div>
-<div class="fn" id="eprintln-9"><div class="sig">def <b>eprintln</b>(data: int[])</div></div>
-<div class="fn" id="eprintln-10"><div class="sig">def <b>eprintln</b>(data: long[])</div></div>
-<div class="fn" id="eprintln-11"><div class="sig">def <b>eprintln</b>(data: uchar[])</div></div>
-<div class="fn" id="eprintln-12"><div class="sig">def <b>eprintln</b>(data: ushort[])</div></div>
-<div class="fn" id="eprintln-13"><div class="sig">def <b>eprintln</b>(data: uint[])</div></div>
-<div class="fn" id="eprintln-14"><div class="sig">def <b>eprintln</b>(data: ulong[])</div></div>
+<div class="fn" id="eprintln-5"><div class="sig">def <b>eprintln</b>(data: long)</div></div>
+<div class="fn" id="eprintln-6"><div class="sig">def <b>eprintln</b>(o: printable?)</div></div>
+<div class="fn" id="eprintln-7"><div class="sig">def <b>eprintln</b>()</div></div>
+<div class="fn" id="eprintln-8"><div class="sig">def <b>eprintln</b>(data: double[])</div></div>
+<div class="fn" id="eprintln-9"><div class="sig">def <b>eprintln</b>(data: short[])</div></div>
+<div class="fn" id="eprintln-10"><div class="sig">def <b>eprintln</b>(data: int[])</div></div>
+<div class="fn" id="eprintln-11"><div class="sig">def <b>eprintln</b>(data: long[])</div></div>
+<div class="fn" id="eprintln-12"><div class="sig">def <b>eprintln</b>(data: uchar[])</div></div>
+<div class="fn" id="eprintln-13"><div class="sig">def <b>eprintln</b>(data: ushort[])</div></div>
+<div class="fn" id="eprintln-14"><div class="sig">def <b>eprintln</b>(data: uint[])</div></div>
+<div class="fn" id="eprintln-15"><div class="sig">def <b>eprintln</b>(data: ulong[])</div></div>
 <div class="fn" id="exit"><div class="sig">def <b>exit</b>(val : int)</div><p>End the program with <code>val</code> as its exit code (0: all went well). Inside a test it ends the test instead - it throws a program_exit (std) the test can read with exit_code_of { } (std.testing).</p></div>
 <div class="fn" id="exit-2"><div class="sig">def <b>exit</b>()</div><p>end the program: exit(0)</p></div>
 <div class="fn" id="flush"><div class="sig">def <b>flush</b>()</div><p>Everything printed so far is out when this returns. Rarely needed: the runtime flushes on its own (see print above).</p></div>
@@ -233,21 +236,23 @@ eprintln(&quot;error: no file &quot; + name);     the error output: what `2&gt; 
 <div class="fn" id="print-2"><div class="sig">def <b>print</b>(str: string)</div></div>
 <div class="fn" id="print-3"><div class="sig">def <b>print</b>(flag: bool)</div></div>
 <div class="fn" id="print-4"><div class="sig">def <b>print</b>(data: double)</div></div>
-<div class="fn" id="print-5"><div class="sig">def <b>print</b>(o: printable?)</div></div>
+<div class="fn" id="print-5"><div class="sig">def <b>print</b>(data: long)</div><p>A whole number (an <code>int</code>, a <code>long</code> and the smaller kinds come here): every digit of it, also above 2^53, where a <code>double</code> no longer holds each whole number - println(9007199254740993) prints 9007199254740993.</p></div>
+<div class="fn" id="print-6"><div class="sig">def <b>print</b>(o: printable?)</div></div>
 <div class="fn" id="println"><div class="sig">def <b>println</b>(data: char[])</div></div>
 <div class="fn" id="println-2"><div class="sig">def <b>println</b>(str: string)</div></div>
 <div class="fn" id="println-3"><div class="sig">def <b>println</b>(flag: bool)</div></div>
 <div class="fn" id="println-4"><div class="sig">def <b>println</b>(data: double)</div></div>
-<div class="fn" id="println-5"><div class="sig">def <b>println</b>(o: printable?)</div></div>
-<div class="fn" id="println-6"><div class="sig">def <b>println</b>()</div><p>a line end alone</p></div>
-<div class="fn" id="println-7"><div class="sig">def <b>println</b>(data: double[])</div></div>
-<div class="fn" id="println-8"><div class="sig">def <b>println</b>(data: short[])</div></div>
-<div class="fn" id="println-9"><div class="sig">def <b>println</b>(data: int[])</div></div>
-<div class="fn" id="println-10"><div class="sig">def <b>println</b>(data: long[])</div></div>
-<div class="fn" id="println-11"><div class="sig">def <b>println</b>(data: uchar[])</div></div>
-<div class="fn" id="println-12"><div class="sig">def <b>println</b>(data: ushort[])</div></div>
-<div class="fn" id="println-13"><div class="sig">def <b>println</b>(data: uint[])</div></div>
-<div class="fn" id="println-14"><div class="sig">def <b>println</b>(data: ulong[])</div></div>
+<div class="fn" id="println-5"><div class="sig">def <b>println</b>(data: long)</div></div>
+<div class="fn" id="println-6"><div class="sig">def <b>println</b>(o: printable?)</div></div>
+<div class="fn" id="println-7"><div class="sig">def <b>println</b>()</div><p>a line end alone</p></div>
+<div class="fn" id="println-8"><div class="sig">def <b>println</b>(data: double[])</div></div>
+<div class="fn" id="println-9"><div class="sig">def <b>println</b>(data: short[])</div></div>
+<div class="fn" id="println-10"><div class="sig">def <b>println</b>(data: int[])</div></div>
+<div class="fn" id="println-11"><div class="sig">def <b>println</b>(data: long[])</div></div>
+<div class="fn" id="println-12"><div class="sig">def <b>println</b>(data: uchar[])</div></div>
+<div class="fn" id="println-13"><div class="sig">def <b>println</b>(data: ushort[])</div></div>
+<div class="fn" id="println-14"><div class="sig">def <b>println</b>(data: uint[])</div></div>
+<div class="fn" id="println-15"><div class="sig">def <b>println</b>(data: ulong[])</div></div>
 <div class="fn" id="read_char"><div class="sig">def <b>read_char</b>() : char</div><p>the next character typed, shown on the screen; -1 when the input has ended</p></div>
 <div class="fn" id="read_line"><div class="sig">def <b>read_line</b>() : string</div></div>
 <div class="fn" id="read_passwd"><div class="sig">def <b>read_passwd</b>() : string</div></div>

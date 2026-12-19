@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,12 +74,13 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.data</p>
 <h1>std.data <small>module</small></h1>
-<p class="contents"><a href="#base32">base32</a> <a href="#base64">base64</a> <a href="#cbor">cbor</a> <a href="#cbor_exception">cbor_exception</a> <a href="#cbor_reader">cbor_reader</a> <a href="#cbor_writer">cbor_writer</a> <a href="#csv_exception">csv_exception</a> <a href="#csv_reader">csv_reader</a> <a href="#csv_row">csv_row</a> <a href="#csv_writer">csv_writer</a> <a href="#env_file">env_file</a> <a href="#env_reader">env_reader</a> <a href="#format_text">format_text</a> <a href="#hex">hex</a> <a href="#ini_file">ini_file</a> <a href="#ini_section">ini_section</a> <a href="#json">json</a> <a href="#json_exception">json_exception</a> <a href="#json_member_order">json_member_order</a> <a href="#json_objects">json_objects</a> <a href="#json_output">json_output</a> <a href="#json_parser">json_parser</a> <a href="#json_plan">json_plan</a> <a href="#json_read_plan">json_read_plan</a> <a href="#json_reader">json_reader</a> <a href="#json_value">json_value</a> <a href="#json_writer">json_writer</a> <a href="#msgpack">msgpack</a> <a href="#msgpack_exception">msgpack_exception</a> <a href="#msgpack_ext">msgpack_ext</a> <a href="#msgpack_floats">msgpack_floats</a> <a href="#msgpack_reader">msgpack_reader</a> <a href="#msgpack_timestamp">msgpack_timestamp</a> <a href="#msgpack_writer">msgpack_writer</a> <a href="#sql_exception">sql_exception</a> <a href="#sql_row">sql_row</a> <a href="#sql_statement">sql_statement</a> <a href="#sql_value">sql_value</a> <a href="#sqlite">sqlite</a> <a href="#sqlite_library">sqlite_library</a> <a href="#toml">toml</a> <a href="#toml_document">toml_document</a> <a href="#toml_exception">toml_exception</a> <a href="#toml_reader">toml_reader</a> <a href="#toml_writer">toml_writer</a> <a href="#url_codec">url_codec</a> <a href="#xml_document">xml_document</a> <a href="#xml_element">xml_element</a> <a href="#xml_reader">xml_reader</a> <a href="#xml_writer">xml_writer</a></p>
+<p class="contents"><a href="#base32">base32</a> <a href="#base64">base64</a> <a href="#cbor">cbor</a> <a href="#cbor_exception">cbor_exception</a> <a href="#cbor_reader">cbor_reader</a> <a href="#cbor_writer">cbor_writer</a> <a href="#csv">csv</a> <a href="#csv_exception">csv_exception</a> <a href="#csv_reader">csv_reader</a> <a href="#csv_row">csv_row</a> <a href="#csv_writer">csv_writer</a> <a href="#env_file">env_file</a> <a href="#env_reader">env_reader</a> <a href="#format_text">format_text</a> <a href="#hex">hex</a> <a href="#ini_file">ini_file</a> <a href="#ini_section">ini_section</a> <a href="#json">json</a> <a href="#json_exception">json_exception</a> <a href="#json_member_order">json_member_order</a> <a href="#json_objects">json_objects</a> <a href="#json_output">json_output</a> <a href="#json_parser">json_parser</a> <a href="#json_plan">json_plan</a> <a href="#json_read_plan">json_read_plan</a> <a href="#json_reader">json_reader</a> <a href="#json_value">json_value</a> <a href="#json_writer">json_writer</a> <a href="#msgpack">msgpack</a> <a href="#msgpack_exception">msgpack_exception</a> <a href="#msgpack_ext">msgpack_ext</a> <a href="#msgpack_floats">msgpack_floats</a> <a href="#msgpack_reader">msgpack_reader</a> <a href="#msgpack_timestamp">msgpack_timestamp</a> <a href="#msgpack_writer">msgpack_writer</a> <a href="#sql_exception">sql_exception</a> <a href="#sql_row">sql_row</a> <a href="#sql_statement">sql_statement</a> <a href="#sql_value">sql_value</a> <a href="#sqlite">sqlite</a> <a href="#sqlite_library">sqlite_library</a> <a href="#toml">toml</a> <a href="#toml_document">toml_document</a> <a href="#toml_exception">toml_exception</a> <a href="#toml_reader">toml_reader</a> <a href="#toml_writer">toml_writer</a> <a href="#url_codec">url_codec</a> <a href="#xml_document">xml_document</a> <a href="#xml_element">xml_element</a> <a href="#xml_reader">xml_reader</a> <a href="#xml_writer">xml_writer</a></p>
 <section class="type" id="base32">
 <h2><span class="kind">class</span> base32</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/encoding/base32.sharp">source</a></p>
@@ -265,6 +266,43 @@ bytes := w.to_bytes();                       // a2 64 6e 61 6d 65 63 41 64 61 ..
 <div class="fn" id="cbor_writer.write_value"><div class="sig">def <b>write_value</b>(value: json_value) : cbor_writer</div><p>a whole json_value (see the class comment for the mapping)</p></div>
 </div>
 </section>
+<section class="type" id="csv">
+<h2><span class="kind">class</span> csv</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/csv/csv.sharp">source</a></p>
+<p>CSV FILES IN ONE LINE</p>
+<div class="code"><pre class="sharp">class person { name : string = &quot;&quot;; age : long = 0; member : bool = false; }</pre></div>
+<div class="code"><pre class="sharp">people := csv.read&lt;person&gt;(new file(&quot;people.csv&quot;));                     // list&lt;person&gt;: the header row names the fields
+csv.write(new file(&quot;adults.csv&quot;), people.filter { it.age &gt;= 18 });      // a header of the field names, a row per object</pre></div>
+<div class="code"><pre class="sharp">foreach(row in csv.rows(new file(&quot;people.csv&quot;))) {                      // without a class: the rows themselves
+    println(row[&quot;name&quot;] + &quot; is &quot; + row[1]);                         // by column name, or by position
+}</pre></div>
+<div class="code"><pre class="sharp">rows := csv.rows(new file(&quot;export.csv&quot;), separator: &#x27;;&#x27;, trim: true);   // what is not the usual, by name</pre></div>
+<p>The settings, all with the usual value when they are not given:</p>
+<div class="code"><pre class="sharp">separator: &#x27;,&#x27;              what stands between two fields (&#x27;;&#x27; and &#x27;\t&#x27; are common)
+quote: &#x27;&quot;&#x27;                  what encloses a field that holds a separator, a line end or a quote
+trim: false                 remove spaces and tabs around fields that are not in quotes
+skip_empty_lines: true      a line without any character is no row
+header: true                the first row holds the names of the columns</pre></div>
+<p>These are csv_reader and csv_writer with their set_ functions called; the format is described there. For a file too large to hold, read it a row at a time: csv_reader&#x27;s has_next() / next_row().</p>
+<div class="code"><pre class="sharp">Python comparison: csv.DictReader and csv.DictWriter, with the rows typed.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="csv.read"><div class="sig">static def <b>read</b>&lt;t&gt;(source: file, separator: char = &quot;&quot;, quote: char = &quot;&quot;, trim: bool = false, skip_empty_lines: bool = true, header: bool = true) : list&lt;t&gt;</div><p>Every row of the file as an object of <code>t</code>, made with t&#x27;s constructor without parameters and filled as json.to&lt;t&gt;() and SQLite&#x27;s all&lt;t&gt;() fill objects: a column fills the field of its name (the column <code>created_at</code> fills created_at or createdAt), its text read as what the field holds - a number, true / false (or 1 / 0), a text, the name of an enum value.</p>
+<div class="code"><pre class="sharp">a column no field has the name of       is left out
+a field no column has the name of       keeps the value the class gives it
+an empty field of the file              leaves the field as the class made it
+a row shorter than the header           the fields of the missing columns keep their values
+text that is not what the field holds   csv_exception: the row (counted from 1, the header included),
+                                        the column and the text (&quot;abc&quot; for a number)</pre></div>
+<p>Without <code>header</code> the file has no row of names: the columns are taken for the fields of <code>t</code> in the order they are written in the class.</p>
+<p>Throws io_exception when the file cannot be read, csv_exception for malformed text.</p></div>
+<div class="fn" id="csv.rows"><div class="sig">static def <b>rows</b>(source: file, separator: char = &quot;&quot;, quote: char = &quot;&quot;, trim: bool = false, skip_empty_lines: bool = true, header: bool = true) : list&lt;csv_row&gt;</div><p>Every row of the file, in order: a list, so it can be walked with <code>foreach</code>, counted and indexed. The whole file is read and every row made before this returns - a <code>foreach</code> asks for all of its items at once, so there is no reading as the loop goes (for that: csv_reader).</p>
+<p>With <code>header</code> (the usual) the first row is the names of the columns and is not among the rows given back: every row knows the names, so <code>row[&quot;name&quot;]</code> is its field in that column. Without it the first row is a row like the others and fields are asked for by position, <code>row[0]</code>. A file without rows gives an empty list.</p>
+<p>Throws io_exception when the file cannot be read, csv_exception for malformed text or settings that cannot work (csv_reader).</p></div>
+<div class="fn" id="csv.write"><div class="sig">static def <b>write</b>&lt;t&gt;(target: file, items: list&lt;t&gt;, separator: char = &quot;&quot;, quote: char = &quot;&quot;, header: bool = true)</div><p>Replace the content of the file with one row per object of <code>items</code>, under a header row of the names of t&#x27;s fields (in the order they are written in the class; <code>header: false</code> leaves the header row out). What csv.read&lt;t&gt;() reads back.</p>
+<p>A field is written as json.of() would give it, without the quotes of json: a text as it is, a number the short way (3, 0.5), true / false, an enum value by its name, nothing for null. CSV is flat: a field that holds an object or a list is written as its json text, and is not read back by csv.read&lt;t&gt;(). Fields are put in quotes where they need them (csv_writer).</p>
+<p>Throws io_exception when the file cannot be written, csv_exception for settings that cannot work.</p></div>
+</div>
+</section>
 <section class="type" id="csv_exception">
 <h2><span class="kind">class</span> csv_exception</h2>
 <p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/csv/csv_exception.sharp">source</a></p>
@@ -315,8 +353,8 @@ while(reader.has_next()) {
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/csv/csv_row.sharp">source</a></p>
 <p>One row of CSV data: its fields in order, and - when the reader read a header - the names of the columns, so that a field can be asked for by name.</p>
 <div class="code"><pre class="sharp">row := reader.next_row();
-row.at(0)                 // the first field
-row.field(&quot;email&quot;)        // the field in the column called &quot;email&quot;
+row[0]                    // the first field (row.at(0))
+row[&quot;email&quot;]              // the field in the column called &quot;email&quot; (row.field(&quot;email&quot;))
 row.size()                // how many fields this row has</pre></div>
 <p>Rows of one file may have different numbers of fields. A row can also be built by hand to give to a csv_writer:</p>
 <div class="code"><pre class="sharp">row := new csv_row();
@@ -332,6 +370,8 @@ row.add(&quot;Ada&quot;).add(&quot;36&quot;);</pre></div>
 <div class="fn" id="csv_row.field"><div class="sig">def <b>field</b>(name: string) : string</div><p>The field in the column called <code>name</code>. Throws csv_exception when no header was read, the header has no such column, or this row is too short to have that column.</p></div>
 <div class="fn" id="csv_row.fields"><div class="sig">def <b>fields</b>() : list&lt;string&gt;</div><p>the fields as a list (the list of this row itself: changing it changes the row)</p></div>
 <div class="fn" id="csv_row.has_field"><div class="sig">def <b>has_field</b>(name: string) : bool</div><p>true when the header has a column <code>name</code> and this row is long enough to have a field in it</p></div>
+<div class="fn" id="csv_row.operator_"><div class="sig">def <b>operator[]</b>(index: long) : string</div><p>the field at position <code>index</code> (0 is the first), as at(): <code>row[0]</code></p></div>
+<div class="fn" id="csv_row.operator_-2"><div class="sig">def <b>operator[]</b>(name: string) : string</div><p>the field in the column called <code>name</code>, as field(): <code>row[&quot;email&quot;]</code></p></div>
 <div class="fn" id="csv_row.size"><div class="sig">def <b>size</b>() : long</div><p>the number of fields</p></div>
 <div class="fn" id="csv_row.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>the fields joined with &quot;, &quot; - for messages and debugging, not valid CSV (see csv_writer)</p></div>
 </div>
@@ -636,7 +676,8 @@ text := out.build();            // {&quot;id&quot;:7,&quot;name&quot;:&quot;ana 
 <div class="fn" id="json_output.next_item"><div class="sig">def <b>next_item</b>()</div><p>in front of every item of an array: the comma between two of them</p></div>
 <div class="fn" id="json_output.next_name"><div class="sig">def <b>next_name</b>(name: string)</div><p>in front of every member&#x27;s value: the comma between two members, the name in quotes, the colon</p></div>
 <div class="fn" id="json_output.nothing"><div class="sig">def <b>nothing</b>()</div><p><code>null</code></p></div>
-<div class="fn" id="json_output.number"><div class="sig">def <b>number</b>(value: double)</div><p>A number, the short way (&quot;3&quot;, &quot;0.1&quot;, &quot;2.5&quot;). Throws json_exception for a number JSON cannot express (infinity, not-a-number).</p></div>
+<div class="fn" id="json_output.number"><div class="sig">def <b>number</b>(value: long)</div><p>a whole number: its digits, every one of them (9007199254740993 stays that)</p></div>
+<div class="fn" id="json_output.number-2"><div class="sig">def <b>number</b>(value: double)</div><p>A number, the short way (&quot;3&quot;, &quot;0.1&quot;, &quot;2.5&quot;). Throws json_exception for a number JSON cannot express (infinity, not-a-number).</p></div>
 <div class="fn" id="json_output.raw"><div class="sig">def <b>raw</b>(piece: string)</div><p>text put in as it is: <code>{</code>, <code>,&quot;name&quot;:</code>, <code>}</code></p></div>
 <div class="fn" id="json_output.text"><div class="sig">def <b>text</b>(value: string)</div><p>a text value: in double quotes, with everything escaped that has to be (as json_writer does)</p></div>
 </div>
@@ -717,14 +758,16 @@ from.finish();                          // nothing but space may follow</pre></d
 <div class="fn" id="json_reader.next_member_among"><div class="sig">def <b>next_member_among</b>(names: string[], guess: long) : long</div><p>The next member of the object and which of <code>names</code> it is, in one step: the index in <code>names</code>, -1 for a name that is not among them (its value is still to be read or skipped), -2 at the closing <code>}</code>.</p>
 <p><code>guess</code> is the index tried first - the one after the member read last, since text mostly has its members in the order they were written; then finding the name is one comparison.</p></div>
 <div class="fn" id="json_reader.number"><div class="sig">def <b>number</b>() : double</div><p>a number</p></div>
+<div class="fn" id="json_reader.read_a_whole_number"><div class="sig">def <b>read_a_whole_number</b>() : bool</div><p>was the number that number() just gave a whole number that fits a <code>long</code>? whole_number() is then that number exactly</p></div>
 <div class="fn" id="json_reader.skip"><div class="sig">def <b>skip</b>()</div><p>step over the value here, whatever it is - an object or array with everything in it</p></div>
 <div class="fn" id="json_reader.take_null"><div class="sig">def <b>take_null</b>() : bool</div><p>when the value here is <code>null</code>: steps over it and answers true</p></div>
 <div class="fn" id="json_reader.text"><div class="sig">def <b>text</b>() : string</div><p>a text value</p></div>
+<div class="fn" id="json_reader.whole_number"><div class="sig">def <b>whole_number</b>() : long</div><p>the whole number that number() just read, every digit of it (when read_a_whole_number() says so)</p></div>
 </div>
 </section>
 <section class="type" id="json_value">
 <h2><span class="kind">class</span> json_value</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/json/json_value.sharp">source</a></p>
+<p class="meta"><code>: loopable&lt;json_value&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/json/json_value.sharp">source</a></p>
 <p>One JSON value: null, a boolean, a number, a string, an array of values or an object (names with values). A whole JSON document is a json_value whose arrays and objects hold more json_values.</p>
 <p>Reading:</p>
 <div class="code"><pre class="sharp">doc := json_parser.parse(&quot;{\&quot;name\&quot;: \&quot;Ada\&quot;, \&quot;tags\&quot;: [\&quot;a\&quot;, \&quot;b\&quot;], \&quot;age\&quot;: 36}&quot;);
@@ -742,7 +785,7 @@ text := doc.to_string();     // {&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot
 <p>One class is used for all six kinds; kind() / is_...() tell which one a value is. Using a value as the wrong kind (as_number() on a string, at() on an object, ...) throws json_exception.</p>
 <p>Objects keep their members in the order they were added, and a name occurs only once: putting a name again replaces its value.</p>
 <p>The names an object hands out (key_at(), keys()) are COPIES: strings can be changed in place, and the stored name may be shared with other objects of the same document (the parser makes each name once).</p>
-<p>Numbers are native numbers (decimal): whole numbers are exact up to 2^53.</p>
+<p>A number is a <code>double</code>, and a WHOLE number is kept as a <code>long</code> beside it: an id like 9007199254740993 comes out of as_long() and is written back digit for digit (a <code>double</code> alone holds whole numbers exactly up to 2^53).</p>
 <p>Arrays and objects are changed in place and are shared, not copied, when put into another value (deep_copy() makes an independent copy). Do not put a value into itself: writing or comparing such a structure never ends. Not thread safe.</p>
 <p>(<code>get</code> and <code>set</code> are keywords of the language, which is why the functions are called at / member / find and put / put_at.)</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_null</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_bool</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_number</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_string</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_array</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_object</code></td><td><code>long</code></td><td></td></tr></table></div>
@@ -751,9 +794,11 @@ text := doc.to_string();     // {&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot
 <div class="fn" id="json_value.add_bool"><div class="sig">def <b>add_bool</b>(value: bool) : json_value</div><p>add a boolean at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.add_null"><div class="sig">def <b>add_null</b>() : json_value</div><p>add a null at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.add_number"><div class="sig">def <b>add_number</b>(value: double) : json_value</div><p>add a number at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
+<div class="fn" id="json_value.add_number-2"><div class="sig">def <b>add_number</b>(value: long) : json_value</div><p>add a whole number at the end of this array (kept exactly); returns this array</p></div>
 <div class="fn" id="json_value.add_string"><div class="sig">def <b>add_string</b>(value: string) : json_value</div><p>add a string at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.as_bool"><div class="sig">def <b>as_bool</b>() : bool</div><p>the value of a boolean. Throws json_exception when this is not a boolean.</p></div>
-<div class="fn" id="json_value.as_int"><div class="sig">def <b>as_int</b>() : double</div><p>The value of a number that has to be whole (a count, an index, an id). Throws json_exception when this is not a number or has a fraction (2.5), is NaN or infinite.</p></div>
+<div class="fn" id="json_value.as_int"><div class="sig">def <b>as_int</b>() : int</div><p>as_long() for a number that has to fit an <code>int</code>. Throws json_exception as as_long() does, and when the number is outside -2147483648 .. 2147483647.</p></div>
+<div class="fn" id="json_value.as_long"><div class="sig">def <b>as_long</b>() : long</div><p>The value of a number that has to be whole (a count, an index, an id). Throws json_exception when this is not a number or has a fraction (2.5), is NaN or infinite.</p></div>
 <div class="fn" id="json_value.as_number"><div class="sig">def <b>as_number</b>() : double</div><p>the value of a number. Throws json_exception when this is not a number.</p></div>
 <div class="fn" id="json_value.as_string"><div class="sig">def <b>as_string</b>() : string</div><p>the text of a string. Throws json_exception when this is not a string.</p></div>
 <div class="fn" id="json_value.at"><div class="sig">def <b>at</b>(index: long) : json_value</div><p>The element at <code>index</code> of this array (0 is the first). Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
@@ -766,6 +811,7 @@ text := doc.to_string();     // {&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot
 <div class="fn" id="json_value.equals_value"><div class="sig">def <b>equals_value</b>(other: json_value?) : bool</div><p>True when <code>other</code> is the same JSON: the same kind and value, arrays with equal elements in the same order, objects with the same names and equal values - the order of the members does not matter. Numbers compare by value (1 equals 1.0). null is equal to nothing.</p>
 <p>Works without recursion, so deeply nested values are fine.</p></div>
 <div class="fn" id="json_value.find"><div class="sig">def <b>find</b>(name: string) : json_value?</div><p>The value of the member <code>name</code>, or null (no object at all) when this object has no such member. A member whose value is a JSON null gives a json_value for which is_null() is true. Throws json_exception when this is not an object.</p></div>
+<div class="fn" id="json_value.get_elements"><div class="sig">override def <b>get_elements</b>() : json_value[]?</div><p>The elements of this array, for a loop: <code>foreach(tag in doc[&quot;tags&quot;]) { ... }</code>. (The loopable interface; the array handed over is a copy.) Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.has"><div class="sig">def <b>has</b>(name: string) : bool</div><p>true when this object has a member <code>name</code> (also when its value is null). Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.insert_at"><div class="sig">def <b>insert_at</b>(index: long, value: json_value) : json_value</div><p>Insert <code>value</code> in front of the element at <code>index</code> of this array (index == size() adds at the end). Returns this array. Throws json_exception when this is not an array or the index is not in 0 .. size().</p></div>
 <div class="fn" id="json_value.is_array"><div class="sig">def <b>is_array</b>() : bool</div></div>
@@ -775,23 +821,29 @@ text := doc.to_string();     // {&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot
 <div class="fn" id="json_value.is_number"><div class="sig">def <b>is_number</b>() : bool</div></div>
 <div class="fn" id="json_value.is_object"><div class="sig">def <b>is_object</b>() : bool</div></div>
 <div class="fn" id="json_value.is_string"><div class="sig">def <b>is_string</b>() : bool</div></div>
+<div class="fn" id="json_value.is_whole_number"><div class="sig">def <b>is_whole_number</b>() : bool</div><p>is this a whole number kept exactly (one that as_long() gives digit for digit)? False for every other value.</p></div>
 <div class="fn" id="json_value.key_at"><div class="sig">def <b>key_at</b>(index: long) : string</div><p>The name of the member at position <code>index</code> (0 is the first that was added). Together with value_at() this walks an object without making a list. The name is a copy: changing it does not change the object. Throws json_exception when this is not an object or the index is not in 0 .. size() - 1.</p></div>
 <div class="fn" id="json_value.keys"><div class="sig">def <b>keys</b>() : list&lt;string&gt;</div><p>The member names of this object in the order the members were added (a new list; changing it does not change the object). Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.kind"><div class="sig">def <b>kind</b>() : long</div><p>the kind of this value: one of json_value.kind_null, kind_bool, kind_number, kind_string, kind_array, kind_object</p></div>
 <div class="fn" id="json_value.kind_name"><div class="sig">def <b>kind_name</b>() : string</div><p>the kind as a word: &quot;null&quot;, &quot;boolean&quot;, &quot;number&quot;, &quot;string&quot;, &quot;array&quot; or &quot;object&quot;</p></div>
+<div class="fn" id="json_value.long_or"><div class="sig">def <b>long_or</b>(name: string, fallback: long) : long</div><p>The value of the whole-number member <code>name</code>, or <code>fallback</code> when there is no such member or it is not a number. Throws json_exception when this is not an object, or the number has a fraction.</p></div>
 <div class="fn" id="json_value.member"><div class="sig">def <b>member</b>(name: string) : json_value</div><p>The value of the member <code>name</code>, which has to exist. Throws json_exception when this is not an object or has no such member.</p></div>
 <div class="fn" id="json_value.new_array"><div class="sig">static def <b>new_array</b>() : json_value</div><p>a new, empty array</p></div>
 <div class="fn" id="json_value.new_object"><div class="sig">static def <b>new_object</b>() : json_value</div><p>a new, empty object</p></div>
 <div class="fn" id="json_value.number_or"><div class="sig">def <b>number_or</b>(name: string, fallback: double) : double</div><p>The value of the number member <code>name</code>, or <code>fallback</code> when there is no such member or it is not a number. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.of_bool"><div class="sig">static def <b>of_bool</b>(value: bool) : json_value</div><p>a new boolean value</p></div>
 <div class="fn" id="json_value.of_null"><div class="sig">static def <b>of_null</b>() : json_value</div><p>a new null value</p></div>
-<div class="fn" id="json_value.of_number"><div class="sig">static def <b>of_number</b>(value: double) : json_value</div><p>A new number value. NaN and infinities can be stored but JSON has no way to write them: json_writer throws for them.</p></div>
+<div class="fn" id="json_value.of_number"><div class="sig">static def <b>of_number</b>(value: long) : json_value</div><p>A new number value that is a whole number: kept exactly, every digit.</p></div>
+<div class="fn" id="json_value.of_number-2"><div class="sig">static def <b>of_number</b>(value: double) : json_value</div><p>A new number value that may have a fraction. NaN and infinities can be stored but JSON has no way to write them: json_writer throws for them.</p></div>
 <div class="fn" id="json_value.of_string"><div class="sig">static def <b>of_string</b>(value: string) : json_value</div><p>a new string value (a null string becomes &quot;&quot;)</p></div>
+<div class="fn" id="json_value.operator_"><div class="sig">def <b>operator[]</b>(name: string) : json_value</div><p><code>doc[&quot;server&quot;]</code>: the member <code>name</code> of this object, as member(name) gives it. Brackets chain: <code>doc[&quot;server&quot;][&quot;ports&quot;][1].as_long()</code>. Throws json_exception when this is not an object or has no such member (find(name) and at_path(steps) are for what may be missing).</p></div>
+<div class="fn" id="json_value.operator_-2"><div class="sig">def <b>operator[]</b>(index: long) : json_value</div><p><code>list[1]</code>: the element at <code>index</code> of this array, as at(index) gives it. Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
 <div class="fn" id="json_value.put"><div class="sig">def <b>put</b>(name: string, value: json_value?) : json_value</div><p>Set the member <code>name</code> of this object to <code>value</code> (null stores a JSON null). A member with that name is replaced and keeps its place; a new one is added at the end. Returns this object so calls can be chained. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.put_at"><div class="sig">def <b>put_at</b>(index: long, value: json_value?) : json_value</div><p>Replace the element at <code>index</code> of this array (null stores a JSON null). Returns the element that was there. Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
 <div class="fn" id="json_value.put_bool"><div class="sig">def <b>put_bool</b>(name: string, value: bool) : json_value</div><p>set the member <code>name</code> to a boolean; returns this object. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.put_null"><div class="sig">def <b>put_null</b>(name: string) : json_value</div><p>set the member <code>name</code> to null; returns this object. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.put_number"><div class="sig">def <b>put_number</b>(name: string, value: double) : json_value</div><p>set the member <code>name</code> to a number; returns this object. Throws json_exception when this is not an object.</p></div>
+<div class="fn" id="json_value.put_number-2"><div class="sig">def <b>put_number</b>(name: string, value: long) : json_value</div><p>set the member <code>name</code> to a whole number (kept exactly); returns this object</p></div>
 <div class="fn" id="json_value.put_string"><div class="sig">def <b>put_string</b>(name: string, value: string) : json_value</div><p>set the member <code>name</code> to a string; returns this object. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.remove"><div class="sig">def <b>remove</b>(name: string) : bool</div><p>Remove the member <code>name</code>. Returns true when there was one. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.remove_at"><div class="sig">def <b>remove_at</b>(index: long) : json_value</div><p>Remove the element at <code>index</code> of this array and return it; the elements behind it move up. Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
@@ -827,6 +879,7 @@ w.write_file(doc, new file(&quot;out.json&quot;));</pre></div>
 <div class="fn" id="json_writer.to_pretty"><div class="sig">static def <b>to_pretty</b>(value: json_value) : string</div><p><code>value</code> as JSON text indented by 2 spaces per level. Throws json_exception for NaN or infinite numbers.</p></div>
 <div class="fn" id="json_writer.write"><div class="sig">def <b>write</b>(value: json_value) : string</div><p>The JSON text of <code>value</code> with the options of this writer. Throws json_exception when a number in it is NaN or infinite.</p></div>
 <div class="fn" id="json_writer.write_file"><div class="sig">def <b>write_file</b>(value: json_value, target: file)</div><p>Replace the content of the file <code>target</code> with the JSON text of <code>value</code>, followed by a line end when the text is indented. Throws json_exception for NaN or infinite numbers, io_exception when the file cannot be written.</p></div>
+<div class="fn" id="json_writer.write_whole"><div class="sig">static def <b>write_whole</b>(buf: char_buffer, whole: long)</div><p>append a whole number as its digits, every one of them</p></div>
 </div>
 </section>
 <section class="type" id="msgpack">
@@ -995,7 +1048,7 @@ id := db.last_id();</pre></div>
 <div class="code"><pre class="sharp">class user { id : long = 0; name : string = &quot;&quot;; age : long = 0; admin : bool = false; }</pre></div>
 <div class="code"><pre class="sharp">adults := db.sql(&quot;select * from users where age &gt;= ?&quot;).with(18).all&lt;user&gt;();    // list&lt;user&gt;
 ann := db.sql(&quot;select * from users where id = ?&quot;).with(id).first&lt;user&gt;();       // user? (null: no such row)
-count := db.sql(&quot;select count(*) from users&quot;).number();</pre></div>
+count := db.sql(&quot;select count(*) from users&quot;).integer();</pre></div>
 <div class="code"><pre class="sharp">db.transaction {                                // all of it, or - when it throws - none of it
     db.sql(&quot;update users set age = age + 1 where id = ?&quot;).with(id).run();
     db.sql(&quot;insert into log (what) values (?)&quot;).with(&quot;birthday&quot;).run();
@@ -1003,7 +1056,7 @@ count := db.sql(&quot;select count(*) from users&quot;).number();</pre></div>
 db.close();</pre></div>
 <p>SQLite is a whole SQL database as a library: no server, the database is one file. It is on every Linux and inside Windows 10 and later, so there is nothing to install, and it is called directly from Sharp (the extern block below).</p>
 <p>VALUES GO IN WITH <code>?</code>, never pasted into the SQL text: .with(value) gives the next <code>?</code> its value - a text, a number, true / false, bytes, or with_null(). That is what makes &quot;Robert&#x27;); drop table users; --&quot; a name and not a disaster.</p>
-<p>ROWS COME OUT all&lt;t&gt;() / first&lt;t&gt;()   as objects of a class of yours: a column fills the field of its name (<code>created_at</code> fills created_at or createdAt), as json fills objects (json.sharp) rows()                  as sql_row: row.text(&quot;name&quot;), row.number(&quot;age&quot;), row.is_null(&quot;x&quot;), by name or position each { ... }            one row at a time (<code>it</code> is the row), for results too large to hold number() / text()       the first column of the first row</p>
+<p>ROWS COME OUT all&lt;t&gt;() / first&lt;t&gt;()   as objects of a class of yours: a column fills the field of its name (<code>created_at</code> fills created_at or createdAt), as json fills objects (json.sharp) rows()                  as sql_row: row[&quot;name&quot;], row.text(&quot;name&quot;), row.integer(&quot;age&quot;), row.float(&quot;price&quot;), row.is_null(&quot;x&quot;), by name or position each { ... }            one row at a time (<code>it</code> is the row), for results too large to hold integer() / float() / text()    the first column of the first row</p>
 <p>WHAT GOES WRONG - a mistake in the SQL, a constraint, a locked file - is a sql_exception with SQLite&#x27;s own message.</p>
 <p>One connection can be used by several threads; they take turns.</p>
 <div class="code"><pre class="sharp">Java comparison: JDBC with a PreparedStatement; Python: sqlite3.connect(...).execute(sql, params).</pre></div>
@@ -1015,27 +1068,30 @@ db.close();</pre></div>
 <h2><span class="kind">class</span> sql_row</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/sql/sqlite.sharp">source</a></p>
 <p>ONE ROW of a result: its values by column name or by position (0 = first)</p>
-<div class="code"><pre class="sharp">row.text(&quot;name&quot;)    row.number(&quot;age&quot;)   row.flag(&quot;admin&quot;)   row.bytes(&quot;photo&quot;)   row.is_null(&quot;email&quot;)
-row.text_at(0)      row.number_at(1)    row.size()          row.name_at(0)</pre></div>
-<p>A value is given as what is asked for: number() of a text column reads the number in the text, text() of a number writes it out; of null they give 0 and &quot;&quot;. A column that is not in the result is a sql_exception.</p>
+<div class="code"><pre class="sharp">row.text(&quot;name&quot;)    row.integer(&quot;age&quot;)   row.float(&quot;price&quot;)   row.flag(&quot;admin&quot;)   row.bytes(&quot;photo&quot;)   row.is_null(&quot;email&quot;)
+row.text_at(0)      row.integer_at(1)    row.float_at(2)      row.size()          row.name_at(0)
+row[&quot;name&quot;]         row[0]               the value as text: what text(&quot;name&quot;) and text_at(0) give</pre></div>
+<p>integer() is a whole number (a <code>long</code>, exact to the last digit), float() a number with a fraction (a <code>double</code>). A value is given as what is asked for: integer() and float() of a text column read the number in the text, text() of a number writes it out; of null they give 0 and &quot;&quot;. A column that is not in the result is a sql_exception.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="sql_row.sql_row"><div class="sig"><b>sql_row</b>(names: string[], cells: sql_value[])</div></div>
 <div class="fn" id="sql_row.bytes"><div class="sig">def <b>bytes</b>(name: string) : char[]?</div></div>
 <div class="fn" id="sql_row.bytes_at"><div class="sig">def <b>bytes_at</b>(index: long) : char[]?</div></div>
 <div class="fn" id="sql_row.flag"><div class="sig">def <b>flag</b>(name: string) : bool</div></div>
+<div class="fn" id="sql_row.float"><div class="sig">def <b>float</b>(name: string) : double</div><p>a number with a fraction (a whole number as the decimal nearest to it: 15 digits or so)</p></div>
+<div class="fn" id="sql_row.float_at"><div class="sig">def <b>float_at</b>(index: long) : double</div></div>
 <div class="fn" id="sql_row.has"><div class="sig">def <b>has</b>(name: string) : bool</div></div>
+<div class="fn" id="sql_row.integer"><div class="sig">def <b>integer</b>(name: string) : long</div><p>a whole number, exact to the last digit; of a number with a fraction, what is in front of the point</p></div>
+<div class="fn" id="sql_row.integer_at"><div class="sig">def <b>integer_at</b>(index: long) : long</div></div>
 <div class="fn" id="sql_row.is_null"><div class="sig">def <b>is_null</b>(name: string) : bool</div></div>
 <div class="fn" id="sql_row.is_null_at"><div class="sig">def <b>is_null_at</b>(index: long) : bool</div></div>
 <div class="fn" id="sql_row.name_at"><div class="sig">def <b>name_at</b>(index: long) : string</div></div>
-<div class="fn" id="sql_row.number"><div class="sig">def <b>number</b>(name: string) : double</div></div>
-<div class="fn" id="sql_row.number_at"><div class="sig">def <b>number_at</b>(index: long) : double</div></div>
+<div class="fn" id="sql_row.operator_"><div class="sig">def <b>operator[]</b>(name: string) : string</div><p><code>row[&quot;name&quot;]</code>: the value of that column as text, as text(name)</p></div>
+<div class="fn" id="sql_row.operator_-2"><div class="sig">def <b>operator[]</b>(index: long) : string</div><p><code>row[0]</code>: the value at that position (0 = the first) as text, as text_at(index)</p></div>
 <div class="fn" id="sql_row.size"><div class="sig">def <b>size</b>() : long</div></div>
 <div class="fn" id="sql_row.text"><div class="sig">def <b>text</b>(name: string) : string</div></div>
 <div class="fn" id="sql_row.text_at"><div class="sig">def <b>text_at</b>(index: long) : string</div></div>
 <div class="fn" id="sql_row.to_json"><div class="sig">def <b>to_json</b>() : json_value</div><p>the row as a json object: a member per column</p></div>
 <div class="fn" id="sql_row.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
-<div class="fn" id="sql_row.whole"><div class="sig">def <b>whole</b>(name: string) : long</div><p>a whole number, exact to the last digit (what <code>number</code> gives is a decimal)</p></div>
-<div class="fn" id="sql_row.whole_at"><div class="sig">def <b>whole_at</b>(index: long) : long</div></div>
 </div>
 </section>
 <section class="type" id="sql_statement">
@@ -1048,7 +1104,8 @@ all&lt;t&gt;()        every row, as objects of t
 first&lt;t&gt;()      the first row as an object of t; null when there is none
 first_row()     the first row as an sql_row; null when there is none
 each { }        the block once per row (`it` is the row)
-number()        the first column of the first row as a number (0 when there is no row)
+integer()       the first column of the first row as a whole number (0 when there is no row)
+float()         ... as a number with a fraction
 text()          ... as a text (&quot;&quot; when there is no row)</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="sql_statement.sql_statement"><div class="sig"><b>sql_statement</b>(database: sqlite, text: string)</div></div>
@@ -1057,7 +1114,8 @@ text()          ... as a text (&quot;&quot; when there is no row)</pre></div>
 <div class="fn" id="sql_statement.each"><div class="sig">def <b>each</b>(work: (sql_row)())</div><p>the block once per row, in order; the rows are not all held at once</p></div>
 <div class="fn" id="sql_statement.first"><div class="sig">def <b>first</b>&lt;t&gt;() : t?</div></div>
 <div class="fn" id="sql_statement.first_row"><div class="sig">def <b>first_row</b>() : sql_row?</div></div>
-<div class="fn" id="sql_statement.number"><div class="sig">def <b>number</b>() : double</div></div>
+<div class="fn" id="sql_statement.float"><div class="sig">def <b>float</b>() : double</div><p>the first column of the first row as a number with a fraction: <code>avg(price)</code> is 12.75, not 12. 0 when there is no row.</p></div>
+<div class="fn" id="sql_statement.integer"><div class="sig">def <b>integer</b>() : long</div><p>the first column of the first row as a whole number, exact to the last digit: <code>count(*)</code>, an id. 0 when there is no row.</p></div>
 <div class="fn" id="sql_statement.parameter_names"><div class="sig">def <b>parameter_names</b>() : string[]</div></div>
 <div class="fn" id="sql_statement.rows"><div class="sig">def <b>rows</b>() : list&lt;sql_row&gt;</div></div>
 <div class="fn" id="sql_statement.run"><div class="sig">def <b>run</b>() : long</div></div>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -76,12 +76,13 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.net.html">std.net</a> / std.net.api</p>
 <h1>std.net.api <small>module</small></h1>
-<p class="contents"><a href="#api_call">api_call</a> <a href="#api_client">api_client</a> <a href="#api_generator">api_generator</a> <a href="#api_interceptor">api_interceptor</a> <a href="#api_server">api_server</a> <a href="#async_generator">async_generator</a> <a href="#cas_rate_store">cas_rate_store</a> <a href="#counter_rate_store">counter_rate_store</a> <a href="#memory_backend">memory_backend</a> <a href="#memory_cas_view">memory_cas_view</a> <a href="#memory_cell">memory_cell</a> <a href="#memory_counter_view">memory_counter_view</a> <a href="#memory_rate_store">memory_rate_store</a> <a href="#rate_algorithm">rate_algorithm</a> <a href="#rate_answer">rate_answer</a> <a href="#rate_backend_kit">rate_backend_kit</a> <a href="#rate_cas_backend">rate_cas_backend</a> <a href="#rate_clock_offset">rate_clock_offset</a> <a href="#rate_codec">rate_codec</a> <a href="#rate_counter">rate_counter</a> <a href="#rate_counter_backend">rate_counter_backend</a> <a href="#rate_entry">rate_entry</a> <a href="#rate_event">rate_event</a> <a href="#rate_fill">rate_fill</a> <a href="#rate_fillable">rate_fillable</a> <a href="#rate_key">rate_key</a> <a href="#rate_kit_worker">rate_kit_worker</a> <a href="#rate_limit_generator">rate_limit_generator</a> <a href="#rate_limiting">rate_limiting</a> <a href="#rate_result">rate_result</a> <a href="#rate_route">rate_route</a> <a href="#rate_rule">rate_rule</a> <a href="#rate_settings">rate_settings</a> <a href="#rate_store">rate_store</a> <a href="#redis_backend">redis_backend</a> <a href="#redis_cas_view">redis_cas_view</a> <a href="#redis_counter_view">redis_counter_view</a> <a href="#redis_slot">redis_slot</a> <a href="#request_said">request_said</a> <a href="#server_generator">server_generator</a> <a href="#sqlite_rate_store">sqlite_rate_store</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#api_call">api_call</a> <a href="#api_client">api_client</a> <a href="#api_generator">api_generator</a> <a href="#api_interceptor">api_interceptor</a> <a href="#api_server">api_server</a> <a href="#cas_rate_store">cas_rate_store</a> <a href="#counter_rate_store">counter_rate_store</a> <a href="#memory_backend">memory_backend</a> <a href="#memory_cas_view">memory_cas_view</a> <a href="#memory_cell">memory_cell</a> <a href="#memory_counter_view">memory_counter_view</a> <a href="#memory_rate_store">memory_rate_store</a> <a href="#rate_algorithm">rate_algorithm</a> <a href="#rate_answer">rate_answer</a> <a href="#rate_backend_kit">rate_backend_kit</a> <a href="#rate_cas_backend">rate_cas_backend</a> <a href="#rate_clock_offset">rate_clock_offset</a> <a href="#rate_codec">rate_codec</a> <a href="#rate_counter">rate_counter</a> <a href="#rate_counter_backend">rate_counter_backend</a> <a href="#rate_entry">rate_entry</a> <a href="#rate_event">rate_event</a> <a href="#rate_fill">rate_fill</a> <a href="#rate_fillable">rate_fillable</a> <a href="#rate_key">rate_key</a> <a href="#rate_kit_worker">rate_kit_worker</a> <a href="#rate_limit_generator">rate_limit_generator</a> <a href="#rate_limiting">rate_limiting</a> <a href="#rate_result">rate_result</a> <a href="#rate_route">rate_route</a> <a href="#rate_rule">rate_rule</a> <a href="#rate_settings">rate_settings</a> <a href="#rate_store">rate_store</a> <a href="#redis_backend">redis_backend</a> <a href="#redis_cas_view">redis_cas_view</a> <a href="#redis_counter_view">redis_counter_view</a> <a href="#redis_slot">redis_slot</a> <a href="#request_said">request_said</a> <a href="#server_generator">server_generator</a> <a href="#sqlite_rate_store">sqlite_rate_store</a> <a href="#functions">functions</a></p>
 <section class="type" id="api_call">
 <h2><span class="kind">class</span> api_call</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/api.sharp">source</a></p>
@@ -110,10 +111,10 @@
 <div class="fn" id="api_client.bearer"><div class="sig">def <b>bearer</b>(token: string)</div></div>
 <div class="fn" id="api_client.header"><div class="sig">def <b>header</b>(name: string, value: string)</div><p>a header of every request of this client</p></div>
 <div class="fn" id="api_client.log"><div class="sig">def <b>log</b>(level: long)</div><p>print each request and answer: http_log.basic, headers, body</p></div>
-<div class="fn" id="api_client.retry"><div class="sig">def <b>retry</b>(times: long, wait: long)</div></div>
-<div class="fn" id="api_client.retry-2"><div class="sig">def <b>retry</b>(policy: std.resilience#retry)</div><p>try again as a std.resilience policy says: its tries, its waits (http_service.retry)</p></div>
+<div class="fn" id="api_client.retry"><div class="sig">def <b>retry</b>(policy: std.resilience#retry)</div><p>try again as a std.resilience policy says: its tries, its waits (http_service.retry)</p></div>
 <div class="fn" id="api_client.retry_statuses"><div class="sig">def <b>retry_statuses</b>(codes: int[])</div><p>the statuses tried again (429, 500, 502, 503, 504 unless said)</p></div>
 <div class="fn" id="api_client.silence_timeout"><div class="sig">def <b>silence_timeout</b>(milliseconds: long)</div><p>How long the server may be SILENT, in milliseconds: a server that keeps sending a little never runs out of it. A limit on a whole try is retry(retry.times(n).per_try(ms)).</p></div>
+<div class="fn" id="api_client.silence_timeout-2"><div class="sig">def <b>silence_timeout</b>(limit: duration)</div><p>the same wait as a std.time#duration: silence_timeout(duration.of_seconds(5))</p></div>
 <div class="fn" id="api_client.use"><div class="sig">def <b>use</b>(engine: http_engine)</div><p>send through another engine: a client with other settings</p></div>
 </div>
 </section>
@@ -166,14 +167,6 @@
 <div class="fn" id="api_server.start-2"><div class="sig">def <b>start</b>(port: long, local_only: bool) : long</div><p>... for this machine only (127.0.0.1)</p></div>
 <div class="fn" id="api_server.stop"><div class="sig">def <b>stop</b>()</div></div>
 <div class="fn" id="api_server.upload"><div class="sig">static def <b>upload</b>(asked: http_exchange, name: string) : upload</div><p>the file sent under <code>name</code> with the request&#x27;s form; 400 when there is none</p></div>
-</div>
-</section>
-<section class="type" id="async_generator">
-<h2><span class="kind">class</span> async_generator</h2>
-<p class="meta"><code>base generator&lt;async&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/async_generator.sharp">source</a></p>
-<p>Checks where <code>@async</code> stands. It is the CLIENT&#x27;s: in front of a function of an <code>@api</code> interface the client also gets <code>&lt;name&gt;_async</code>, in front of the interface every function does (api.sharp). Anywhere else nothing would be written for it - a server answers every request on its own threads whatever stands in front of its routes - so it is an error of the build, not a silent nothing, and the message says what @async is for.</p>
-<h3>Functions</h3><div>
-<div class="fn" id="async_generator.write"><div class="sig">override def <b>write</b>(target: declared, code: generated_code)</div></div>
 </div>
 </section>
 <section class="type" id="cas_rate_store">

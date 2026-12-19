@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.16</span>
+    <span class="version">0.8.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -74,6 +74,7 @@
         <li><a href="std.trace.html">std.trace</a></li>
         <li><a href="std.util.html">std.util</a></li>
         <li><a href="std.vars.html">std.vars</a></li>
+        <li><a href="std.wraps_writer.html">std.wraps_writer</a></li>
       </ul>
     </aside>
     <main>
@@ -373,7 +374,9 @@ while(it.has_next()) {
 <div class="code"><pre class="sharp">ages := new linked_hash_map&lt;string, int&gt;();
 ages.put(&quot;tom&quot;, 31);
 ages.put(&quot;ann&quot;, 27);
-ages.put(&quot;tom&quot;, 32);                  // replaces the value, keeps the position
+ages[&quot;tom&quot;] = 32;                     // (the same as put) replaces the value, keeps the position
+ages[&quot;tom&quot;];                          // 32; no such key: no_such_element_exception
+ages.at(&quot;bob&quot;);                       // null: no such key;  ages.get_or(&quot;bob&quot;, 0) is 0
 foreach(entry in ages)
     println(entry.key + &quot; &quot; + entry.value);       // tom 32, ann 27</pre></div>
 <p>How it works: an array of buckets, each bucket a chain of nodes whose keys hash to that slot (<code>key.hash_code()</code> picks the bucket, <code>==</code> finds the key inside it). Every node is additionally part of one long doubly linked chain that runs through all pairs in insertion order. When the map holds more than 0.75 pairs per bucket the bucket array is doubled.</p>
@@ -382,7 +385,6 @@ foreach(entry in ages)
 <h3>Functions</h3><div>
 <div class="fn" id="linked_hash_map.linked_hash_map"><div class="sig"><b>linked_hash_map</b>()</div><p>Create an empty map.</p></div>
 <div class="fn" id="linked_hash_map.at"><div class="sig">def <b>at</b>(key: K) : V?</div><p>The value stored for a key, or null when the map does not have the key. O(1) on average.</p></div>
-<div class="fn" id="linked_hash_map.at_or_default"><div class="sig">def <b>at_or_default</b>(key: K, fallback: V) : V</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(1) on average.</p></div>
 <div class="fn" id="linked_hash_map.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every pair. O(1).</p></div>
 <div class="fn" id="linked_hash_map.contains_key"><div class="sig">def <b>contains_key</b>(key: K) : bool</div><p>true when the map has the key. O(1) on average.</p></div>
 <div class="fn" id="linked_hash_map.contains_value"><div class="sig">def <b>contains_value</b>(wanted: V) : bool</div><p>true when at least one key maps to a value that equals <code>wanted</code> (compared with <code>==</code>). O(n).</p>
@@ -391,6 +393,7 @@ foreach(entry in ages)
 <div class="fn" id="linked_hash_map.first_key"><div class="sig">def <b>first_key</b>() : K</div><p>The key that was added first.</p>
 <p>@throws no_such_element_exception when the map is empty</p></div>
 <div class="fn" id="linked_hash_map.get_elements"><div class="sig">override def <b>get_elements</b>() : map_entry&lt;K, V&gt;[]?</div><p>The pairs as an array of map_entry in insertion order, or null when the map is empty. This is what <code>foreach(entry in map)</code> uses. O(n).</p></div>
+<div class="fn" id="linked_hash_map.get_or"><div class="sig">def <b>get_or</b>(key: K, fallback: V) : V</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(1) on average.</p></div>
 <div class="fn" id="linked_hash_map.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true when the map has no pairs. O(1).</p></div>
 <div class="fn" id="linked_hash_map.iterator"><div class="sig">override def <b>iterator</b>() : iterator&lt;map_entry&lt;K, V&gt; &gt;</div><p>An iterator over a snapshot of the pairs in insertion order. The map may be changed while iterating. O(n) to create.</p></div>
 <div class="fn" id="linked_hash_map.key_array"><div class="sig">def <b>key_array</b>() : K[]</div><p>A new array with all keys in insertion order (length 0 when empty). O(n).</p></div>
@@ -398,6 +401,8 @@ foreach(entry in ages)
 <div class="fn" id="linked_hash_map.keys"><div class="sig">def <b>keys</b>() : list&lt;K&gt;</div><p>A new <code>list</code> with all keys in insertion order. O(n).</p></div>
 <div class="fn" id="linked_hash_map.last_key"><div class="sig">def <b>last_key</b>() : K</div><p>The key that was added last.</p>
 <p>@throws no_such_element_exception when the map is empty</p></div>
+<div class="fn" id="linked_hash_map.operator_"><div class="sig">def <b>operator[]</b>(key: K) : V</div><p><code>map[key]</code>: the value stored for a key, as it is (a plain number stays a plain number). Throws no_such_element_exception when the map does not have the key; at() gives null then and get_or() a value of your choice. O(1) on average.</p>
+<p><code>map[key] = value</code> is put(key, value), and <code>map[key] += 1</code> reads here and stores with put - so it throws for a key that is not there yet.</p></div>
 <div class="fn" id="linked_hash_map.put"><div class="sig">def <b>put</b>(key: K, value: V) : bool</div><p>Store a value for a key. A new key is added at the end of the iteration order; an existing key keeps its position and only gets the new value. O(1) on average.</p>
 <p>@return true when the key is new, false when an existing value was replaced</p></div>
 <div class="fn" id="linked_hash_map.put_all"><div class="sig">def <b>put_all</b>(other: linked_hash_map&lt;K, V&gt;)</div><p>Copy every pair of another map into this one (existing keys are overwritten). O(n).</p></div>
@@ -617,6 +622,8 @@ compare(a, b) == 0    a and b are the same key
 compare(a, b) &gt; 0     a sorts after b</pre></div>
 <div class="code"><pre class="sharp">prices := new tree_map&lt;int, string&gt;({ a: int, b: int -&gt; (decimal) return a.value - b.value; });
 prices.put(30, &quot;c&quot;);  prices.put(10, &quot;a&quot;);  prices.put(20, &quot;b&quot;);
+prices[20];                  // &quot;b&quot;; no such key: no_such_element_exception (at() gives null, get_or() a fallback)
+prices[40] = &quot;d&quot;;            // the same as prices.put(40, &quot;d&quot;)
 prices.first_key();          // 10
 prices.floor_key(25);        // 20  (largest key &lt;= 25)
 prices.ceiling_key(25);      // 30  (smallest key &gt;= 25)
@@ -628,7 +635,6 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <div class="fn" id="tree_map.tree_map"><div class="sig"><b>tree_map</b>(compare: (K, K)(double))</div><p>Create an empty map.</p>
 <p>@param compare the ordering of the keys, see the class comment</p></div>
 <div class="fn" id="tree_map.at"><div class="sig">def <b>at</b>(key: K) : V?</div><p>The value stored for a key, or null when the map does not have the key. O(log n).</p></div>
-<div class="fn" id="tree_map.at_or_default"><div class="sig">def <b>at_or_default</b>(key: K, fallback: V) : V</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(log n).</p></div>
 <div class="fn" id="tree_map.ceiling_key"><div class="sig">def <b>ceiling_key</b>(key: K) : K?</div><p>The smallest key that is &gt;= <code>key</code>, or null when every key is smaller. O(log n).</p></div>
 <div class="fn" id="tree_map.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every pair. O(1).</p></div>
 <div class="fn" id="tree_map.comparison"><div class="sig">def <b>comparison</b>() : (K, K)(double)</div><p>The comparison function this map orders its keys with.</p></div>
@@ -642,6 +648,7 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <p>@throws no_such_element_exception when the map is empty</p></div>
 <div class="fn" id="tree_map.floor_key"><div class="sig">def <b>floor_key</b>(key: K) : K?</div><p>The largest key that is &lt;= <code>key</code>, or null when every key is larger. O(log n).</p></div>
 <div class="fn" id="tree_map.get_elements"><div class="sig">override def <b>get_elements</b>() : map_entry&lt;K, V&gt;[]?</div><p>The pairs as an array of map_entry in ascending key order, or null when the map is empty. This is what <code>foreach(entry in map)</code> uses. O(n).</p></div>
+<div class="fn" id="tree_map.get_or"><div class="sig">def <b>get_or</b>(key: K, fallback: V) : V</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(log n).</p></div>
 <div class="fn" id="tree_map.head_map"><div class="sig">def <b>head_map</b>(to: K) : tree_map&lt;K, V&gt;</div><p>A new, independent map with the pairs whose keys are strictly &lt; <code>to</code>. O(m log m).</p></div>
 <div class="fn" id="tree_map.height"><div class="sig">def <b>height</b>() : long</div><p>Number of levels of the tree (0 for an empty map). Only interesting for tests and diagnostics: it never exceeds about 1.44 * log2(size + 2).</p></div>
 <div class="fn" id="tree_map.higher_key"><div class="sig">def <b>higher_key</b>(key: K) : K?</div><p>The smallest key that is strictly &gt; <code>key</code>, or null when there is none. O(log n).</p></div>
@@ -653,6 +660,8 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <div class="fn" id="tree_map.last_key"><div class="sig">def <b>last_key</b>() : K</div><p>The largest key. O(log n).</p>
 <p>@throws no_such_element_exception when the map is empty</p></div>
 <div class="fn" id="tree_map.lower_key"><div class="sig">def <b>lower_key</b>(key: K) : K?</div><p>The largest key that is strictly &lt; <code>key</code>, or null when there is none. O(log n).</p></div>
+<div class="fn" id="tree_map.operator_"><div class="sig">def <b>operator[]</b>(key: K) : V</div><p><code>map[key]</code>: the value stored for a key, as it is (a plain number stays a plain number). Throws no_such_element_exception when the map does not have the key; at() gives null then and get_or() a value of your choice. O(log n).</p>
+<p><code>map[key] = value</code> is put(key, value), and <code>map[key] += 1</code> reads here and stores with put - so it throws for a key that is not there yet.</p></div>
 <div class="fn" id="tree_map.poll_first"><div class="sig">def <b>poll_first</b>() : map_entry&lt;K, V&gt;</div><p>Remove the pair with the smallest key and return it. O(log n).</p>
 <p>@throws no_such_element_exception when the map is empty</p></div>
 <div class="fn" id="tree_map.poll_last"><div class="sig">def <b>poll_last</b>() : map_entry&lt;K, V&gt;</div><p>Remove the pair with the largest key and return it. O(log n).</p>
