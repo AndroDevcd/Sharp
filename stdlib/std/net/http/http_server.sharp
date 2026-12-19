@@ -690,7 +690,7 @@ class http_server {
         left : long = 1;
         while(left > 0 && ticks() < limit && running) {
             lock(guests) { left = guests.size(); }
-            if(left > 0) { thread.sleep_real(5); }
+            if(left > 0) { std.io.fiber#waiter.sleep_os_thread(5); }
         }
         lock(guests) { left = guests.size(); }
         stop();
@@ -919,7 +919,7 @@ class http_server {
         // every worker seems to have been busy for long: those requests are over by the next look.)
         seen := new long[sizeof(busy_since)];
         while(running) {
-            thread.sleep_real(1);
+            std.io.fiber#waiter.sleep_os_thread(1);
             if(!running) { return; }
             limit : long = ticks() - slow_after * 1000000;
             made : long = 0;

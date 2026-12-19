@@ -135,7 +135,7 @@ class event_stream {
      */
     def wait(milliseconds: long) : bool {
         if(line == null) {
-            if(open && milliseconds > 0) { thread.sleep_real(milliseconds); }
+            if(open && milliseconds > 0) { std.io.fiber#waiter.sleep_os_thread(milliseconds); }
             return open;
         }
         until : long = nano_time() + milliseconds * 1000000;

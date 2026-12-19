@@ -305,12 +305,12 @@ tests "suite.library.basics.misc" {
         apart : double = nano_time() / 1000000 - utc_mills();
         expect_true(apart >= 0 - 5 && apart < 60000);
     }
-    test "thread.sleep and sleep_micros take about their time" {
+    test "thread.sleep takes about its time: whole milliseconds and a part of one" {
         slept : long = utc_mills();
         thread.sleep(20);
-        thread.sleep_micros(5000);
+        thread.sleep(5.5);
         slept = utc_mills() - slept;
-        expect_true(slept >= 20 && slept < 5000);
+        expect_true(slept >= 25 && slept < 5000);
     }
     test "a negative sleep is refused" {
         expect_throws<error>() { thread.sleep(0 - 1); };

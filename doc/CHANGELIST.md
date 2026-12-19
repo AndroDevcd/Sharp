@@ -21,6 +21,17 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Standard library
+        * **Breaking:** a thread has one sleep: `thread.sleep(milliseconds)` or `thread.sleep(duration.of_seconds(2))`.
+          `thread.sleep_real` and `thread.sleep_micros` are gone; for less than a millisecond write
+          `thread.sleep(duration.of_micros(250))` or `thread.sleep(0.25)`.
+        * `thread.sleep(duration)` sleeps the part below a millisecond too (it was dropped: a duration of 500
+          microseconds did not sleep at all).
+    # Debugger (sdb)
+        * The full-screen view (the boxes: output, sdb, source, locals, calls) is there on Windows too, in Windows
+          Terminal and the console window. Until now sdb on Windows was always text that scrolls.
+        * When sdb is at a terminal and uses the plain view without `-plain` having been given, its first line says
+          why (the terminal is smaller than the boxes need, say).
 
 ##### Version 0.8.1 (December 19, 2026)
     # Standard library

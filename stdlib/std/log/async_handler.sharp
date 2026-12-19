@@ -112,7 +112,7 @@ class async_handler : log_handler {
                 }
             }
             if(queued_it) { return; }
-            thread.sleep_real(1);
+            std.io.fiber#waiter.sleep_os_thread(1);
         }
     }
 
@@ -150,7 +150,7 @@ class async_handler : log_handler {
                 finished : bool = false;
                 lock(self) { finished = ending && count == 0; }
                 if(finished) { break; }
-                thread.sleep_real(1);
+                std.io.fiber#waiter.sleep_os_thread(1);
                 continue;
             }
             for(i : long = 0; i < batch.size(); i++) {
@@ -179,7 +179,7 @@ class async_handler : log_handler {
             quiet : bool = false;
             lock(self) { quiet = (count == 0 && working == 0 && lost_unreported == 0) || done; }
             if(quiet) { break; }
-            thread.sleep_real(1);
+            std.io.fiber#waiter.sleep_os_thread(1);
         }
         inner.flush();
     }

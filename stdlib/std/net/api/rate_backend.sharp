@@ -134,7 +134,7 @@ class rate_backend_kit {
         if(with_expiry) {
             brief : string = fresh("ttl");
             backend.update(brief, 100, { old -> "x" });
-            thread.sleep_real(400);
+            std.io.fiber#waiter.sleep_os_thread(400);
             gone := new list<string>();
             backend.update(brief, 60000, { old: string? -> (string) gone.add(old == null ? "<none>" : old!!); return "y"; });
             if(gone.size() == 0 || gone.at(0) != "<none>") { problems.add("a key was still there 300 ms after its ttl of 100 ms"); }
@@ -184,7 +184,7 @@ class rate_backend_kit {
         if(with_expiry) {
             brief : string = fresh("ttl");
             backend.add(brief, 7, 100);
-            thread.sleep_real(400);
+            std.io.fiber#waiter.sleep_os_thread(400);
             if(backend.read(brief) != 0) { problems.add("a counter was still there 300 ms after its ttl of 100 ms"); }
             if(backend.add(brief, 1, 60000) != 1) { problems.add("a counter that expired did not start again from 0"); }
         }

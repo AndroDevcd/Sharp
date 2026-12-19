@@ -94,7 +94,7 @@ class folder_watcher {
             if(found.size() > 0 || waited >= milliseconds) { return found; }
             step : long = pause;
             if(step > milliseconds - waited) { step = milliseconds - waited; }
-            thread.sleep_real(step);
+            std.io.fiber#waiter.sleep_os_thread(step);
         }
         return new list<file_change>();
     }

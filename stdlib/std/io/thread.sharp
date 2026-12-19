@@ -185,32 +185,16 @@ public class thread {
             (test_time!! as mock_time_hal).slept(mills_time);
             return;
         }
-        sleep_micros(mills_time * 1000);
+        sleep_for((mills_time * 1000) as long);
     }
 
     /**
-     * The thread does nothing for this length of time: sleep(duration.of_seconds(2)). The same
-     * as sleep(milliseconds), also in a test with a time of its own.
+     * The thread does nothing for this length of time: sleep(duration.of_seconds(2)), and for less
+     * than a millisecond sleep(duration.of_micros(250)). The same as sleep(milliseconds), also in a
+     * test with a time of its own.
      */
     public static def sleep(time : duration) {
-        sleep(time.to_mills() as double);
-    }
-
-    /**
-     * The thread does nothing for this many milliseconds of REAL time, also in a test with a time
-     * of its own: for a loop that looks again and again (a poll, a worker of the library), not for
-     * a wait the program means - that is sleep().
-     */
-    public static def sleep_real(mills_time : double) {
-        sleep_micros(mills_time * 1000);
-    }
-
-    /** the thread does nothing for this many microseconds of real time (a thousand of them are a millisecond) */
-    public static def sleep_micros(micros : long) {
-        if(micros < 0)
-            throw new error("cannot sleep for negative time: $micros");
-
-        sleep_for(micros);
+        sleep(time.to_micros() / 1000.0);
     }
 
     public static def exit(code : long) {

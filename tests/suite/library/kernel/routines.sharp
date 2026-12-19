@@ -111,8 +111,10 @@ tests "suite.library.kernel.routines" {
             before : double = nano_time();
             thread.sleep(8);
             expect_true((nano_time() - before) >= 7000000);
-            thread.sleep_micros(1500);
-            expect_throws<error>() { thread.sleep_micros(0 - 1); };
+            before = nano_time();
+            thread.sleep(duration.of_micros(2500));
+            expect_true((nano_time() - before) >= 2000000);       // (a duration below a whole millisecond is slept too)
+            expect_throws<error>() { thread.sleep(0 - 1); };
             thread.yield();
             expect_true(true);
         }

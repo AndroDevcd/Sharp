@@ -188,7 +188,7 @@ class event_source {
         while(waited < retry && !closed) {
             step : long = retry - waited;
             if(step > 50) { step = 50; }
-            thread.sleep_real(step);
+            std.io.fiber#waiter.sleep_os_thread(step);
             waited = waited + step;
         }
     }

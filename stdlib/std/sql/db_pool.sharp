@@ -230,7 +230,7 @@ class db_pool : db_runner {
                 throw new db_pool_error("no connection was free within " + limit + " ms (" + options.maximum_open + " open, all in use)");
             }
             waited = true;
-            thread.sleep_real(1);
+            std.io.fiber#waiter.sleep_os_thread(1);
         }
     }
 
