@@ -9,7 +9,7 @@ mod app;
 
 def apply(f: (double)(double), x: double) : double { return f(x); }
 def run(work: ()()) { work(); }
-def pair(f: (double, double)(double)) : double { return f(1, 2); }
+def both(f: (double, double)(double)) : double { return f(1, 2); }
 def generic_one<T>(x: T) : T { return x; }
 def twice(x: double) : double { return x * 2; }
 def twice(x: string) : string { return x + x; }
@@ -33,7 +33,7 @@ def main() {
     d : (double)(double) = { x: double -> (string) return "s"; };   // E0803
     e := { x: double -> (double) return "text"; };                // E0410 the returned value
     apply({ x, y -> return x; }, 2);                                // E0801 the lambda has two parameters (one apply: its own rule)
-    pair { it + 1 };                                                // E0801 two values cannot both be `it`
+    both { it + 1 };                                                // E0801 two values cannot both be `it`
     for(;;) { run { break; }; break; }                              // E0602 (C++: accepted, then a code-generator crash)
     h := generic_one;                                               // E0805 (C++: "could not resolve symbol")
     k : (double)(double) = apply;                                 // E0410 another function type

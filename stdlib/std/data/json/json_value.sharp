@@ -230,11 +230,11 @@ class json_value : loopable<json_value> {
      * as as_long() does, and when the number is outside -2147483648 .. 2147483647.
      */
     def as_int() : int {
-        whole : long = as_long();
-        if(whole < -2147483648 || whole > 2147483647) {
-            throw new json_exception("expected a number that fits an int but the value is " + whole);
+        found : long = as_long();
+        if(found < -2147483648 || found > 2147483647) {
+            throw new json_exception("expected a number that fits an int but the value is " + found);
         }
-        return whole as int;
+        return found as int;
     }
 
     /** the text of a string. Throws json_exception when this is not a string. */

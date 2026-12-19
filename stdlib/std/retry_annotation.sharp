@@ -1,0 +1,41 @@
+mod std;
+
+import ( std.reflect )
+
+/**
+ * `@retry` IN FRONT OF A FUNCTION: A COPY OF IT THAT TRIES AGAIN
+ *
+ *      class reports {
+ *          @retry(times: 3, backoff: 100)
+ *          def fetch_report(day: date) : report { return http.GET("https://reports.test/${day}").json<report>(); }
+ *      }
+ *
+ *      r := source.fetch_report_retry(today);      up to 3 tries
+ *      s := source.fetch_report(today);            the function as written: one try
+ *
+ * The function gets a companion, `<name>_retry`, with the same parameters
+ * and result. The function itself is not changed. A call of the companion
+ *
+ *   1. calls the function; when it returns, that is the result;
+ *   2. when it throws, waits and calls again, up to `times` tries in all. The
+ *      waits double (`backoff`, then twice that ...) up to `max_wait`; with
+ *      `fixed: true` every wait is `backoff`;
+ *   3. when the last try throws too, that exception reaches the caller as it
+ *      was thrown, so a `catch` written for the function still fits.
+ *
+ *      times:      tries in all                                            3
+ *      backoff:    the first wait in milliseconds                          100
+ *      max_wait:   the longest single wait in milliseconds                 10000
+ *      fixed:      the same wait every time, not doubling                  false
+ *      on:         only these exceptions are tried again                   every exception
+ *                  (`on: { http_exception }`); any other is thrown at once
+ *
+ * It is the `retry` class of std.resilience at work (`retry.times(n)...call`),
+ * so the waits go through its clock and sleeper: under a test's time nothing
+ * really waits. A function outside a class gets its companion beside it.
+ *
+ * Nothing is imported to write it: like `@deprecated` it is an annotation of
+ * `std` itself (the generator that writes the companion is std.retry_writer).
+ */
+annotation retry(times: long = 3, backoff: long = 100, max_wait: long = 10000, fixed: bool = false,
+                 on: class_info[] = {}) on function
