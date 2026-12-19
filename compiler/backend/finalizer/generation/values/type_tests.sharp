@@ -85,5 +85,8 @@ def sizeof_value(g: generator, e: bound_sizeof) : long {
     length := g.b.emit(IR_LENGTH);
     length.target = target as int;
     length.first = value as int;
+    // an array by its type can only be an array (or null) when the program runs: the VM then reads the length
+    // from the object's header and never looks whether it is an object with fields (selection.sharp, SIZEOF_S)
+    if(e.operand.type.is_array == 1) { length.detail = 1; }
     return target;
 }

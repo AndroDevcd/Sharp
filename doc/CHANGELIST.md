@@ -189,6 +189,11 @@ not know the language: what can be done now, or what behaves differently.
     # Virtual machine
         * The VM's JSON reader and writer take a whole number as a 64-bit whole number, for a field, a list and a parsed
           value (the library entry above).
+        * Faster: the length of an array is one load again in JIT code. Since 0.7.15 every `sizeof` first looked whether
+          its value was an object with fields, which also cost the JIT what it knew about the array in a loop; loops
+          over arrays were up to 75% slower (matmul 1.5 s, was 2.7 s; base64 decoding 1.9 s, was 2.3 s). The compiler
+          now says when a value is an array by its type, and only a `sizeof` of something that may be an object takes
+          the longer way.
     # Tools
         * The CLion plugin (0.5.23) understands default values, arguments given by name, `...` parameters and `in` /
           `!in`: parameter info shows defaults and follows the name being typed, `name:` is offered inside a call, hints

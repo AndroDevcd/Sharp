@@ -312,7 +312,11 @@ emit_result X64Generator::emit_slot_forms() {
             a.xor_(x86::eax, x86::eax);
             a.test(rcx, rcx);
             a.jz(done);
-            sizeof_into_eax(rcx);           // elements, characters or fields
+            // c = 1: the compiler knows it is an array (by its type), so the length is the header's - one load, and
+            // rdx is left alone (register_tracking.cpp keeps what it knows there). Otherwise it may be an object,
+            // whose field count is its class's.
+            if(triple3 == 1) { a.mov(x86::eax, x86::dword_ptr(rcx, OBJECT_COUNT_OFFSET)); }
+            else { sizeof_into_eax(rcx); }  // elements, characters or fields
             a.bind(done);
             store_slot(triple1, rax);
             return emitted;
