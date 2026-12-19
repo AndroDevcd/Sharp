@@ -12,8 +12,12 @@
  *   type before a dot; TextLocals finds variables typed since the last compiler run; TypeLookup
  *   lists the members of a type with the type arguments put in.
  *
- *   RANKING (higher first): locals and parameters 100; where a class member starts, the functions the
- *   class owes 96 and may override 94 (OverrideCompletion; `_object_`'s 30); members of the class itself 90; of a base
+ *   Where an argument of a call starts, the parameters the call has not given yet are offered as
+ *   `name:` - choosing one writes `name: ` and the value follows (compiler/doc/backend.md 7.7.6).
+ *
+ *   RANKING (higher first): locals and parameters 100; the `name:` of a parameter of the call 97;
+ *   where a class member starts, the functions the class owes 96 and may override 94
+ *   (OverrideCompletion; `_object_`'s 30); members of the class itself 90; of a base
  *   class 80, one less per step up the chain; of an interface 75; globals of the file's own module
  *   65; globals of imported modules 60; types 55; keywords 40; classes of modules that are NOT
  *   imported 35 (choosing one adds the import); what `std#_object_` gives every class 30.
@@ -24,6 +28,8 @@
 package sharp.ide.completion
 
 import sharp.ide.editor.FileView
+import sharp.ide.editor.ParameterShape
+import sharp.ide.editor.ParameterShapes
 import sharp.ide.editor.PlaceInfo
 import sharp.ide.index.AliasInfo
 import sharp.ide.index.ClassInfo
@@ -46,9 +52,10 @@ enum class CandidateKind { LOCAL, PARAMETER, FIELD, PROPERTY, METHOD, CLASS, INT
  * How choosing the item changes the text besides the name: `()` after a call or a `new`; ` ""` with the
  * caret between the quotes after `tests` / `test` (NAME_TEXT); ` {  }` with the caret inside after a
  * set-up word (BLOCK); the whole member `override def f() : r {` + an empty line + `}` for a function the
- * class can override (OVERRIDE, OverrideCompletion).
+ * class can override (OVERRIDE, OverrideCompletion); `: ` after the name of a parameter given by name
+ * (NAMED_ARGUMENT).
  */
-enum class Insertion { NONE, CALL, NEW, NAME_TEXT, BLOCK, OVERRIDE }
+enum class Insertion { NONE, CALL, NEW, NAME_TEXT, BLOCK, OVERRIDE, NAMED_ARGUMENT }
 
 class Candidate(
     val name: String,
@@ -107,7 +114,8 @@ object CompletionEngine {
                 if (overrideSite != null && (overrideSite.typedDef || overrideSite.typedOverride)) overrides
                 else {
                     val plain = plainNames(view, site, place, scope, tokens, text, caret)
-                    overrides + testWords(text, site) + (if (overrideSite != null) plain.filter { it.kind != CandidateKind.METHOD } else plain)
+                    namedArguments(view, site, tokens) + overrides + testWords(text, site) +
+                        (if (overrideSite != null) plain.filter { it.kind != CandidateKind.METHOD } else plain)
                 }
             }
             SiteKind.NOWHERE -> emptyList()
@@ -130,6 +138,41 @@ object CompletionEngine {
                 insertion = if (declares) Insertion.NAME_TEXT else Insertion.BLOCK)
         }
     }
+
+    /**
+     * Where an argument starts - right after the `(` or a `,` of a call: the parameters of the functions the
+     * call may mean that have no value yet, each as `name:`.
+     *
+     *      pad("a", |)                 width:   with:           (`text` has its value, by position)
+     *      pad("a", with: '*', |)      width:
+     */
+    private fun namedArguments(view: FileView, site: CompletionSite, tokens: CodeTokens): List<Candidate> {
+        val call = CallSite.at(tokens, site.prefixStart) ?: return emptyList()
+        // (the last token before the name being typed is the call's own `(` or one of its commas)
+        val last = site.before.lastOrNull() ?: return emptyList()
+        if (last.type != SharpTokenKinds.COMMA && last.start != call.parenOffset) return emptyList()
+        val given = call.otherNames.toSet()
+        val result = ArrayList<Candidate>()
+        val seen = HashSet<String>()
+        for (callee in resolverAt(view, tokens, site.prefixStart).calleesOf(tokens.code, call.nameIndex)) {
+            val shapes = view.shapes.of(callee.function)
+            val texts = ParameterShapes.split(callee.signature)?.parameters?.takeIf { it.size == shapes.size }
+            for ((i, shape) in shapes.withIndex()) {
+                // a value given by position is for the parameter at that position (a `...` parameter takes the rest of them)
+                if (i < call.positionalBefore || shape.name in given || !isName(shape.name) || !seen.add(shape.name)) continue
+                val type = texts?.get(i)?.substringAfter(": ", "")?.substringBefore(" = ")?.ifEmpty { null } ?: callee.function.parameters.getOrNull(i)?.type?.text
+                result.add(
+                    Candidate(
+                        shape.name, CandidateKind.PARAMETER, type?.let { if (shape.isRest && !it.endsWith("...")) it.removeSuffix("[]") + "..." else it },
+                        shape.default?.let { " = $it" }, 97, insertion = Insertion.NAMED_ARGUMENT, shownAs = shape.name + ":",
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    private fun isName(text: String) = text.isNotEmpty() && text.all { it == '_' || it.isLetterOrDigit() } && !text[0].isDigit()
 
     /** A receiver reader for the place at `caret`: scope from the index, locals from the index and the text. */
     fun resolverAt(view: FileView, tokens: CodeTokens, caret: Int): ReceiverResolver {
@@ -325,7 +368,9 @@ object CompletionEngine {
 
     private fun functionCandidate(f: FunctionInfo, result: SharpType?, signature: String, priority: Int, bold: Boolean) =
         Candidate(
-            f.name, CandidateKind.METHOD, result?.text, parametersOf(signature), priority, bold,
+            // (with the defaults and `...` the index says; the declarations are not read for a whole list)
+            f.name, CandidateKind.METHOD, result?.text,
+            parametersOf(ParameterShapes.decorated(signature, f.parameters.map { ParameterShape(it.name, it.default, it.isRest) })), priority, bold,
             insertion = Insertion.CALL, hasParameters = f.parameters.isNotEmpty(),
         )
 

@@ -45,7 +45,7 @@ class day_of_week {
      * The day with ISO number `n`: 1 = Monday ... 7 = Sunday.
      * @throws date_time_exception when `n` is not 1 .. 7
      */
-    static def of(n: double): day_of_week {
+    static def of(n: long): day_of_week {
         time_math.check_range("day of week", n, 1, 7);
         if(n == 1) { return monday; }
         if(n == 2) { return tuesday; }
@@ -80,7 +80,7 @@ class day_of_week {
     }
 
     /** the ISO number: 1 (Monday) .. 7 (Sunday) */
-    def value(): double {
+    def value(): long {
         return number;
     }
 
@@ -98,12 +98,12 @@ class day_of_week {
      * The day `days` days later; negative numbers go back. The week wraps
      * around: sunday.plus(1) is monday, monday.plus(-1) is sunday.
      */
-    def plus(days: double): day_of_week {
+    def plus(days: long): day_of_week {
         return of(time_math.floor_mod(number - 1 + days, 7) + 1);
     }
 
     /** the day `days` days earlier (see `plus`) */
-    def minus(days: double): day_of_week {
+    def minus(days: long): day_of_week {
         return plus(0 - days);
     }
 
@@ -111,7 +111,7 @@ class day_of_week {
      * How many days forward it is from this day to the next `other`:
      * 0 .. 6. monday.days_until(wednesday) is 2, wednesday.days_until(monday) is 5.
      */
-    def days_until(other: day_of_week): double {
+    def days_until(other: day_of_week): long {
         return time_math.floor_mod(other.number - number, 7);
     }
 

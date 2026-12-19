@@ -5,26 +5,30 @@ import (
 )
 
 /**
- * FUNCTIONS OF A LIST: filter, map, sorted_by, group_by ...
+ * FUNCTIONS OF A COLLECTION: filter, map, sorted_by, group_by ...
  *
- * What Kotlin has as extension functions of its collections, written as
- * extension functions of `list<T>`. They are called on the list and take
- * their block behind the call, with `it` for the element:
+ * What Kotlin has as extension functions of its collections. They are
+ * called on the collection and take their block behind the call, with `it`
+ * for the element:
  *
  *      adults := people.filter { it.age >= 18 };
- *      names  := people.map<string>() { it.name };
+ *      names  := people.map { it.name };
  *      oldest := people.max_by { it.age };
  *      text   := people.filter { it.age >= 18 }
  *                      .sorted_by_text { it.name }
- *                      .join_to_string(", ") { it.name };
- *      by_city := people.group_by<string>() { it.city };
+ *                      .join(", ") { it.name };
+ *      by_city := people.group_by { it.city };
  *
- * A function that makes another type of thing names that type, and has `()`
- * before its block: `map<string>() { ... }`.
- *
- * Another collection (a hash_set, a linked_list, a deque ...) becomes a
- * list first: `seen.to_list().filter { ... }`. Where a function here takes
- * a second collection (plus, minus, zip, contains_all) it takes any of them.
+ * WHICH COLLECTION. The functions that only walk the elements - filter, map,
+ * any / all / none, count, first, find, fold, reduce, group_by, partition,
+ * distinct, sorted_by, zip, for_each, join, to_list ... - are functions of
+ * EVERY collection (`loopable<T>`): a list, a hash_set, a tree_set, a deque,
+ * a linked_list, a queue. `tags.filter { it.starts_with("x") }` on a set
+ * needs no list first. What they make is a `list<T>`. The functions that
+ * need positions - take_last, drop_last, slice, at_or, index_of_first,
+ * binary_search, reversed, shuffled, and everything that changes the list -
+ * are functions of `list<T>`. Where a function takes a second collection
+ * (plus, minus, zip, contains_all) it takes any of them.
  *
  * Conventions
  *   - the collection is never changed (the functions that change a list are
@@ -50,11 +54,12 @@ import (
 // ----------------------------------------------------------------------
 
 /**
- * A list of the elements of an array (an empty one for null):
- * `list_of<string>(line.split(",")).filter { it.is_not_blank() }`.
- * The array is copied; it stays what it was.
+ * A list of the values given: `nums := list_of(1, 2, 3);`. One array is taken
+ * as the values: `list_of(line.split(",")).filter { it.is_not_blank() }`
+ * (it is copied; it stays what it was). No values: an empty list,
+ * `list_of<string>()`.
  */
-def list_of<T>(items: T[]?) : list<T> {
+def list_of<T>(items: T...) : list<T> {
     made := new list<T>();
     for(i : long = 0; i < sizeof(items); i++) { made.add(items[i]); }
     return made;
@@ -65,7 +70,7 @@ def list_of<T>(items: T[]?) : list<T> {
 // ----------------------------------------------------------------------
 
 /** the elements the block says yes to */
-inline def list<T>.filter(wanted: (T)(bool)) : list<T> {
+inline def loopable<T>.filter(wanted: (T)(bool)) : list<T> {
     made := new list<T>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { made.add(items[i]); } }
@@ -73,7 +78,7 @@ inline def list<T>.filter(wanted: (T)(bool)) : list<T> {
 }
 
 /** the elements the block says no to */
-inline def list<T>.filter_not(unwanted: (T)(bool)) : list<T> {
+inline def loopable<T>.filter_not(unwanted: (T)(bool)) : list<T> {
     made := new list<T>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(!unwanted(items[i])) { made.add(items[i]); } }
@@ -89,7 +94,7 @@ inline def list<T>.filter_indexed(wanted: (long, T)(bool)) : list<T> {
 }
 
 /** two lists: `first` the elements the block says yes to, `second` the rest */
-inline def list<T>.partition(wanted: (T)(bool)) : two_lists<T> {
+inline def loopable<T>.partition(wanted: (T)(bool)) : two_lists<T> {
     halves := new two_lists<T>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) {
@@ -105,7 +110,7 @@ class two_lists<T> {
 }
 
 /** the elements without the ones that are equal to an earlier one */
-def list<T>.distinct() : list<T> {
+def loopable<T>.distinct() : list<T> {
     made := new list<T>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(!made.contains(items[i])) { made.add(items[i]); } }
@@ -113,7 +118,7 @@ def list<T>.distinct() : list<T> {
 }
 
 /** of the elements whose block gives an equal key, only the first */
-inline def list<T>.distinct_by<K>(key: (T)(K)) : list<T> {
+inline def loopable<T>.distinct_by<K>(key: (T)(K)) : list<T> {
     made := new list<T>();
     seen := new list<K>();
     items := get_elements();
@@ -219,7 +224,7 @@ def list<T>.slice(from: long, to: long) : list<T> {
 // ----------------------------------------------------------------------
 
 /** the first element, or null when there is none */
-def list<T>.first_or_null() : T? {
+def loopable<T>.first_or_null() : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
     return items[0];
@@ -233,7 +238,7 @@ def list<T>.last_or_null() : T? {
 }
 
 /** the first element the block says yes to; throws no_such_element_exception when there is none */
-inline def list<T>.first(wanted: (T)(bool)) : T {
+inline def loopable<T>.first(wanted: (T)(bool)) : T {
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return items[i]; } }
     throw new no_such_element_exception("first: no element is what the block asks for");
@@ -247,7 +252,7 @@ inline def list<T>.last(wanted: (T)(bool)) : T {
 }
 
 /** the first element the block says yes to, or null */
-inline def list<T>.first_or_null(wanted: (T)(bool)) : T? {
+inline def loopable<T>.first_or_null(wanted: (T)(bool)) : T? {
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return items[i]; } }
     return null;
@@ -261,7 +266,7 @@ inline def list<T>.last_or_null(wanted: (T)(bool)) : T? {
 }
 
 /** the first element the block says yes to, or null (the same as first_or_null) */
-inline def list<T>.find(wanted: (T)(bool)) : T? {
+inline def loopable<T>.find(wanted: (T)(bool)) : T? {
     return first_or_null(wanted);
 }
 
@@ -271,21 +276,21 @@ inline def list<T>.find_last(wanted: (T)(bool)) : T? {
 }
 
 /** the one element there is; throws when there is none or more than one */
-def list<T>.only() : T {
+def loopable<T>.only() : T {
     items := get_elements();
     if(sizeof(items) != 1) { throw new illegal_state_exception("only: there are " + sizeof(items) + " elements, not one"); }
     return items[0];
 }
 
 /** the one element there is, or null when there is none or more than one */
-def list<T>.only_or_null() : T? {
+def loopable<T>.only_or_null() : T? {
     items := get_elements();
     if(sizeof(items) != 1) { return null; }
     return items[0];
 }
 
 /** the one element the block says yes to, or null when it is none or more than one */
-inline def list<T>.only_or_null(wanted: (T)(bool)) : T? {
+inline def loopable<T>.only_or_null(wanted: (T)(bool)) : T? {
     found : T? = null;
     hits : long = 0;
     items := get_elements();
@@ -343,43 +348,43 @@ inline def list<T>.index_of_last(wanted: (T)(bool)) : long {
 // ----------------------------------------------------------------------
 
 /** true when there is an element */
-def list<T>.is_not_empty() : bool {
+def loopable<T>.is_not_empty() : bool {
     return sizeof(get_elements()) > 0;
 }
 
 /** true when there is an element (the same as is_not_empty) */
-def list<T>.any() : bool {
+def loopable<T>.any() : bool {
     return sizeof(get_elements()) > 0;
 }
 
 /** true when there is no element */
-def list<T>.none() : bool {
+def loopable<T>.none() : bool {
     return sizeof(get_elements()) == 0;
 }
 
 /** true when the block says yes to at least one element */
-inline def list<T>.any(wanted: (T)(bool)) : bool {
+inline def loopable<T>.any(wanted: (T)(bool)) : bool {
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return true; } }
     return false;
 }
 
 /** true when the block says yes to every element (and when there is none) */
-inline def list<T>.all(wanted: (T)(bool)) : bool {
+inline def loopable<T>.all(wanted: (T)(bool)) : bool {
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(!wanted(items[i])) { return false; } }
     return true;
 }
 
 /** true when the block says yes to no element */
-inline def list<T>.none(wanted: (T)(bool)) : bool {
+inline def loopable<T>.none(wanted: (T)(bool)) : bool {
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return false; } }
     return true;
 }
 
 /** true when every element of `others` is in this collection */
-def list<T>.contains_all(others: loopable<T>) : bool {
+def loopable<T>.contains_all(others: loopable<T>) : bool {
     mine := get_elements();
     theirs := others.get_elements();
     for(i : long = 0; i < sizeof(theirs); i++) {
@@ -395,7 +400,7 @@ def list<T>.contains_all(others: loopable<T>) : bool {
 // ----------------------------------------------------------------------
 
 /** how many elements there are */
-def list<T>.count() : long {
+def loopable<T>.count() : long {
     return sizeof(get_elements());
 }
 
@@ -424,7 +429,7 @@ def list<T>.iterator() : iterator<T> {
 }
 
 /** how many elements the block says yes to */
-inline def list<T>.count(wanted: (T)(bool)) : long {
+inline def loopable<T>.count(wanted: (T)(bool)) : long {
     hits : long = 0;
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { hits++; } }
@@ -432,7 +437,7 @@ inline def list<T>.count(wanted: (T)(bool)) : long {
 }
 
 /** the numbers the block gives for the elements, added up */
-inline def list<T>.sum_of(number: (T)(double)) : double {
+inline def loopable<T>.sum_of(number: (T)(double)) : double {
     total : double = 0;
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { total += number(items[i]); }
@@ -440,7 +445,7 @@ inline def list<T>.sum_of(number: (T)(double)) : double {
 }
 
 /** the average of the numbers the block gives; 0 when there is no element */
-inline def list<T>.average_of(number: (T)(double)) : double {
+inline def loopable<T>.average_of(number: (T)(double)) : double {
     items := get_elements();
     if(sizeof(items) == 0) { return 0; }
     total : double = 0;
@@ -449,7 +454,7 @@ inline def list<T>.average_of(number: (T)(double)) : double {
 }
 
 /** the smallest number the block gives; throws no_such_element_exception when there is no element */
-inline def list<T>.min_of(number: (T)(double)) : double {
+inline def loopable<T>.min_of(number: (T)(double)) : double {
     items := get_elements();
     if(sizeof(items) == 0) { throw new no_such_element_exception("min_of: the collection is empty"); }
     best : double = number(items[0]);
@@ -461,7 +466,7 @@ inline def list<T>.min_of(number: (T)(double)) : double {
 }
 
 /** the largest number the block gives; throws no_such_element_exception when there is no element */
-inline def list<T>.max_of(number: (T)(double)) : double {
+inline def loopable<T>.max_of(number: (T)(double)) : double {
     items := get_elements();
     if(sizeof(items) == 0) { throw new no_such_element_exception("max_of: the collection is empty"); }
     best : double = number(items[0]);
@@ -473,7 +478,7 @@ inline def list<T>.max_of(number: (T)(double)) : double {
 }
 
 /** the element the block gives the smallest number for (the first of them), or null when there is none */
-inline def list<T>.min_by_or_null(number: (T)(double)) : T? {
+inline def loopable<T>.min_by_or_null(number: (T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
     best : long = 0;
@@ -486,7 +491,7 @@ inline def list<T>.min_by_or_null(number: (T)(double)) : T? {
 }
 
 /** the element the block gives the largest number for (the first of them), or null when there is none */
-inline def list<T>.max_by_or_null(number: (T)(double)) : T? {
+inline def loopable<T>.max_by_or_null(number: (T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
     best : long = 0;
@@ -499,21 +504,21 @@ inline def list<T>.max_by_or_null(number: (T)(double)) : T? {
 }
 
 /** the element the block gives the smallest number for; throws no_such_element_exception when there is none */
-inline def list<T>.min_by(number: (T)(double)) : T {
+inline def loopable<T>.min_by(number: (T)(double)) : T {
     found := min_by_or_null(number);
     if(found == null) { throw new no_such_element_exception("min_by: the collection is empty"); }
     return found!!;
 }
 
 /** the element the block gives the largest number for; throws no_such_element_exception when there is none */
-inline def list<T>.max_by(number: (T)(double)) : T {
+inline def loopable<T>.max_by(number: (T)(double)) : T {
     found := max_by_or_null(number);
     if(found == null) { throw new no_such_element_exception("max_by: the collection is empty"); }
     return found!!;
 }
 
 /** the element that comes first by `compare` (negative: the first argument comes first), or null when there is none */
-inline def list<T>.min_with_or_null(compare: (T, T)(double)) : T? {
+inline def loopable<T>.min_with_or_null(compare: (T, T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
     best : long = 0;
@@ -522,7 +527,7 @@ inline def list<T>.min_with_or_null(compare: (T, T)(double)) : T? {
 }
 
 /** the element that comes last by `compare`, or null when there is none */
-inline def list<T>.max_with_or_null(compare: (T, T)(double)) : T? {
+inline def loopable<T>.max_with_or_null(compare: (T, T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
     best : long = 0;
@@ -535,34 +540,34 @@ inline def list<T>.max_with_or_null(compare: (T, T)(double)) : T? {
 // ----------------------------------------------------------------------
 
 /** the elements in the order `compare` gives (negative: the first argument comes first). Equal ones keep their order. */
-inline def list<T>.sorted_with(compare: (T, T)(double)) : list<T> {
+inline def loopable<T>.sorted_with(compare: (T, T)(double)) : list<T> {
     made := to_list();
     made.sort(compare);
     return made;
 }
 
 /** the elements by the number the block gives, smallest first */
-inline def list<T>.sorted_by(number: (T)(double)) : list<T> {
+inline def loopable<T>.sorted_by(number: (T)(double)) : list<T> {
     return ordered_by_number(number, false);
 }
 
 /** the elements by the number the block gives, largest first */
-inline def list<T>.sorted_by_descending(number: (T)(double)) : list<T> {
+inline def loopable<T>.sorted_by_descending(number: (T)(double)) : list<T> {
     return ordered_by_number(number, true);
 }
 
 /** the elements by the text the block gives, in the order of a dictionary ("a" before "b") */
-inline def list<T>.sorted_by_text(text: (T)(string)) : list<T> {
+inline def loopable<T>.sorted_by_text(text: (T)(string)) : list<T> {
     return ordered_by_text(text, false);
 }
 
 /** the elements by the text the block gives, from the end of the dictionary */
-inline def list<T>.sorted_by_text_descending(text: (T)(string)) : list<T> {
+inline def loopable<T>.sorted_by_text_descending(text: (T)(string)) : list<T> {
     return ordered_by_text(text, true);
 }
 
 /** (the work of sorted_by: the block is asked once for each element, then the positions are put in the order of the numbers) */
-inline def list<T>.ordered_by_number(number: (T)(double), backwards: bool) : list<T> {
+inline def loopable<T>.ordered_by_number(number: (T)(double), backwards: bool) : list<T> {
     items := get_elements();
     count : long = sizeof(items);
     made := new list<T>();
@@ -577,7 +582,7 @@ inline def list<T>.ordered_by_number(number: (T)(double), backwards: bool) : lis
 }
 
 /** (the work of sorted_by_text: the block is asked once for each element, then the positions are sorted by their texts) */
-inline def list<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T> {
+inline def loopable<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T> {
     items := get_elements();
     count : long = sizeof(items);
     made := new list<T>();
@@ -651,7 +656,7 @@ def list<T>.shuffled() : list<T> {
 // ----------------------------------------------------------------------
 
 /** a new list with the same elements */
-def list<T>.to_list() : list<T> {
+def loopable<T>.to_list() : list<T> {
     made := new list<T>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { made.add(items[i]); }
@@ -708,7 +713,7 @@ def list<T>.union(others: loopable<T>) : list<T> {
 }
 
 /** pairs of the elements at the same position in both; as long as the shorter of the two */
-def list<T>.zip<R>(others: loopable<R>) : list<pair<T, R> > {
+def loopable<T>.zip<R>(others: loopable<R>) : list<pair<T, R> > {
     made := new list<pair<T, R> >();
     mine := get_elements();
     theirs := others.get_elements();
@@ -721,7 +726,7 @@ def list<T>.zip<R>(others: loopable<R>) : list<pair<T, R> > {
 // ----------------------------------------------------------------------
 
 /** what the block makes of each element: `names := people.map<string>() { it.name };` */
-inline def list<T>.map<R>(made_of: (T)(R)) : list<R> {
+inline def loopable<T>.map<R>(made_of: (T)(R)) : list<R> {
     made := new list<R>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { made.add(made_of(items[i])); }
@@ -737,7 +742,7 @@ inline def list<T>.map_indexed<R>(made_of: (long, T)(R)) : list<R> {
 }
 
 /** map, without the elements the block gives null for */
-inline def list<T>.map_not_null<R>(made_of: (T)(R?)) : list<R> {
+inline def loopable<T>.map_not_null<R>(made_of: (T)(R?)) : list<R> {
     made := new list<R>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) {
@@ -748,7 +753,7 @@ inline def list<T>.map_not_null<R>(made_of: (T)(R?)) : list<R> {
 }
 
 /** the block gives a list for each element; all of those lists as one */
-inline def list<T>.flat_map<R>(made_of: (T)(list<R>)) : list<R> {
+inline def loopable<T>.flat_map<R>(made_of: (T)(list<R>)) : list<R> {
     made := new list<R>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { made.add_all(made_of(items[i])); }
@@ -756,7 +761,7 @@ inline def list<T>.flat_map<R>(made_of: (T)(list<R>)) : list<R> {
 }
 
 /** what the block first gives something other than null for; null when it never does */
-inline def list<T>.first_not_null_of<R>(made_of: (T)(R?)) : R? {
+inline def loopable<T>.first_not_null_of<R>(made_of: (T)(R?)) : R? {
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) {
         found := made_of(items[i]);
@@ -771,7 +776,7 @@ inline def list<T>.first_not_null_of<R>(made_of: (T)(R?)) : R? {
  *
  *      total := prices.fold<int>(0) { so_far, price -> so_far + price }
  */
-inline def list<T>.fold<R>(start: R, next: (R, T)(R)) : R {
+inline def loopable<T>.fold<R>(start: R, next: (R, T)(R)) : R {
     value := start;
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { value = next(value, items[i]); }
@@ -800,7 +805,7 @@ inline def list<T>.running_fold<R>(start: R, next: (R, T)(R)) : list<R> {
 }
 
 /** fold that starts with the first element; throws no_such_element_exception when there is none */
-inline def list<T>.reduce(next: (T, T)(T)) : T {
+inline def loopable<T>.reduce(next: (T, T)(T)) : T {
     items := get_elements();
     if(sizeof(items) == 0) { throw new no_such_element_exception("reduce: the collection is empty"); }
     value := items[0];
@@ -809,7 +814,7 @@ inline def list<T>.reduce(next: (T, T)(T)) : T {
 }
 
 /** reduce, or null when there is no element */
-inline def list<T>.reduce_or_null(next: (T, T)(T)) : T? {
+inline def loopable<T>.reduce_or_null(next: (T, T)(T)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
     value := items[0];
@@ -832,7 +837,7 @@ inline def list<T>.running_reduce(next: (T, T)(T)) : list<T> {
 }
 
 /** the elements in lists by the key the block gives; the keys in the order they first came up */
-inline def list<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> > {
+inline def loopable<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> > {
     groups := new linked_hash_map<K, list<T> >();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) {
@@ -850,7 +855,7 @@ inline def list<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> > {
 }
 
 /** how many elements the block gives each key for */
-inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int_ref> {
+inline def loopable<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int_ref> {
     counts := new linked_hash_map<K, int_ref>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) {
@@ -862,7 +867,7 @@ inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int_ref> {
 }
 
 /** a map from the key the block gives to its element (the last one, when two give the same key) */
-inline def list<T>.associate_by<K>(key: (T)(K)) : linked_hash_map<K, T> {
+inline def loopable<T>.associate_by<K>(key: (T)(K)) : linked_hash_map<K, T> {
     made := new linked_hash_map<K, T>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { made.put(key(items[i]), items[i]); }
@@ -870,15 +875,20 @@ inline def list<T>.associate_by<K>(key: (T)(K)) : linked_hash_map<K, T> {
 }
 
 /** a map from each element to what the block gives for it */
-inline def list<T>.associate_with<V>(value: (T)(V)) : linked_hash_map<T, V> {
+inline def loopable<T>.associate_with<V>(value: (T)(V)) : linked_hash_map<T, V> {
     made := new linked_hash_map<T, V>();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { made.put(items[i], value(items[i])); }
     return made;
 }
 
-/** the elements as one text, `between` between them (each element's to_string) */
-def list<T>.join_to_string(between: string) : string {
+/**
+ * The elements as one text, `between` between them: `names.join(", ")`. Each
+ * element is turned to text as `"" + element` would (its to_string; a number
+ * as its digits), so it follows a filter or a map:
+ * `people.filter { it.active }.map { it.name }.join(", ")`.
+ */
+def loopable<T>.join(between: string) : string {
     text := new string_builder();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) {
@@ -900,8 +910,8 @@ def element_text(element: long) : string? { return "" + element; }
 def element_text(element: double) : string? { return "" + element; }
 def element_text(element: bool) : string? { return "" + element; }
 
-/** what the block gives for each element as one text: `people.join_to_string(", ") { it.name }` */
-inline def list<T>.join_to_string(between: string, shown: (T)(string)) : string {
+/** what the block gives for each element as one text: `people.join(", ") { it.name }` */
+inline def loopable<T>.join(between: string, shown: (T)(string)) : string {
     text := new string_builder();
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) {
@@ -911,21 +921,12 @@ inline def list<T>.join_to_string(between: string, shown: (T)(string)) : string 
     return text.to_string()!!;
 }
 
-/** join_to_string with a text before the first and after the last element: `numbers.join_to_string(", ", "[", "]")` */
-def list<T>.join_to_string(between: string, before: string, after: string) : string {
-    text := new string_builder();
-    text.append(before);
-    text.append(join_to_string(between));
-    text.append(after);
-    return text.to_string()!!;
-}
-
 // ----------------------------------------------------------------------
 // doing something with each element
 // ----------------------------------------------------------------------
 
 /** runs the block for each element */
-inline def list<T>.for_each(action: (T)()) {
+inline def loopable<T>.for_each(action: (T)()) {
     items := get_elements();
     for(i : long = 0; i < sizeof(items); i++) { action(items[i]); }
 }

@@ -1,0 +1,57 @@
+mod suite.library.misc2.jobs_annotation;
+
+import ( std.testing, std.schedule, std.schedule.jobs, std.time, std.io )
+
+/**
+ * `@jobs` in front of a class makes scheduled jobs of its functions that
+ * have `@cron` or `@every`: start(), stop() and schedule_on(scheduler).
+ */
+
+@jobs
+class nightly {
+    backups : long = 0;
+    beats : long = 0;
+
+    @cron("0 0 3 * * *") def backup() { lock(self) { backups = backups + 1; } }
+    @every(60000) def heartbeat() { lock(self) { beats = beats + 1; } }
+    def not_a_job() { backups = 1000; }
+}
+
+@jobs
+class quick {
+    ticks : long = 0;
+    @every(5) def tick() { lock(self) { ticks = ticks + 1; } }
+    def seen() : long { n : long = 0; lock(self) { n = ticks; } return n; }
+}
+
+tests "suite.library.misc2.jobs_annotation" {
+
+    test "schedule_on puts every job of the class on a scheduler, named after its function" {
+        clock := new manual_clock();
+        on := new scheduler().use_clock(clock).use_runner(new inline_runner());
+        work := new nightly();
+        work.schedule_on(on);
+        expect(on.jobs().size()).named("the two functions with @cron / @every").should_be(2);
+
+        clock.advance_millis(60000);
+        on.run_due();
+        expect(work.beats).named("@every(60000): once after a minute").should_be(1);
+        clock.advance_millis(3 * 60 * 60 * 1000);
+        on.run_due();
+        expect(work.backups).named("@cron at 03:00: once when three o'clock has come").should_be(1);
+    }
+
+    test "start() runs the jobs on a scheduler of their own until stop()" {
+        work := new quick();
+        work.start();
+        work.start();
+        waited : long = 0;
+        while(work.seen() < 2 && waited < 5000) { thread.sleep(5); waited = waited + 5; }
+        work.stop();
+        expect(work.seen() >= 2, "the job ran while it was started");
+        after : long = work.seen();
+        thread.sleep(40);
+        expect(work.seen() <= after + 1, "and no longer after stop()");
+        work.stop();
+    }
+}

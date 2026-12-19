@@ -112,6 +112,7 @@ def apply_conversion(context: analysis_context, value: bound_expression, how: co
     if(how.kind == CONV_NUMERIC && value.constant != null) {
         warn_if_number_does_not_fit(context, value, how.to);
         warn_if_whole_number_does_not_fit(context, value, how.to);
+        warn_if_fraction_is_dropped(context, value, how.to);
         converted.constant = converted_constant(value.constant!!, how.to);
         converted.literal = value.literal;
     }
@@ -374,6 +375,40 @@ def warn_if_whole_number_does_not_fit(context: analysis_context, value: bound_ex
     if(stored != null) { d.with_label("stored as `" + stored!!.integer + "`"); }
     d.with_note("a `" + to.to_text() + "` holds " + lowest + " to " + highest + "; a whole number outside that is cut down to its last " + to.bits + " bits");
     d.with_help("use a type that holds it (`long`), or write the cut on purpose: `(" + source_text_of(context, value.node) + ") as " + to.to_text() + "`");
+    report(context, d);
+}
+
+/**
+ * W1055: a decimal the compiler knows that has a fraction, given without a
+ * cast to a whole-number type:
+ *
+ *      n : long = 2.5;             W1055: stored as 2
+ *      day.plus_days(1.5);         W1055: one day is added
+ *      n = 2.5 as long;            quiet: the cut is written on purpose
+ *      m : long = 2.0;             quiet: nothing is lost
+ *
+ * The fraction is dropped (7.5.2). Languages that convert numbers only on
+ * request (Kotlin, Swift, Go, Rust) and Java and C# refuse this line; here
+ * it is a warning for now, under a code of its own so that it can become an
+ * error. A decimal past the ends of a 64-bit whole number is W1037's. Quiet
+ * in generic code, as W1054 is: one line there is every instance's.
+ */
+def warn_if_fraction_is_dropped(context: analysis_context, value: bound_expression, to: resolved_type) {
+    if(context.environment != null) { return; }
+    constant : constant_value = value.constant!!;
+    if(constant.kind != CONST_DECIMAL || to.kind != RT_INTEGER || to.is_bool_type == 1) { return; }
+    number : double = constant.number;
+    if(number >= 9223372036854775807.0 || number <= -9223372036854775807.0) { return; }
+    whole : long = number as long;
+    if(whole == number) { return; }
+
+    written := source_text_of(context, value.node);
+    // TODO: flip W1055 to an error for 1.0
+    d := problem_over(context, "W1055", "`" + written + "` has a fraction, and `" + to.to_text() + "` holds whole numbers", value.node);
+    stored := converted_constant(constant, to);
+    if(stored != null) { d.with_label("stored as `" + stored!!.integer + "`: the fraction is dropped"); }
+    d.with_note("a decimal given to a whole-number type loses what is behind the point; nothing is rounded");
+    d.with_help("write the whole number, or give it to a `double`, or write the cut on purpose: `(" + written + ") as " + to.to_text() + "`");
     report(context, d);
 }
 

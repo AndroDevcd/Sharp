@@ -121,11 +121,11 @@ tests "suite.library.cleanup_fixes" {
         }
         test "a threshold of 0" { expect_throws<illegal_argument_exception>() { new hash_map<string, int_ref>(0).set_threshold(0); }; }
 
-        test "at_or_default: there" { expect(two_ages().at_or_default("ann", 0).value).should_be(31); }
-        test "at_or_default: missing" {
+        test "get_or: there" { expect(two_ages().get_or("ann", 0).value).should_be(31); }
+        test "get_or: missing" {
             ages := new hash_map<string, int_ref>();
             ages.put("ann", 31);
-            expect(ages.at_or_default("bob", 7).value).should_be(7);
+            expect(ages.get_or("bob", 7).value).should_be(7);
         }
         test "put_if_absent: new" {
             ages := new hash_map<string, int_ref>();
@@ -168,14 +168,14 @@ tests "suite.library.cleanup_fixes" {
             expect(table.entries().at(0).key).should_be("a");
         }
 
-        test "synced_list: sort" { expect(sorted_synced().to_list().join_to_string(",")).should_be("1,2,3"); }
+        test "synced_list: sort" { expect(sorted_synced().to_list().join(",")).should_be("1,2,3"); }
         test "synced_list: index_of and contains" {
             shared := sorted_synced();
             expect_true(shared.index_of(2) == 1 && shared.contains(3) && !shared.is_empty());
         }
         test "synced_list: to_string" { expect(sorted_synced().to_string()!!).should_be("[1, 2, 3]"); }
 
-        test "list.sort" { expect(sorted_numbers().join_to_string(",")).should_be("1,3,5,9"); }
+        test "list.sort" { expect(sorted_numbers().join(",")).should_be("1,3,5,9"); }
         test "index_of gives a plain number" { expect(sorted_numbers().index_of(5) + 1).should_be(3); }
         test "is_empty and contains give a bool" {
             numbers := sorted_numbers();

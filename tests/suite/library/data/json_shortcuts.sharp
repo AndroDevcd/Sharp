@@ -1,0 +1,53 @@
+mod suite.library.data.json_shortcuts;
+
+import ( std.testing, std.json, std.data )
+
+/**
+ * Parsed JSON read with brackets and walked with a loop, and a class marked
+ * @json written over several lines.
+ */
+
+@json
+class place {
+    name : string = "";
+    ports : list<long> = new list<long>();
+}
+
+tests "suite.library.data.json_shortcuts" {
+    doc : json_value;
+
+    before_each {
+        doc = std.data#json.parse("{\"server\":{\"name\":\"a\",\"ports\":[80,443]},\"tags\":[\"x\",\"y\"]}");
+    }
+
+    test "brackets read a member by name and an element by position" {
+        expect(doc["server"]["name"].as_string()).named("two names").should_be("a");
+        expect(doc["server"]["ports"][1].as_long()).named("names, then a position").should_be(443);
+        expect(doc["tags"][0].as_string()).named("a position").should_be("x");
+    }
+
+    test "what is not there throws json_exception" {
+        expect_throws<json_exception>() { doc["nowhere"]; };
+        expect_throws<json_exception>() { doc["tags"][5]; };
+        expect_throws<json_exception>() { doc["tags"]["name"]; };
+        expect_null(doc.find("nowhere"));
+    }
+
+    test "a loop over an array" {
+        seen := "";
+        foreach(tag in doc["tags"]) { seen = seen + tag.as_string(); }
+        expect(seen).named("every element, in order").should_be("xy");
+        expect(doc["server"]["ports"].map { it.as_long() }.join("+")).named("the functions of a collection").should_be("80+443");
+        expect_throws<json_exception>() { foreach(part in doc["server"]) { } };
+    }
+
+    test "to_json(pretty: true) writes over several lines" {
+        made := new place();
+        made.name = "a";
+        made.ports.add(80);
+        expect(made.to_json()).named("the usual form").should_be("{\"name\":\"a\",\"ports\":[80]}");
+        pretty := made.to_json(pretty: true);
+        expect(pretty.contains("\n"), "it has line breaks");
+        expect(place.from_json(pretty).to_json()).named("and reads back the same").should_be(made.to_json());
+    }
+}

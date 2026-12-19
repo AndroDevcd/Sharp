@@ -26,19 +26,17 @@ import ( std.io )
  * Conventions used by all of these files
  *  - a string is never changed by these methods; they return a new string
  *    (the older `append` and `replace(pos, ch)` in std/string.sharp do change it)
- *  - positions and counts are returned as native numbers (`double`), -1 = not found
- *  - yes/no answers are returned as native numbers too (1 / 0), so they can be
- *    used directly in `if(...)` and assigned to a `bool`
+ *  - positions and counts are whole numbers (`long`), -1 = not found
+ *  - yes/no answers are `bool`
  *  - characters are single bytes (ASCII); letters outside ASCII are left alone
  *  - an empty string has `data == null`; all methods accept empty strings
  */
 mutate string {
 
     /**
-     * The number of characters, as a native number.
-     * (`size()` returns the same count as an `int_ref` object.)
+     * The number of characters.
      */
-    def length(): double {
+    def length(): long {
         return sizeof(data);
     }
 
@@ -57,8 +55,8 @@ mutate string {
      * (space, tab, newline, carriage return, vertical tab, form feed).
      */
     def is_blank(): bool {
-        n : double = sizeof(data);
-        for(i : double = 0; i < n; i++) {
+        n : long = sizeof(data);
+        for(i : long = 0; i < n; i++) {
             if(!string_support.is_space(data[i])) return false;
         }
         return true;
@@ -70,12 +68,11 @@ mutate string {
     }
 
     /**
-     * The character at `pos` (0 = first) as a native number.
+     * The character at `pos` (0 = first).
      * Throws out_of_bounds_exception if pos is negative or >= length.
-     * (`at(pos)` and `[pos]` do the same but return a `char_ref` object.)
      */
-    def char_at(pos: int): double {
-        p : double = pos;
+    def char_at(pos: int): char {
+        p : long = pos;
         if(p < 0 || p >= sizeof(data))
             throw new out_of_bounds_exception("char_at: index $pos is outside of a string of ${size()} characters");
         return data[p];
@@ -85,8 +82,8 @@ mutate string {
      * The character at `pos`, or `fallback` when pos is outside of the string.
      * Never throws.
      */
-    def char_at_or(pos: int, fallback: char): double {
-        p : double = pos;
+    def char_at_or(pos: int, fallback: char): char {
+        p : long = pos;
         if(p < 0 || p >= sizeof(data)) return fallback;
         return data[p];
     }
@@ -95,14 +92,14 @@ mutate string {
      * The first character.
      * Throws out_of_bounds_exception if the string is empty.
      */
-    def first(): double {
+    def first(): char {
         if(sizeof(data) == 0)
             throw new out_of_bounds_exception("first: the string is empty");
         return data[0];
     }
 
     /** The first character, or `fallback` if the string is empty. */
-    def first_or(fallback: char): double {
+    def first_or(fallback: char): char {
         if(sizeof(data) == 0) return fallback;
         return data[0];
     }
@@ -111,16 +108,16 @@ mutate string {
      * The last character.
      * Throws out_of_bounds_exception if the string is empty.
      */
-    def last(): double {
-        n : double = sizeof(data);
+    def last(): char {
+        n : long = sizeof(data);
         if(n == 0)
             throw new out_of_bounds_exception("last: the string is empty");
         return data[n - 1];
     }
 
     /** The last character, or `fallback` if the string is empty. */
-    def last_or(fallback: char): double {
-        n : double = sizeof(data);
+    def last_or(fallback: char): char {
+        n : long = sizeof(data);
         if(n == 0) return fallback;
         return data[n - 1];
     }
@@ -130,9 +127,9 @@ mutate string {
      * An empty string gives an array of length 0.
      */
     def chars(): char_ref[] {
-        n : double = sizeof(data);
+        n : long = sizeof(data);
         result := new char_ref[n];
-        for(i : double = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             result[i] = new char_ref(data[i]);
         }
         return result;
@@ -143,7 +140,7 @@ mutate string {
      * not change the string). An empty string gives an array of length 0.
      */
     def to_bytes(): char[] {
-        n : double = sizeof(data);
+        n : long = sizeof(data);
         result := new char[n];
         if(n > 0) memcopy(data!!, result, 0, 0, n);
         return result;

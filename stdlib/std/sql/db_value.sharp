@@ -15,19 +15,19 @@ import ( std.io, std.data, std.time, std.reflect )
  *
  *      rows := db.sql("select id, name, born from people where age > ?").with(30).rows();
  *      while(rows.next()) {
- *          id := rows.row().whole("id");                   // exact to the last digit
+ *          id := rows.row().integer("id");                   // exact to the last digit
  *          name := rows.row().text("name");
  *          born := rows.row().maybe_text("born");          // string?: null when the column is NULL
  *      }                                                    // (read to the end: the connection is free again)
  *
- * TYPED ACCESS AND NULL. text(), whole(), number(), flag(), bytes() ... THROW a db_error when the column is NULL or
+ * TYPED ACCESS AND NULL. text(), integer(), float(), flag(), bytes() ... THROW a db_error when the column is NULL or
  * cannot be read as that (a text that is not a number, 2.5 as a whole number): a surprise in the data is not turned
  * into a 0. For columns that may be NULL: is_null(name), maybe_text(name), text_or(name, otherwise) and the like.
  * Conversions that do hold: a whole number as text, a text as a number when it is one, a real number as a whole
  * number when it has no fraction, a flag as 0 and 1, bytes as text (their UTF-8).
  *
  * WHAT A COLUMN COMES OUT AS (kind): PostgreSQL bool -> BOOL; int2 / int4 / int8 -> WHOLE; float4 / float8 -> REAL;
- * numeric -> EXACT (text of the digits, so no cent is lost: number() reads it as a decimal, which has about 15
+ * numeric -> EXACT (text of the digits, so no cent is lost: float() reads it as a decimal, which has about 15
  * digits); text, varchar, char, name -> TEXT; bytea -> BYTES; date -> DATE; time -> TIME; timestamp -> TIMESTAMP;
  * timestamptz -> TIMESTAMP_ZONE; uuid -> UUID; json, jsonb -> JSON; arrays -> ARRAY. MySQL and SQLite likewise
  * (MySQL tinyint(1) is WHOLE, not BOOL: the server does not say it is a flag). Dates and times are ISO text
@@ -361,10 +361,13 @@ class db_outcome {
 /**
  * ONE ROW of a result: values by column name (case does not matter) or by position (0 = the first)
  *
- *      row.text("name")   row.whole("id")   row.number("price")   row.flag("admin")   row.bytes("photo")
+ *      row.text("name")   row.integer("id")   row.float("price")   row.flag("admin")   row.bytes("photo")
  *      row.date_value("born")   row.date_time_value("created")   row.offset_date_time_value("seen")   row.json_text("settings")
- *      row.is_null("email")   row.maybe_text("email")   row.text_or("email", "-")   row.whole_or("age", 0)
- *      row.text_at(0)   row.whole_at(1)   row.value_at(2)   row.size()   row.name_at(0)
+ *      row.is_null("email")   row.maybe_text("email")   row.text_or("email", "-")   row.integer_or("age", 0)
+ *      row.text_at(0)   row.integer_at(1)   row.value_at(2)   row.size()   row.name_at(0)
+ *      row["name"]   row[0]                 the value as text, "" for NULL (what text_or(name, "") gives)
+ *
+ * integer() is a whole number (a `long`, exact to the last digit), float() a number with a fraction (a `double`).
  *
  * See db_value for how a value is read as what is asked for. A column that is not in the result is a db_error.
  */
@@ -407,14 +410,28 @@ class db_row {
     def is_null(name: string) : bool { return cells[find(name)].is_null(); }
     def is_null_at(index: long) : bool { return cell(index).is_null(); }
 
+    /** `row["name"]`: the value of that column as text, whatever it is; "" when it is NULL */
+    def operator[](name: string) : string {
+        found := cells[find(name)];
+        if(found.is_null()) { return ""; }
+        return found.as_text();
+    }
+
+    /** `row[0]`: the value at that position (0 = the first) as text; "" when it is NULL */
+    def operator[](index: long) : string {
+        found := cell(index);
+        if(found.is_null()) { return ""; }
+        return found.as_text();
+    }
+
     def text(name: string) : string { return named(name).as_text(); }
-    def whole(name: string) : long { return named(name).as_whole(); }
-    def number(name: string) : double { return named(name).as_number(); }
+    def integer(name: string) : long { return named(name).as_whole(); }
+    def float(name: string) : double { return named(name).as_number(); }
     def flag(name: string) : bool { return named(name).as_flag(); }
     def bytes(name: string) : char[] { return named(name).as_bytes(); }
     def text_at(index: long) : string { return at(index).as_text(); }
-    def whole_at(index: long) : long { return at(index).as_whole(); }
-    def number_at(index: long) : double { return at(index).as_number(); }
+    def integer_at(index: long) : long { return at(index).as_whole(); }
+    def float_at(index: long) : double { return at(index).as_number(); }
     def flag_at(index: long) : bool { return at(index).as_flag(); }
     def bytes_at(index: long) : char[] { return at(index).as_bytes(); }
 
@@ -432,13 +449,13 @@ class db_row {
     }
 
     def maybe_text(name: string) : string? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_text(); }
-    def maybe_whole(name: string) : long? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_whole(); }
-    def maybe_number(name: string) : double? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_number(); }
+    def maybe_integer(name: string) : long? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_whole(); }
+    def maybe_float(name: string) : double? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_number(); }
     def maybe_flag(name: string) : bool? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_flag(); }
 
     def text_or(name: string, otherwise: string) : string { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_text(); }
-    def whole_or(name: string, otherwise: long) : long { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_whole(); }
-    def number_or(name: string, otherwise: double) : double { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_number(); }
+    def integer_or(name: string, otherwise: long) : long { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_whole(); }
+    def float_or(name: string, otherwise: double) : double { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_number(); }
     def flag_or(name: string, otherwise: bool) : bool { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_flag(); }
 
     def date_value(name: string) : date { return date.parse(named(name).as_text()); }

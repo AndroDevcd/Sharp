@@ -10,6 +10,17 @@ mod std.io;
  *     f.append_line("second line");
  *     foreach(line in f.read_lines()) { println(line); }
  *
+ * The commonest jobs in one call, from a path:
+ *
+ *     text := file.read_text("a.txt");
+ *     file.append_text("log.txt", "started\n");
+ *
+ * Open, use and close in one block - the file is closed when the block
+ * ends, also when it throws:
+ *
+ *     f.write { out -> out.write_line("a"); out.write_line("b"); };
+ *     f.read { reader -> header = reader.read_line(); };
+ *
  * Reading and writing take or make the whole file. Appending writes at the
  * end of the file and touches nothing that is in it; to write many pieces
  * keep a file_stream open, or use a file_writer, which collects them in
@@ -52,6 +63,89 @@ mutate file {
      */
     def read_lines() : list<string> {
         return io_strings.split_lines(read_text());
+    }
+
+    /**
+     * The lines of the file, read from it as they are asked for (see
+     * file_lines):
+     *
+     *     foreach(line in f.lines()) { println(line); }
+     *     f.lines().for_each { line -> println(line); };
+     *
+     * Unlike read_lines() the text of the whole file is never in memory.
+     * `foreach` still takes all lines at once, as an array, and the file is
+     * closed before its first turn; for_each { } and next() read a line at
+     * a time, for files of any size. A line ends with "\n" or "\r\n".
+     *
+     * Nothing is opened by this call: io_exception comes with the first
+     * line, when the file does not exist or is a directory.
+     */
+    def lines() : file_lines {
+        return new file_lines(self);
+    }
+
+    /**
+     * Read the file in a block: `use` gets a file_reader for the content
+     * (read_line, read_char, peek_char, ...), which is closed when the
+     * block ends, also when it throws.
+     *
+     *     header : string? = null;
+     *     f.read { reader -> header = reader.read_line(); };
+     *
+     * Throws io_exception when the file does not exist or is a directory.
+     */
+    def read(use: (file_reader)()) {
+        reader := new file_reader(self);
+        try {
+            use(reader);
+        } finally {
+            reader.close();
+        }
+    }
+
+    /**
+     * Write the file in a block: `use` gets a file_writer (write,
+     * write_line, write_int, ...), which is closed when the block ends -
+     * that is when the file is written. It replaces what the file held;
+     * with `append: true` it adds to it.
+     *
+     *     f.write { out -> out.write_line("a"); out.write_line("b"); };
+     *     f.write(append: true) { out -> out.write_line("c"); };
+     *
+     * When the block throws, what it wrote up to there is still put into
+     * the file, and the exception goes on.
+     *
+     * Throws io_exception when the file cannot be written.
+     */
+    def write(append: bool = false, use: (file_writer)()) {
+        out := new file_writer(self, append);
+        try {
+            use(out);
+        } finally {
+            out.close();
+        }
+    }
+
+    /* -- in one call, from a path: `file.read_text("a.txt")` is `new file("a.txt").read_text()` -- */
+
+    /** the whole content of the file at `path` as a string. Throws io_exception when it does not exist or is a directory. */
+    static def read_text(path: string) : string {
+        return new file(path).read_text();
+    }
+
+    /** the lines of the file at `path` (see read_lines()). Throws io_exception when it does not exist or is a directory. */
+    static def read_lines(path: string) : list<string> {
+        return new file(path).read_lines();
+    }
+
+    /** replace the content of the file at `path` with `text`, creating the file when it does not exist. Throws io_exception when it cannot be written. */
+    static def write_text(path: string, text: string) {
+        new file(path).write_text(text);
+    }
+
+    /** add `text` at the end of the file at `path`, creating the file when it does not exist. Throws io_exception when it cannot be written. */
+    static def append_text(path: string, text: string) {
+        new file(path).append_text(text);
     }
 
     /**

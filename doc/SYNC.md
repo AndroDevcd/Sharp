@@ -12,9 +12,9 @@ There are four layers; each one is built on the one below.
 
 | layer | what it is | module |
 |---|---|---|
-| **thread** | an operating system thread with its own VM state. `new thread("name", fn)`, `start()`, `join()`. | `std.io` |
+| **thread** | an operating system thread with its own VM state. `thread.start { work(); }` starts one from a block (`name:` and `daemon:` as options); `new thread("name", fn)`, `start()` is the long form; `join()`. | `std.io` |
 | **fiber** | a lightweight stack that runs on a thread; a thread has at least one (its first fiber). The runtime switches fibers only at jumps, calls, returns and object creation. `fiber.suspend / unsuspend`, `delay`. | `std.io.fiber` |
-| **coroutine** | a fiber with a `job`: parent/child structure, cancellation, a dispatcher (pool, a thread, timers). `launch`, `deferred`, `run_blocking`, `coroutine_scope`, `with_timeout`. | `std.io.coroutines` |
+| **coroutine** | a fiber with a `job`: parent/child structure, cancellation, a dispatcher (pool, a thread, timers). `launch`, `deferred`, `await_all({a, b})`, `run_blocking`, `coroutine_scope`, `with_timeout`. | `std.io.coroutines` |
 | **primitives** | `lock(obj) { }` (a few instructions), atomics (`atomic_int` ... no lock at all), `mutex`, `semaphore`, `channel` (coroutine library), and now everything in `std.sync`. | `std.io`, `std.io.coroutines.sync`, `std.sync` |
 
 **The one waiting mechanism.** Every blocking operation in the library (mutex, semaphore, channel, job.join, and all of
@@ -63,6 +63,7 @@ Rules that come with the model (and that this library follows everywhere):
 | `keyed_mutex` | one lock per key, nothing kept for idle keys, `with_keys` sorts to avoid deadlock | (people write it badly) |
 | `object_pool<t>` | pool of costly objects; plain (`max_idle`) or `bounded` (a connection pool, waits for a free one) | `sync.Pool`, commons-pool |
 | `sharded_map<k, v>` | concurrent hash map in independent shards; `compute`, `get_or_create`, `put_if_absent` | `ConcurrentHashMap`, `sync.Map` |
+| `parallel_map { }`, `parallel_for_each { }` on a list | the block runs for every item at the same time on the default pool; results in the order of the items; a block's exception is thrown after all have finished | Python's `pool.map`, `errgroup` |
 
 Atomics (`atomic_int`, `atomic_bool`, `atomic_decimal`, `atomic_ref<t>`) are in `std.io` and unchanged; every class here uses
 them where a lock would be heavier. `mutex` and `semaphore` stay in `std.io.coroutines.sync`.

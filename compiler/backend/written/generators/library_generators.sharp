@@ -1177,6 +1177,47 @@ def annotation_names_of(prog: sharp_program, declared: sharp_class) : string {
 }
 
 /**
+ * The annotations in front of a function AS THEY ARE WRITTEN, in the order they are written, for
+ * its description: one `.annotated("std#retry", "retry", "(times: 3)")` for each - the full name, the
+ * name, and the values from the `(` to its `)` ("" when there are none). The mirror (mirrored_annotations) carries the
+ * VALUES; this is the text, for a generator that writes the annotation again or says in a comment what
+ * a function has (std.generate: layers.sharp).
+ */
+def annotations_as_written(prog: sharp_program, unit: source_unit, list: long, modules: list<sharp_module>) : string {
+    file := prog.file_of(unit);
+    if(list < 0 || file == null) { return ""; }
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    text := new string_builder("");
+    for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        if(tree.kinds!![use] != N_ANNOTATION) { continue; }
+        named := annotation_at(prog, file!!, use);
+        if(named == null) { continue; }
+        known : long = 0;
+        for(i : long = 0; i < modules.size(); i++) {
+            if(modules.at(i) == named!!.module) { known = 1; }
+        }
+        if(known == 0) { continue; }
+
+        values : string = "";
+        arguments : long = tree.child_of_kind(use, N_ARGUMENTS);
+        if(arguments >= 0) {
+            open : long = tree.tokens!![arguments];
+            close : long = open;
+            depth : long = 0;
+            for(at : long = open; at < p.count; at++) {
+                if(p.kinds[at] == P_LPAREN) { depth++; }
+                if(p.kinds[at] == P_RPAREN) { depth--; }
+                if(depth == 0) { close = at; break; }
+            }
+            values = new string(p.source, p.start_of(open), p.end_of(close));
+        }
+        text.append(".annotated(" + quoted(named!!.full_name()) + ", " + quoted(named!!.name) + ", " + quoted(values) + ")");
+    }
+    return text.build();
+}
+
+/**
  * `@shop#json("label") @shop#ignore ` - the annotations in front of a declaration that the generators' program knows, each with its module.
  * `wrote` gets `.wrote("shop#guard", "check", "signed_in")` for every function written as a value (the top of this file).
  */
@@ -1607,6 +1648,7 @@ def described_class(prog: sharp_program, about: generator_target, index: long, m
             notes : string = "";
             wrote := new string_builder("");
             if(pass == 0) { notes = mirrored_annotations(prog, function.unit, annotations_node_of(of_function), modules, wrote, about.of_class, book); }
+            if(pass == 0) { wrote.append(annotations_as_written(prog, function.unit, annotations_node_of(of_function), modules)); }
 
             parameters := new string_builder("");
             takes := new list<string>();

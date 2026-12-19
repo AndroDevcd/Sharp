@@ -147,6 +147,13 @@ tests "suite.library.data.json" {
         test "as_number on string" { expect_throws<json_exception>() { json_value.of_string("text").as_number(); }; }
         test "as_string on number" { expect_throws<json_exception>() { json_value.of_number(2.5).as_string(); }; }
         test "as_int on 2.5" { expect_throws<json_exception>() { json_value.of_number(2.5).as_int(); }; }
+        test "whole numbers come back as the type the function names" {
+            expect(json_value.of_number(7).as_int() / 2 == 3, "as_int divides as a whole number");
+            expect(json_value.of_number(3000000000).as_long() == 3000000000, "as_long holds more than an int");
+            expect_throws<json_exception>() { json_value.of_number(3000000000).as_int(); };
+            expect(json.parse("{\"n\": 5}").long_or("n", 0 - 1) == 5, "long_or of a member");
+            expect(json.parse("{\"n\": 5}").long_or("m", 0 - 1) == 0 - 1, "long_or of a missing member");
+        }
         test "as_bool on null" { expect_throws<json_exception>() { json_value.of_null().as_bool(); }; }
         test "size of string" { expect_throws<json_exception>() { json_value.of_string("text").size(); }; }
 
@@ -180,7 +187,6 @@ tests "suite.library.data.json" {
         }
         test "at outside" { expect_throws<json_exception>() { seven_items().at(7); }; }
         test "at negative" { expect_throws<json_exception>() { seven_items().at(0 - 1); }; }
-        test "at fraction cuts it off" { expect_true(seven_items().at(1.5).equals_value(seven_items().at(1))); }
         test "put on array" { expect_throws<json_exception>() { seven_items().put("k", json_value.of_null()); }; }
         test "insert_at outside" { expect_throws<json_exception>() { seven_items().insert_at(9, json_value.of_null()); }; }
         test "clear" {

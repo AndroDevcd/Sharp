@@ -1,0 +1,63 @@
+mod suite.language.in_operator;
+
+import ( std.testing, std.collections, std.util )
+
+/**
+ * `item in holder` asks the holder's `contains` (a map: `contains_key`);
+ * `item !in holder` is the opposite answer.
+ */
+
+class shelf {
+    kept : long = 3;
+    asked : long = 0;
+    def contains(n: long) : bool { asked = asked + 1; return n <= kept; }
+    def contains(name: string) : bool { return name == "top"; }
+}
+
+tests "suite.language.in_operator" {
+    names : list<string>;
+
+    before_each {
+        names = new list<string>();
+        names.add("ana");
+        names.add("bob");
+    }
+
+    test "what can be asked" {
+        tags := new hash_set<string>();
+        tags.add("x");
+        ages := new hash_map<string, long>();
+        ages.put("ana", 30);
+        expect("ana" in names, "a list has it");
+        expect_false("cyd" in names);
+        expect("x" in tags, "a set");
+        expect("ana" in ages, "a map: one of its keys");
+        expect_false("bob" in ages);
+        expect("@" in "ana@example.com", "a string: a piece of its text");
+        expect(3 in new range(1, 5), "a range");
+    }
+
+    test "!in is the opposite answer" {
+        expect("cyd" !in names, "not there");
+        expect_false("ana" !in names);
+    }
+
+    test "a class of the program's own, chosen by the item" {
+        made := new shelf();
+        expect(2 in made, "contains(long)");
+        expect_false(9 in made);
+        expect("top" in made, "contains(string)");
+        expect(made.asked).named("each `in` is one call").should_be(2);
+    }
+
+    test "it binds like a comparison" {
+        n : long = 2;
+        made := new shelf();
+        expect(n + 1 in made, "arithmetic first: 3 in made");
+        expect_false(n + 5 in made);
+        expect(n in made && "ana" in names, "&& after it");
+        found : long = 0;
+        foreach(name in names) { if(name in names) { found = found + 1; } }
+        expect(found).named("inside a foreach, whose own `in` is untouched").should_be(2);
+    }
+}

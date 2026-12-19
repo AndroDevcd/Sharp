@@ -56,6 +56,19 @@ class process_generator base generator<child_process> {
                 code.error(target, where + " gives back a `" + function.result!!.source + "`: " + sendable.allowed());
                 return;
             }
+            // the annotations that wrap the call (@async, @cached, @retry ...: std, wraps_annotation.sharp) go in front of the
+            // HANDLE's function, as they are written and in their order: the call to wrap is the one sent to the child.
+            // Their generators then write the handle's companion `<name>_` like that of any class. `@async` in front of
+            // the class is `@async` on every public function, on top.
+            wrapping := new list<string>();
+            if(target.has<async>() && !function.has<async>()) { wrapping.add("@std#async"); }
+            foreach(one in function.layers()) { wrapping.add(one.full_text()); }
+            if(wrapping.size() > 0 && seen.contains(function.companion_name())) {
+                code.error(target, where + " has " + wrapping.at(0).replace_all("std#", "") + ", which writes the companion `" + function.companion_name()
+                    + "` - and `" + target.name + "` has a `" + function.companion_name() + "` of its own");
+                return;
+            }
+            wraps : string = join(wrapping, " ");
             taken : string = function.parameter_list();
             names := new list<string>();
             foreach(parameter in function.parameters) { names.add(parameter.name); }
@@ -64,14 +77,10 @@ class process_generator base generator<child_process> {
                 signatures.add(`def ${function.name}($taken);`);
                 served.add(`override def ${function.name}($taken) { real.${function.name}($handed); }`);
                 handled.add(`
+                    $wraps
                     def ${function.name}($taken) {
                         if(pretend != null) { here().${function.name}($handed); return; }
                         calls!!.${function.name}($handed);
-                    }
-                    /** ${function.name}, sent without waiting: \`join()\` waits until it is done */
-                    def ${function.name}_async($taken) : std.io.coroutines#job {
-                        me := self;
-                        return std.io.coroutines#launch_on(std.io.coroutines#dispatchers.io(), { -> me.${function.name}($handed); });
                     }
                 `);
             } else {
@@ -79,14 +88,10 @@ class process_generator base generator<child_process> {
                 signatures.add(`def ${function.name}($taken) : $gives;`);
                 served.add(`override def ${function.name}($taken) : $gives { return real.${function.name}($handed); }`);
                 handled.add(`
+                    $wraps
                     def ${function.name}($taken) : $gives {
                         if(pretend != null) { return here().${function.name}($handed); }
                         return calls!!.${function.name}($handed);
-                    }
-                    /** ${function.name}, sent without waiting: \`await()\` gives the answer when it is there */
-                    def ${function.name}_async($taken) : std.io.coroutines#deferred<$gives> {
-                        me := self;
-                        return std.io.coroutines#deferred_on<$gives>(std.io.coroutines#dispatchers.io()) { return me.${function.name}($handed); };
                     }
                 `);
             }
@@ -106,7 +111,7 @@ class process_generator base generator<child_process> {
                 ${generated_code.lines(served)}
             }
 
-            /** ... the children of one start() or pool(n): every public function of \`${target.name}\`, each also \`_async\` */
+            /** ... the children of one start() or pool(n): every public function of \`${target.name}\` (and the companion \`<name>_\` of one with @async, @cached, @retry) */
             class $handle_name {
                 private calls : $pool_name?;
                 private pretend : std.ipc#process_group?;           // test_processes(): the children are objects in this process

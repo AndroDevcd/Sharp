@@ -329,7 +329,7 @@ tests "suite.library.reflect" {
         test "create_array" { several := shape().create_array(3) as user[]; expect_true(sizeof(several) == 3 && several[0] == null && shape().create_array(0) == null); }
 
         // enums
-        test "values of an enum" { expect(reflect.of<color>().values().join_to_string(" ") { it.name + "=" + it.number }).should_be("red=0 green=5 blue=6"); }
+        test "values of an enum" { expect(reflect.of<color>().values().join(" ") { it.name + "=" + it.number }).should_be("red=0 green=5 blue=6"); }
         test "value by name" { expect_true(reflect.of<color>().value("green")!!.number == 5 && reflect.of<color>().value("pink") == null); }
         test "value_at" { expect(reflect.of<color>().value_at(6)!!.name).should_be("blue"); }
         test "the value itself goes into a field" {

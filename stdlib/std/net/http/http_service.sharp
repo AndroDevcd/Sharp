@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.io, std.data, std.reflect, std.di, std.resilience )
+import ( std.io, std.data, std.reflect, std.di, std.resilience, std.time )
 
 /**
  * A SERVER YOU TALK TO, DESCRIBED ONCE
@@ -42,13 +42,14 @@ import ( std.io, std.data, std.reflect, std.di, std.resilience )
  *      form(name, value)       the body: a form
  *      part(name, value)       part(name, file, type)      the body: a form in parts, with files
  *      body(text)   body(text, type)   body(bytes, type)   body(json_value)
- *      silence_timeout(ms)
+ *      silence_timeout(ms)     (or a std.time#duration)
  *
  * IN THE CONSTRUCTOR - for every request of the service
  *      base_url(address)       what every route is appended to
  *      header(...) bearer(...) basic(...) accept(...) silence_timeout(...)     the same words: outside a block they are for all requests
  *      silence_timeout(ms)     how long the server may be SILENT: one that keeps sending a little never
- *                              runs out of it (per_try below limits a whole try)
+ *                              runs out of it (per_try below limits a whole try). Also a std.time#duration:
+ *                              silence_timeout(duration.of_seconds(5))
  *      retry(policy)           try again as a std.resilience policy says - its tries, its waits:
  *                              retry(retry.times(4).exponential(200, 2, 0).per_try(10000)) - when there is
  *                              no answer (a timeout, a broken connection) or the status is one of
@@ -110,14 +111,6 @@ class http_service {
         engine = other;
     }
 
-    @deprecated("retry(retry.times(times + 1).exponential(wait, 2, 0)): one way to retry")
-    def retry(times: long, wait: long) {
-        if(times < 0) { times = 0; }
-        tries = times + 1;
-        retry_wait = wait;
-        policy = null;
-    }
-
     /** try again as a std.resilience policy says (the header) */
     def retry(chosen: std.resilience#retry) {
         policy = chosen;
@@ -157,6 +150,11 @@ class http_service {
         else { patience = milliseconds; }
     }
 
+    /** the same wait as a std.time#duration: silence_timeout(duration.of_seconds(5)) */
+    def silence_timeout(limit: duration) {
+        silence_timeout(limit.to_millis());
+    }
+
     private def current(word: string) : http_request {
         if(building == null) { throw new illegal_state_exception(word + "(...) says what goes into one request: it belongs in the block of GET, POST ..."); }
         return building!!;
@@ -164,8 +162,10 @@ class http_service {
 
     def path(name: string, value: string) { current("path").path(name, value); }
     def path(name: string, value: double) { current("path").path(name, value); }
+    def path(name: string, value: long) { current("path").path(name, value); }
     def query(name: string, value: string?) { current("query").query(name, value); }
     def query(name: string, value: double) { current("query").query(name, value); }
+    def query(name: string, value: long) { current("query").query(name, value); }
     def query(name: string, value: bool) { current("query").query(name, value); }
     def body(text: string) { current("body").body(text); }
     def body(text: string, type: string) { current("body").body(text, type); }
@@ -173,10 +173,12 @@ class http_service {
     def body(value: json_value) { current("body").body(value); }
     def json(name: string, value: string) { current("json").json(name, value); }
     def json(name: string, value: double) { current("json").json(name, value); }
+    def json(name: string, value: long) { current("json").json(name, value); }
     def json(name: string, value: bool) { current("json").json(name, value); }
     def json(name: string, value: json_value) { current("json").json(name, value); }
     def form(name: string, value: string) { current("form").form(name, value); }
     def form(name: string, value: double) { current("form").form(name, value); }
+    def form(name: string, value: long) { current("form").form(name, value); }
     def part(name: string, value: string) { current("part").part(name, value); }
     def part(name: string, source: file, type: string) { current("part").part(name, source, type); }
 

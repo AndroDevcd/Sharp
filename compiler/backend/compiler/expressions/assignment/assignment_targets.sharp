@@ -11,7 +11,8 @@ import (
     backend.types.typed_tree,
     backend.compiler.context,
     backend.compiler.conversions,
-    backend.compiler.expressions
+    backend.compiler.expressions,
+    backend.compiler.expressions.arithmetic
 )
 
 /**
@@ -74,6 +75,48 @@ class assign_target {
         node = read.node;
         type = read.type;
     }
+}
+
+/**
+ * `counts[word] += 1`, `counts[word]++`: a NUMBER read with `operator[]` and
+ * stored with `put`. The target becomes a place of its own kind: the object
+ * and the key are worked out once, the value is read through `operator[]`
+ * (`getter`) and the new one stored through the `put` that takes the same
+ * key and a value of that type (`setter`); `storage` is the operator[] call
+ * itself, which the generator reads the object and the key from
+ * (generation/assignment/places.sharp, STORE_INDEXED).
+ *
+ * 1 when the target is now such a place; 0 when the class has no such `put`
+ * (the caller then says the target is not a place, as before).
+ *
+ * A key the object does not hold is the `operator[]`'s to answer, as for a
+ * plain read: where that throws, `counts[word] += 1` throws.
+ */
+def index_place(context: analysis_context, target: assign_target) : long {
+    if(target.kind != TARGET_INDEX || target.index_call == null || !target.type.is_number()) { return 0; }
+    call : bound_call = target.index_call!!;
+    if(call.on == null || call.arguments == null || call.on!!.type.kind != RT_CLASS || call.on!!.type.class_of == null) { return 0; }
+    reads : sharp_function = call.function;
+    keys : long = reads.parameters.size();
+    functions := operator_functions(context, call.on!!.type.class_of!!, "put");
+    for(i : long = 0; i < functions.size(); i++) {
+        put := functions.at(i);
+        if(put.has(FLAG_STATIC) || put.parameters.size() != keys + 1) { continue; }
+        fits : long = 1;
+        for(k : long = 0; k < keys && fits == 1; k++) {
+            mine := put.parameters.at(k).value_type;
+            theirs := reads.parameters.at(k).value_type;
+            if(mine == null || theirs == null || same_resolved_type(mine!!, theirs!!) == 0) { fits = 0; }
+        }
+        stored := put.parameters.at(keys).value_type;
+        if(fits == 0 || stored == null || same_resolved_type(stored!!, target.type) == 0) { continue; }
+        target.kind = TARGET_PROPERTY;
+        target.storage = call;
+        target.getter = reads;
+        target.setter = put;
+        return 1;
+    }
+    return 0;
 }
 
 /**

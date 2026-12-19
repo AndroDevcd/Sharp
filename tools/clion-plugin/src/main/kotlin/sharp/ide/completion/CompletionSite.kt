@@ -9,6 +9,8 @@
  *      import ( std.|     module names                        MODULE_NAME
  *      x : |   new |   as |   list<|      types                TYPE, TYPE_NEW
  *      c ? a : |          a type OR a name (`:` of a ternary)  TYPE_OR_NAME
+ *      pad("a", with: |   the same: the value of a named argument - or, in a constructor's
+ *                         parameter list `box(width: |`, which reads the same, a type
  *      to|                a plain name                         PLAIN
  *      "inside text|"   // a comment|                           NOWHERE
  *
@@ -91,7 +93,7 @@ class CompletionSite(
                 val previous = before.getOrNull(before.size - 2)
                 val afterAName = previous != null && (previous.isIdentifier || previous.type == SharpTokenKinds.RPAREN ||
                     previous.type == SharpTokenKinds.RBRACKET || previous.isMark("?") || previous.isMark(">"))
-                if (afterAName) return site(if (aTernaryMayBeOpen(before)) SiteKind.TYPE_OR_NAME else SiteKind.TYPE)
+                if (afterAName) return site(if (aTernaryMayBeOpen(before) || aNamedArgumentMayStart(before)) SiteKind.TYPE_OR_NAME else SiteKind.TYPE)
             }
             return site(SiteKind.PLAIN)
         }
@@ -183,6 +185,38 @@ class CompletionSite(
                 i--
             }
             return false
+        }
+
+        /**
+         * `before` ends with `name :` right after the `(` or a `,` of a `name( ... )` that is not declared with
+         * `def`: the `:` may be the one of an argument given by name, `pad("a", with: `, and a value follows.
+         */
+        private fun aNamedArgumentMayStart(before: List<Tok>): Boolean {
+            val name = before.size - 2
+            if (name < 1 || !before[name].isIdentifier) return false
+            if (before[name - 1].type != SharpTokenKinds.LPAREN && before[name - 1].type != SharpTokenKinds.COMMA) return false
+            // back to the `(` that is open around the name
+            var depth = 0
+            var i = name - 1
+            while (i >= 0) {
+                val t = before[i]
+                if (t.type == SharpTokenKinds.RPAREN || t.type == SharpTokenKinds.RBRACKET || t.type == SharpTokenKinds.RBRACE) depth++
+                else if (t.type == SharpTokenKinds.LBRACKET || t.type == SharpTokenKinds.LBRACE) { if (depth == 0) return false; depth-- }
+                else if (t.type == SharpTokenKinds.LPAREN) { if (depth == 0) break; depth-- }
+                i--
+            }
+            if (i < 1) return false
+            val callee = before[i - 1]
+            if (!(callee.isIdentifier || callee.isKeyword("base") || callee.isMark(">") || callee.isMark(">>"))) return false
+            // `def pad(text: `, `def first_of<T>(items: `, `annotation route(path: `: a parameter's type
+            var j = i - 1
+            while (j >= 0) {
+                val t = before[j]
+                if (t.type == SharpTokenKinds.SEMICOLON || t.type == SharpTokenKinds.LBRACE || t.type == SharpTokenKinds.RBRACE) break
+                if (t.isKeyword("def") || (t.type == SharpTokenKinds.CONTEXT_KEYWORD && t.text == "annotation")) return false
+                j--
+            }
+            return true
         }
 
         /** A `?` earlier in the same statement: the `:` may be the one of `c ? a : b`. */

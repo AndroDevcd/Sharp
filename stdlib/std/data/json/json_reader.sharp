@@ -193,6 +193,12 @@ class json_reader base json_parser {
         return read_number();
     }
 
+    /** was the number that number() just gave a whole number that fits a `long`? whole_number() is then that number exactly */
+    def read_a_whole_number() : bool { return number_is_whole; }
+
+    /** the whole number that number() just read, every digit of it (when read_a_whole_number() says so) */
+    def whole_number() : long { return number_whole; }
+
     /** `true` or `false` */
     def flag() : bool {
         ch : long = value_start("true or false");

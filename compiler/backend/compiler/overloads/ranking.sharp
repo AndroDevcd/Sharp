@@ -76,9 +76,9 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
     has_lambda : long = lambda_argument_in(arguments);
     tried := new call_candidate[count];         // what the quick pass found, by position; null: the count is wrong
     for(i : long = 0; i < count; i++) {
-        if(functions.at(i).parameters.size() != argument_count) { continue; }
+        if(could_take_count(functions.at(i), arguments) == 0) { continue; }
         quick := fit_candidate(session, functions.at(i), arguments, 0);
-        if(quick.applicable == 1 && has_lambda == 0 && is_exact(quick)) {
+        if(quick.applicable == 1 && has_lambda == 0 && quick.defaults_used == 0 && is_exact(quick)) {
             quick.distance = distance_of(session.prog, receiver, quick.function);
             result.best = quick;
             result.applicable_count = 1;
@@ -99,6 +99,7 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
         else { result.rejected.add(candidate!!); }
     }
     applicable = sure_of_their_requests(applicable);
+    applicable = with_fewest_defaults(applicable);
     result.applicable_count = applicable.size();
     if(applicable.size() == 0) { return; }
     if(applicable.size() == 1) {
@@ -116,6 +117,7 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
     for(i : long = 0; i < applicable.size(); i++) {
         if(is_exact(applicable.at(i))) {
             result.best = applicable.at(i);
+            if(has_lambda == 1) { result.exact_with_lambda = exact_after(applicable, i); }
             return;
         }
     }
@@ -136,6 +138,20 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
         return;
     }
     result.tied = remaining;
+}
+
+/** the exact candidates from position `first` on, when there is more than that one; else null */
+def exact_after(applicable: list<call_candidate>, first: long) : list<call_candidate>? {
+    exact : list<call_candidate>? = null;
+    for(i : long = first + 1; i < applicable.size(); i++) {
+        if(is_exact(applicable.at(i)) == 0) { continue; }
+        if(exact == null) {
+            exact = new list<call_candidate>();
+            exact!!.add(applicable.at(first));
+        }
+        exact!!.add(applicable.at(i));
+    }
+    return exact;
 }
 
 /** step 3: does the candidate take every argument as it is? */
@@ -164,7 +180,7 @@ def takes_numbers_as_numbers(arguments: list<call_argument>, applicable: list<ca
         keeps_numbers : long = 1;
         for(j : long = 0; j < arguments.size(); j++) {
             if(!arguments.at(j).value.type.is_number()) { continue; }
-            wanted := candidate.function.parameters.at(j).value_type;
+            wanted := candidate.parameter_type(j);
             if(wanted == null || !wanted!!.is_number()) { keeps_numbers = 0; }
         }
         if(keeps_numbers == 0) { continue; }
@@ -241,6 +257,30 @@ def sure_of_their_requests(applicable: list<call_candidate>) : list<call_candida
     }
     if(sure.size() == 0 || sure.size() == applicable.size()) { return applicable; }
     return sure;
+}
+
+/**
+ * A function that takes the arguments as they are given comes before one
+ * that fills parameters in with defaults: `pad(8)` with pad(width) and
+ * pad(width, with: char = ' ') means the first. Among those that need
+ * defaults, the ones that need the fewest stay. (A `...` parameter whose
+ * items are given counts as one filled in: sum(a, b) comes before sum(all...).)
+ */
+def with_fewest_defaults(applicable: list<call_candidate>) : list<call_candidate> {
+    if(applicable.size() < 2) { return applicable; }
+    least : long = applicable.at(0).defaults_used;
+    most : long = least;
+    for(i : long = 1; i < applicable.size(); i++) {
+        used : long = applicable.at(i).defaults_used;
+        if(used < least) { least = used; }
+        if(used > most) { most = used; }
+    }
+    if(least == most) { return applicable; }
+    kept := new list<call_candidate>();
+    for(i : long = 0; i < applicable.size(); i++) {
+        if(applicable.at(i).defaults_used == least) { kept.add(applicable.at(i)); }
+    }
+    return kept;
 }
 
 /** is any argument a lambda (or function name) that waits for its parameter? */

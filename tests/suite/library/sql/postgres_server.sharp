@@ -61,11 +61,11 @@ tests "suite.library.sql.postgres_server" {
             server := server_started();
             c := connected(server);
             expect(server.config().logins).should_be(1);
-            expect(server.config().startup.at_or_default("user", "")).should_be("app");
-            expect(server.config().startup.at_or_default("database", "")).should_be("shop");
-            expect(server.config().startup.at_or_default("application_name", "")).should_be("sharp");
-            expect(server.config().startup.at_or_default("client_encoding", "")).should_be("UTF8");
-            expect(server.config().startup.at_or_default("DateStyle", "")).should_be("ISO, MDY");
+            expect(server.config().startup.get_or("user", "")).should_be("app");
+            expect(server.config().startup.get_or("database", "")).should_be("shop");
+            expect(server.config().startup.get_or("application_name", "")).should_be("sharp");
+            expect(server.config().startup.get_or("client_encoding", "")).should_be("UTF8");
+            expect(server.config().startup.get_or("DateStyle", "")).should_be("ISO, MDY");
             expect(c.server_version()).should_be("16.1 (fake)");
             expect(c.backend_process_id()).should_be(4242);
             expect_true(c.is_open());
@@ -78,8 +78,8 @@ tests "suite.library.sql.postgres_server" {
             server := server_started();
             settings := server.settings().with_option("search_path", "tenant_7").with_application_name("web");
             c := pg_connection.connect(settings);
-            expect(server.config().startup.at_or_default("search_path", "")).should_be("tenant_7");
-            expect(server.config().startup.at_or_default("application_name", "")).should_be("web");
+            expect(server.config().startup.get_or("search_path", "")).should_be("tenant_7");
+            expect(server.config().startup.get_or("application_name", "")).should_be("web");
             c.close();
             server.stop();
         }
@@ -293,10 +293,10 @@ tests "suite.library.sql.postgres_server" {
             expect(columns[2].kind).should_be(db_value.EXACT);
             rows := new db_rows(cursor, null).list();
             expect(rows.size()).should_be(2);
-            expect(rows.at(0).whole("id")).should_be(1);
+            expect(rows.at(0).integer("id")).should_be(1);
             expect(rows.at(0).text("name")).should_be("lamp");
             expect(rows.at(1).text("price")).should_be("40.00");
-            expect(rows.at(1).number("price")).should_be(40);
+            expect(rows.at(1).float("price")).should_be(40);
             c.close();
             server.stop();
         }
@@ -309,11 +309,11 @@ tests "suite.library.sql.postgres_server" {
             expect_true(row.is_null("a"));
             expect_true(row.is_null_at(1));
             expect_throws<db_error>() { row.text("a"); };
-            expect_throws<db_error>() { row.whole("b"); };
+            expect_throws<db_error>() { row.integer("b"); };
             expect(row.text_or("a", "-")).should_be("-");
-            expect(row.whole_or("b", 7)).should_be(7);
+            expect(row.integer_or("b", 7)).should_be(7);
             expect_true(row.maybe_text("a") == null);
-            expect_true(row.maybe_whole("b") == null);
+            expect_true(row.maybe_integer("b") == null);
             c.close();
             server.stop();
         }
@@ -412,9 +412,9 @@ tests "suite.library.sql.postgres_server" {
             c := connected(server);
             rows := new db_rows(c.query("select many", no_values()), null);
             expect_true(rows.next());
-            expect(rows.row().whole("n")).should_be(0);
+            expect(rows.row().integer("n")).should_be(0);
             expect_true(rows.next());
-            expect(rows.row().whole("n")).should_be(1);
+            expect(rows.row().integer("n")).should_be(1);
             rows.close();
             expect(fetch_text(c, "select 7", no_values())).should_be("7");
             c.close();
@@ -494,12 +494,12 @@ tests "suite.library.sql.postgres_server" {
                     "2024-01-31", "{\"a\": 1}", "00ff10", "héllo")));
             c := connected(server);
             row := read_all(c, "select * from kinds where k = ?", values_of_whole(1)).at(0);
-            expect(row.whole("a")).should_be(0 - 7);
-            expect(row.whole("b")).should_be(42);
+            expect(row.integer("a")).should_be(0 - 7);
+            expect(row.integer("b")).should_be(42);
             expect(row.text("c")).should_be("9007199254740993");
-            expect_true(row.whole("c") == 9007199254740993);
+            expect_true(row.integer("c") == 9007199254740993);
             expect_true(row.flag("d"));
-            expect(row.number("e")).should_be(2.5);
+            expect(row.float("e")).should_be(2.5);
             expect(row.text("f")).should_be("12345.678");
             expect(row.value("f").kind).should_be(db_value.EXACT);
             expect(row.text("g")).should_be("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11");

@@ -34,6 +34,7 @@ A copy that differs from its file is an error of `test.py examples` (a page edit
 file, then `sync`. The programs run with the VM, the compiler and the library of the repository, as `try` does.
 """
 import html
+import os
 import re
 import subprocess
 
@@ -228,8 +229,11 @@ def run_examples(words):
     bad = problems_of_pages(uses)
     for line in bad:
         print("PAGE  " + line)
-    from .testing import _build_quietly     # the VM and the compiler as they are now
-    _build_quietly()
+    # the VM and the compiler as they are now - unless this is numbered test 25 of a run, whose step 1 built
+    # them: tests run side by side, and a second build would take the compiler away from the others for a moment
+    if not os.environ.get("SHARP_ALREADY_BUILT"):
+        from .testing import _build_quietly
+        _build_quietly()
     failed = 0
     for name in sorted(chosen or examples):
         wrong = check_one(name, examples[name])

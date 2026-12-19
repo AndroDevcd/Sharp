@@ -1,0 +1,122 @@
+mod std;
+
+/**
+ * `@wraps` IN FRONT OF AN ANNOTATION: "THIS ANNOTATION WRAPS THE CALL OF A FUNCTION"
+ *
+ *      @wraps annotation retry(times: long = 3, ...) on function
+ *      @wraps annotation cached(timeout: long = 0, ...) on function
+ *
+ * WHAT IT IS FOR. Some annotations do not describe a function, they put
+ * something AROUND a call of it: `@retry` calls it again when it throws,
+ * `@cached` answers from a cache without calling it, `@async` calls it on a
+ * coroutine. A function may have several of them, and they have to work
+ * together - a cached call that is retried on a miss, sent without waiting.
+ *
+ * Left to themselves each would write a function of its own (`find_user_retry`,
+ * `find_user_cached`, `find_user_async`), and none of the three would do what
+ * the other two say. `@wraps` is what puts them under one roof: every
+ * annotation that has it adds to ONE function, the COMPANION, named after the
+ * function with an underscore behind it.
+ *
+ *      class user_store {
+ *          @cached(timeout: 60000)
+ *          @retry(times: 3)
+ *          def find_user(name: string) : user { ... }
+ *      }
+ *
+ *      store.find_user("ann");       the function as written: runs, once, every time
+ *      store.find_user_("ann");      the companion: everything its annotations add
+ *
+ * THE RULES, all of them:
+ *
+ *   1. `name()` is the function as it is written. `name_()` is the function
+ *      with everything its wrapping annotations add. There is no third name.
+ *
+ *   2. THE ORDER IS THE ORDER THEY ARE WRITTEN IN: the top annotation is the
+ *      outermost. Above, a call of `find_user_` looks in the cache first; on a
+ *      miss the function is tried up to three times, and what comes back is
+ *      kept. Written the other way round, each of the three tries would look
+ *      in the cache. Nothing else decides the order - no number, no list kept
+ *      somewhere in the library: what is on the function is what happens, and
+ *      the comment written on `find_user_` (shown where it is completed and
+ *      hovered) lists the annotations in that order.
+ *
+ *   3. An annotation that gives the call ANOTHER RESULT TYPE (`@async`: a
+ *      `deferred<user>` where the function gives a `user`) says so with
+ *      `@changes_result` beside its `@wraps`, and is written FIRST: nothing
+ *      above it could take the new type. Anywhere else it is an error of the
+ *      build.
+ *
+ * HOW IT IS BUILT. Each wrapping annotation writes ONE function, its LAYER,
+ * which does its own part and then calls the next layer by name; the last
+ * layer calls the function. The top layer IS the companion:
+ *
+ *      find_user_  (the @cached layer)  ->  __find_user_retry  ->  find_user
+ *
+ * So a call of the companion costs the layers that do something and nothing
+ * more: there is no function in between that only passes the call on.
+ *
+ * The generators of the layers never see each other. Every one of them is
+ * handed the function as the program declares it, annotations in order, and
+ * works out from that alone what its layer is called and what comes after it
+ * (std.generate: layers.sharp, the one place that knows the names). When they
+ * have all written, the compiler puts the layers together like any other
+ * code: a layer that is missing, or written twice, is an ordinary compile
+ * error and never a silent wrong result.
+ *
+ * WRITING A WRAPPING ANNOTATION OF YOUR OWN is three steps
+ * (layers.sharp shows it in full):
+ *
+ *      @wraps annotation timed on function                      1. `@wraps` in front
+ *
+ *      @repeat
+ *      class timed_generator base generator<timed> {            2. a generator ...
+ *          override def write(target: declared, code: generated_code) {
+ *              foreach(function in target.functions_with<timed>()) {
+ *                  layer := function.layer<timed>(target);
+ *                  if(layer == null) { continue; }
+ *                  code.add_layer(target, `
+ *                      ${layer!!.comment}
+ *                      ${layer!!.head} {                        3. ... that writes the layer:
+ *                          ...                                     its head, its own part,
+ *                          return ${layer!!.next};                 and the call of what comes next
+ *                      }
+ *                  `);
+ *              }
+ *          }
+ *      }
+ *
+ * Nothing in the library is changed for it, and it works beside `@retry`,
+ * `@cached` and every other one wherever the program writes it.
+ *
+ * WHAT CHECKS IT. The companion's own generator (std.wraps_writer:
+ * companion_generator) is handed every function that has an annotation with
+ * `@wraps` and refuses, with an error at the function, what could not work:
+ * a class that has a `name_` of its own, a result-changing annotation that
+ * is not on top, an interface nothing implements.
+ *
+ * An annotation WITHOUT `@wraps` is not part of any of this: `@GET`, `@json`,
+ * `@deprecated` say something about a function and leave its call alone.
+ *
+ *      (Python: decorators, which wrap in the order they are stacked. Java:
+ *      Spring's proxies and @Order numbers, worked out while the program
+ *      runs. C#: Metalama's aspects and one ordered list per project. Here:
+ *      plain functions written while the program is compiled, in the order
+ *      the function itself shows.)
+ */
+annotation wraps
+
+/**
+ * Beside `@wraps`, in front of a wrapping annotation whose layer gives ANOTHER RESULT TYPE than the
+ * function (rule 3 above):
+ *
+ *      @wraps @changes_result
+ *      annotation async on interface, function         user(...) : user   ->   user_(...) : deferred<user>
+ *
+ * Such an annotation is the top one of a function, always: a layer above it would be handed the new
+ * type where it expects the function's. The companion's generator reports any other place.
+ *
+ * (It is an annotation of its own and not a value of `@wraps` because every wrapping annotation of a
+ * function carries `@wraps`, and one annotation is on a function once, with one set of values.)
+ */
+annotation changes_result

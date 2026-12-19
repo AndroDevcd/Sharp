@@ -23,7 +23,7 @@ mod std.time;
  */
 class zone_offset {
     /** the largest offset in either direction: 18 hours */
-    static const max_seconds : double = 64800;
+    static const max_seconds : long = 64800;
 
     /** UTC itself: an offset of zero, written "Z" */
     static const utc : zone_offset = new zone_offset(0);
@@ -43,7 +43,7 @@ class zone_offset {
      * The offset that is `total_seconds` seconds ahead of UTC (behind when negative).
      * @throws date_time_exception when it is not a whole number in -64,800 .. 64,800 (18 hours)
      */
-    static def of_total_seconds(total_seconds: double): zone_offset {
+    static def of_total_seconds(total_seconds: long): zone_offset {
         time_math.check_range("offset seconds", total_seconds, 0 - max_seconds, max_seconds);
         if(total_seconds == 0) {
             return utc;
@@ -55,7 +55,7 @@ class zone_offset {
      * An offset of whole hours: of_hours(2) is +02:00, of_hours(-5) is -05:00.
      * @throws date_time_exception when `hours` is not -18 .. 18
      */
-    static def of_hours(hours: double): zone_offset {
+    static def of_hours(hours: long): zone_offset {
         time_math.check_range("offset hours", hours, 0 - 18, 18);
         return of_total_seconds(hours * 3600);
     }
@@ -68,7 +68,7 @@ class zone_offset {
      * @throws date_time_exception when hours is not -18 .. 18, minutes not
      *         -59 .. 59, the signs differ, or the total is beyond 18 hours
      */
-    static def of_hours_minutes(hours: double, minutes: double): zone_offset {
+    static def of_hours_minutes(hours: long, minutes: long): zone_offset {
         time_math.check_range("offset hours", hours, 0 - 18, 18);
         time_math.check_range("offset minutes", minutes, 0 - 59, 59);
         if((hours > 0 && minutes < 0) || (hours < 0 && minutes > 0)) {
@@ -92,10 +92,10 @@ class zone_offset {
      * it is active); there is no way to ask for the offset of another date.
      */
     static def system_default(): zone_offset {
-        local_seconds : double = 0;
-        utc_seconds : double = 0;
+        local_seconds : long = 0;
+        utc_seconds : long = 0;
         for(attempt : long = 0; attempt < 10; attempt++) {
-            before : double = system_clock.local_field(system_clock.local_second);
+            before : long = system_clock.local_field(system_clock.local_second);
             utc_seconds = system_clock.instance.now().epoch_second();
             // tm_year counts from 1900 and tm_mon from 0 (the C library's struct tm)
             local_dt : date_time = date_time.of(
@@ -106,14 +106,14 @@ class zone_offset {
                 system_clock.local_field(system_clock.local_minute),
                 before % 60);
             local_seconds = local_dt.to_epoch_second(utc);
-            after : double = system_clock.local_field(system_clock.local_second);
+            after : long = system_clock.local_field(system_clock.local_second);
             if(before == after) {
                 break;
             }
         }
         // round to the nearest whole minute (floor of x + 30 s)
-        minutes : double = time_math.floor_div(local_seconds - utc_seconds + 30, 60);
-        seconds : double = minutes * 60;
+        minutes : long = time_math.floor_div(local_seconds - utc_seconds + 30, 60);
+        seconds : long = minutes * 60;
         if(seconds > max_seconds) { seconds = max_seconds; }
         if(seconds < (0 - max_seconds)) { seconds = 0 - max_seconds; }
         return of_total_seconds(seconds);
@@ -124,22 +124,22 @@ class zone_offset {
     // ------------------------------------------------------------------
 
     /** seconds ahead of UTC: +02:00 is 7200, -05:30 is -19800 */
-    def total_seconds(): double {
+    def total_seconds(): long {
         return total;
     }
 
     /** the hours part with the sign of the offset: -5 for -05:30 */
-    def hours(): double {
+    def hours(): long {
         return total / 3600;            // whole numbers: / drops the fraction (towards zero)
     }
 
     /** the minutes part with the sign of the offset: -30 for -05:30 */
-    def minutes(): double {
+    def minutes(): long {
         return (total / 60) % 60;
     }
 
     /** the seconds part with the sign of the offset (0 for all offsets in real use) */
-    def seconds(): double {
+    def seconds(): long {
         return total % 60;
     }
 
@@ -159,7 +159,7 @@ class zone_offset {
      * Orders offsets by their size: -1 when this offset is further west
      * (smaller) than `other`, 0 when equal, 1 when further east.
      */
-    def compare_to(other: zone_offset): double {
+    def compare_to(other: zone_offset): long {
         return time_math.compare(total, other.total);
     }
 
@@ -192,7 +192,7 @@ class zone_offset {
      * 0 gives "+0200"; with `z_for_utc` 1 a zero offset is written as "Z",
      * otherwise as "+00:00" / "+0000". Used by to_string and the formatter.
      */
-    def write_to(w: time_text_writer, with_colon: double, z_for_utc: double) {
+    def write_to(w: time_text_writer, with_colon: long, z_for_utc: long) {
         if(total == 0 && z_for_utc) {
             w.put('Z');
             return;

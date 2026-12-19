@@ -231,4 +231,74 @@ class CallSiteAndImportTest {
         assertEquals("fo", middle.prefix)
         assertNotNull(middle)
     }
+
+    // ---------------------------------------------------------------- arguments given by name, defaults, `...`
+
+    @Test
+    fun anArgumentWrittenWithItsNameSaysWhichParameterItIs() {
+        val named = site("pad(\"a\", with: '*")!!
+        assertEquals(1, named.argumentIndex)
+        assertEquals("with", named.argumentName)
+        assertEquals(1, named.positionalBefore)
+        assertTrue(!named.afterNamed)
+        val next = site("pad(\"a\", with: '+', ")!!
+        assertNull("its name is not typed yet", next.argumentName)
+        assertTrue(next.afterNamed)
+        assertEquals(listOf("with"), next.otherNames)
+        // the caret in front of a name that is there already, and a name behind the caret
+        val text = "pad(\"a\", with: '+', width: 4)"
+        val inside = site(text, text.indexOf("with"))!!
+        assertEquals("with", inside.argumentName)
+        assertEquals(listOf("width"), inside.otherNames)
+        assertEquals("before a block", "times", site("repeat(times: ")!!.argumentName)
+        assertEquals("a constructor", "label", site("new box(3, label: ")!!.argumentName)
+        assertNull("the `:` of a choice is no name", site("f(c ? a : ")!!.argumentName)
+        assertEquals("the names of a call inside are its own", listOf(null, "y"), site("f(g(x: 1), y: ")!!.argumentNames)
+        assertEquals("... and a block's parameters the block's", listOf<String?>(null), site("run({ a: int -> a; }, ")!!.argumentNames)
+    }
+
+    /** As `hints`, when the compiler read `snapshot` (IndexFixture.rewritten). */
+    private fun hintsWith(snapshot: String, code: String): Pair<CallSiteInfo, List<ParameterHint>>? {
+        val at = snapshot.indexOf("    return count;")
+        val text = snapshot.substring(0, at) + "    " + code + "\n" + snapshot.substring(at)
+        return ParameterHints.overloads(shop.viewOf(snapshot, text), text, at + 4 + code.length)
+    }
+
+    /** The shop when `make` and `probe` have a default and `main` takes any number of texts. */
+    private fun shopWithShapes(): String = shop.rewritten(
+        "make(title: string) : item " to "make(title:string=\"\"):item",
+        "owner: book) : long" to "owner:book=me):long",
+        "main(args: string[]) : int" to "main(args: string...): int",
+    )
+
+    @Test
+    fun aParameterIsShownWithItsDefaultAndItsDots() {
+        val make = hintsWith(shopWithShapes(), "m := item.make(")!!.second.single()
+        assertEquals(listOf("title: string = \"\""), make.parameters)
+        assertTrue("its argument may be left out", make.takes(0) && make.takes(1) && !make.takes(2))
+        assertTrue("so `item.make()` is a finished call", !ParameterHints.isUnfinished(CallShape(true, 0), listOf(make)))
+
+        val probe = hintsWith(shopWithShapes(), "probe(names, ")!!.second.single()
+        assertEquals(Triple("names: list<string>, owner: book = me", 21, 37), ParameterHints.render(probe, probe.current))
+        assertTrue(!probe.takes(0) && probe.takes(1) && probe.takes(2) && !probe.takes(3))
+
+        val main = hintsWith(shopWithShapes(), "main(\"a\", \"b\", ")!!.second.single()
+        assertEquals(listOf("args: string..."), main.parameters)
+        assertEquals("every further argument is one of its values", 0, main.current)
+        assertTrue(main.takes(0) && main.takes(7))
+    }
+
+    @Test
+    fun theParameterOfANamedArgumentIsTheCurrentOne() {
+        val (site, found) = hints("names.insert(element: ")!!
+        assertEquals(0, site.argumentIndex)
+        assertEquals("the second parameter, though the argument is the first", 1, found.single().current)
+        assertEquals(Triple("index: int, element: string", 12, 27), ParameterHints.render(found.single(), found.single().current))
+        assertEquals("after a named argument the next has no parameter until its name is typed", -1, hints("names.insert(element: \"x\", ")!!.second.single().current)
+        assertEquals(0, hints("names.insert(element: \"x\", index: ")!!.second.single().current)
+        assertEquals("a name the function does not have", -1, hints("names.insert(nothing: ")!!.second.single().current)
+        assertEquals("by position", 1, hints("names.insert(1, ")!!.second.single().current)
+        assertEquals("one too many", -1, hints("names.insert(1, \"x\", ")!!.second.single().current)
+        assertEquals("each overload has its own answer", listOf(0, 0), hints("names.at(index: ")!!.second.map { it.current })
+    }
 }

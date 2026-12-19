@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import sharp.ide.index.IndexFixture
+import sharp.ide.lexer.CodeTokens
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -505,5 +506,94 @@ class CompletionEngineTest {
         assertNotNull(viaNew.candidates.firstOrNull { it.name == target && it.importModule == other.key })
         // an imported class has no import attached
         assertNull(item(stale("n : "), "book")!!.importModule)
+    }
+
+    // ---------------------------------------------------------------- arguments given by name, defaults, `...`
+
+    private fun named(r: CompletionResult) = r.candidates.filter { it.insertion == Insertion.NAMED_ARGUMENT }.map { it.shownAs }
+
+    @Test
+    fun whereAnArgumentStartsTheParametersAreOfferedByName() {
+        assertEquals(listOf("index:", "element:"), named(stale("names.insert(")))
+        assertEquals("the first has its value by position", listOf("element:"), named(stale("names.insert(1, ")))
+        assertEquals("one given by name is not offered again", listOf("index:"), named(stale("names.insert(element: \"x\", ")))
+        assertEquals("a constructor", listOf("title:"), named(stale("b := new book(")))
+        assertEquals("while its name is typed", listOf("element:"), named(stale("names.insert(1, el")))
+        assertEquals("every parameter has its value", emptyList<String?>(), named(stale("names.insert(1, \"x\", ")))
+
+        val r = stale("names.insert(1, ")
+        val element = r.candidates.first { it.shownAs == "element:" }
+        assertEquals("element" to "string", element.name to element.typeText)
+        assertEquals(CandidateKind.PARAMETER, element.kind)
+        assertTrue("the locals stay above it", element.priority < item(r, "count")!!.priority)
+        assertTrue("... and everything else below", r.candidates.all { it === element || it.priority >= 100 || it.priority < element.priority })
+
+        // only where an argument STARTS: not inside a value, not after a dot, not outside a call
+        assertEquals(emptyList<String?>(), named(stale("names.insert(1 + ")))
+        assertEquals(emptyList<String?>(), named(stale("names.insert(names.")))
+        assertEquals(emptyList<String?>(), named(stale("x := ")))
+        assertEquals(emptyList<String?>(), named(stale("if(")))
+    }
+
+    @Test
+    fun aParameterOfferedByNameShowsItsDefaultAndItsDots() {
+        val snapshot = shop.rewritten("owner: book) : long" to "owner:book=me):long", "main(args: string[]) : int" to "main(args: string...): int")
+        fun typed(code: String): CompletionResult {
+            val at = snapshot.indexOf("    return count;")
+            val text = snapshot.substring(0, at) + "    " + code + "\n" + snapshot.substring(at)
+            return CompletionEngine.complete(shop.viewOf(snapshot, text), text, at + 4 + code.length)
+        }
+        val owner = typed("probe(names, ").candidates.first { it.shownAs == "owner:" }
+        assertEquals("book" to " = me", owner.typeText to owner.tailText)
+        val args = typed("main(").candidates.first { it.shownAs == "args:" }
+        assertEquals("string..." to null, args.typeText to args.tailText)
+    }
+
+    @Test
+    fun afterTheNameOfAnArgumentAValueIsOffered() {
+        val r = stale("names.insert(1, element: ")
+        assertEquals(SiteKind.TYPE_OR_NAME, r.site.kind)
+        assertNotNull("a local", item(r, "count"))
+        assertNotNull("a function", item(r, "make_book"))
+        assertEquals(emptyList<String?>(), named(r))
+
+        fun kind(text: String) = CompletionSite.of(text, text.length, CodeTokens.scan(text)) { it == "list" }.kind
+        assertEquals(SiteKind.TYPE_OR_NAME, kind("x := pad(\"a\", with: "))
+        assertEquals(SiteKind.TYPE_OR_NAME, kind("b := new box<long>(3, label: "))
+        assertEquals(SiteKind.TYPE_OR_NAME, kind("crate(side: long) -> base(side, label: "))
+        assertEquals(SiteKind.TYPE_OR_NAME, kind("repeat(times: "))
+        // a parameter's type stays a type
+        assertEquals(SiteKind.TYPE, kind("def pad(text: string, width: "))
+        assertEquals(SiteKind.TYPE, kind("def first_of<T>(items: list<T>, fallback: "))
+        assertEquals(SiteKind.TYPE, kind("annotation route(path: "))
+        assertEquals(SiteKind.TYPE, kind("try { } catch(e : "))
+        assertEquals(SiteKind.TYPE, kind("work := { a: int, b: "))
+        assertEquals(SiteKind.TYPE, kind("n : "))
+    }
+
+    @Test
+    fun anArgumentGivenByNameDeclaresNothing() {
+        val r = stale("thing := item.make(title: \"a\"); spare := new book(title: \"b\"); repeat(times: 3) { thing.label(); }; ")
+        assertNull("`title: \"a\"` is a value for a parameter, not a variable", item(r, "title"))
+        assertNull(item(r, "times"))
+        assertEquals("item", item(r, "thing")?.typeText)
+        assertEquals("book", item(r, "spare")?.typeText)
+        // what did declare something before still does
+        val loop = stale("for(i : long = 0; i < 3; i++) { work := { a: int, b: string -> a; }; ")
+        assertEquals("long", item(loop, "i")?.typeText)
+        assertEquals("string", item(loop, "b")?.typeText)
+    }
+
+    @Test
+    fun aParameterWithADefaultOrDotsIsReadFromTheText() {
+        // a function typed since the last run: its parameters come from the text
+        val r = stale("def padded(text: string, width: long = 8, values: long...) : string { out := pad(text, with: '*'); ", marker = "def main")
+        assertEquals("string", item(r, "text")?.typeText)
+        assertEquals("the default is not part of the type", "long", item(r, "width")?.typeText)
+        assertEquals("inside the function the values are one array", "long[]", item(r, "values")?.typeText)
+        assertNull(item(r, "with"))
+        // a constructor's parameters, in a class typed since the last run
+        val made = stale("class crate { side : long = 0; crate(side: long = 1, label: string = \"crate\") { ", marker = "def main")
+        assertEquals("string", item(made, "label")?.typeText)
     }
 }

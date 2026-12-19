@@ -1,0 +1,185 @@
+mod suite.library.net.typed_requests;
+
+import ( std, std.testing, std.io, std.json, std.net, std.net.api, std.data, std.time )
+
+/**
+ * std.net: what a one-line request reads and sends as a class with `@json`
+ * (`answer.json<t>()`, `it.json(object)`), whole numbers that go out digit
+ * for digit (ids beyond 2^53, which a `double` cannot hold), and waits given
+ * as a std.time `duration`. A test network plays the server.
+ */
+
+@json
+class account {
+    @key("user_id") id : long = 0;
+    name : string = "";
+}
+
+@json
+class new_ticket {
+    title : string = "";
+    @key("for") owner : long = 0;
+}
+
+@json
+class ticket {
+    number : long = 0;
+    title : string = "";
+}
+
+/** the same server as an http_service: the words of a request written bare */
+class desk base http_service {
+    desk() {
+        base_url("https://desk.example");
+    }
+
+    def look(id: long, after: long, page: int, rate: double) : http_response {
+        return GET("/users/{id}") { path("id", id); query("after", after); query("page", page); query("rate", rate); };
+    }
+
+    def keep(id: long) : http_response {
+        return POST("/keep") { json("id", id); json("note", "kept"); };
+    }
+
+    def fill(id: long) : http_response {
+        return POST("/fill") { form("id", id); };
+    }
+
+    def slow() : http_response {
+        return GET("/slow");
+    }
+
+    def slow_once(limit: duration) : http_response {
+        return GET("/slow") { silence_timeout(limit); };
+    }
+}
+
+/** ... and as an interface with @api: an `id: long` goes through the same functions */
+@api(base_url: "https://desk.example")
+interface desk_calls {
+    @GET("/users/{id}")
+    def look(id: long, after: long, page: int, rate: double) : http_response;
+
+    @POST("/fill")
+    def fill(@form id: long, @form count: int) : http_response;
+
+    @GET("/slow")
+    def slow() : http_response;
+}
+
+/** 2^53 + 1: the first whole number a `double` cannot hold */
+big : long = 9007199254740993;
+
+tests "suite.library.net.typed_requests" {
+    net : mock_network_hal;
+    hub : mock_http_server;
+    before_each {
+        net = test_network();
+        hub = net.server("https://desk.example");
+        hub.GET("/users/{id}") { it.respond.text(it.request.path("id")); };
+        hub.POST("/keep") { it.respond.text("kept"); };
+        hub.POST("/fill") { it.respond.text("filled"); };
+        hub.GET("/slow") { it.respond.after(15000).text("late"); };
+    }
+
+    test "json<t>(): the answer read into a class with @json, beside json() and its json_value" {
+        hub.GET("/account") { it.respond.bytes("{\"user_id\":7001,\"name\":\"ana\"}".data, "application/json"); };
+        hub.GET("/accounts") { it.respond.bytes("[{\"user_id\":1,\"name\":\"ana\"},{\"user_id\":2,\"name\":\"ben\"}]".data, "application/json"); };
+        hub.GET("/names") { it.respond.bytes("[\"ana\",\"ben\"]".data, "application/json"); };
+        hub.GET("/broken") { it.respond.text("{\"user_id\":"); };
+
+        one := http.GET("https://desk.example/account").json<account>();
+        expect(one.name).named("a field").should_be("ana");
+        expect(one.id).named("a field under its @key").should_be(7001);
+        expect(http.GET("https://desk.example/account").json().string_or("name", "?")).named("json() is still the json_value").should_be("ana");
+
+        all := http.GET("https://desk.example/accounts").json_list<account>();
+        expect(all.size()).named("json_list<t>(): a JSON array of them").should_be(2);
+        expect(all.at(1).name + " " + all.at(1).id).named("the second of the list").should_be("ben 2");
+        expect(http.GET("https://desk.example/names").json_list<string>().at(1)).named("a list of text").should_be("ben");
+
+        expect_throws<json_exception>() { http.GET("https://desk.example/broken").json<account>(); };
+        expect_throws<json_exception>() { http.GET("https://desk.example/account").json_list<account>(); };
+    }
+
+    test "json(object): a class with @json is the body, and the answer comes back typed in the same line" {
+        hub.POST("/tickets") { it.respond.status(201).bytes("{\"number\":41,\"title\":\"late parcel\"}".data, "application/json"); };
+        wanted := new new_ticket();
+        wanted.title = "late parcel";
+        wanted.owner = 7001;
+
+        made := http.POST("https://desk.example/tickets") { it.json(wanted); }.json<ticket>();
+        expect(made.number).named("the answer, typed").should_be(41);
+        expect(net.last().body_text()).named("the body as the class writes itself").should_be("{\"title\":\"late parcel\",\"for\":7001}");
+        expect(net.last().header("Content-Type")!!).named("sent as json").should_be("application/json");
+    }
+
+    test "a whole number goes out digit for digit: a long beyond 2^53 in a path, a query, a form and a json body" {
+        http.GET("https://desk.example/users/{id}") { it.path("id", big); it.query("after", big); it.query("page", 2); it.query("rate", 2.5); };
+        expect(net.last().path()).named("path(name, long)").should_be("/users/9007199254740993");
+        expect(net.last().query("after")!!).named("query(name, long)").should_be("9007199254740993");
+        expect(net.last().query("page")!!).named("a small whole number").should_be("2");
+        expect(net.last().query("rate")!!).named("a double keeps its fraction").should_be("2.5");
+
+        small : int = 7;
+        whole : double = 7.0;
+        http.GET("https://desk.example/users/{id}") { it.path("id", small); it.query("after", whole); };
+        expect(net.last().path()).named("path(name, int)").should_be("/users/7");
+        expect(net.last().query("after")!!).named("a double that is whole is written without a fraction").should_be("7");
+
+        http.POST("https://desk.example/fill") { it.form("id", big); it.form("count", 3); it.form("rate", 0.5); };
+        expect(net.last().body_text()).named("form(name, long)").should_be("id=9007199254740993&count=3&rate=0.5");
+
+        http.POST("https://desk.example/keep") { it.json("id", big); it.json("count", 3); it.json("rate", 0.5); it.json("note", "a \"b\""); };
+        expect(net.last().body_text()).named("json(name, long)").should_be("{\"id\":9007199254740993,\"count\":3,\"rate\":0.5,\"note\":\"a \\\"b\\\"\"}");
+
+        http.POST("https://desk.example/keep") { it.json("id", big); it.json("id", "none"); it.json("least", 0 - big); it.json("most", 9223372036854775807); };
+        expect(net.last().body_text()).named("a member given again has the last value").should_be("{\"id\":\"none\",\"least\":-9007199254740993,\"most\":9223372036854775807}");
+    }
+
+    test "the same numbers through an http_service and an @api client" {
+        service := new desk();
+        service.look(big, big, 2, 2.5);
+        expect(net.last().path()).named("http_service: path").should_be("/users/9007199254740993");
+        expect(net.last().query("after")!! + " " + net.last().query("page")!! + " " + net.last().query("rate")!!)
+            .named("http_service: query").should_be("9007199254740993 2 2.5");
+        service.keep(big);
+        expect(net.last().body_text()).named("http_service: json").should_be("{\"id\":9007199254740993,\"note\":\"kept\"}");
+        service.fill(big);
+        expect(net.last().body_text()).named("http_service: form").should_be("id=9007199254740993");
+
+        client := new desk_calls_api();
+        client.look(big, big, 2, 2.5);
+        expect(net.last().path()).named("@api: an `id: long` of the route").should_be("/users/9007199254740993");
+        expect(net.last().query("after")!! + " " + net.last().query("page")!! + " " + net.last().query("rate")!!)
+            .named("@api: query values").should_be("9007199254740993 2 2.5");
+        client.fill(big, 3);
+        expect(net.last().body_text()).named("@api: a form").should_be("id=9007199254740993&count=3");
+    }
+
+    test "a wait as a duration: silence_timeout on a request, a service, an @api client and an http_client" {
+        test_time();
+        patient := http.GET("https://desk.example/slow") { it.silence_timeout(duration.of_seconds(20)); };
+        expect(patient.text()).named("a request that waits 20 s for an answer 15 s late").should_be("late");
+        expect_throws<http_timeout>() { http.GET("https://desk.example/slow") { it.silence_timeout(duration.of_seconds(10)); }; };
+        expect(new http_request("GET", "https://desk.example/slow").silence_timeout(duration.of_millis(1500)).wait)
+            .named("whole milliseconds of the duration").should_be(1500);
+
+        service := new desk();
+        expect(service.slow_once(duration.of_minutes(1)).text()).named("http_service, in a block: one request").should_be("late");
+        service.silence_timeout(duration.of_seconds(10));
+        expect_throws<http_timeout>() { service.slow(); };
+
+        client := new desk_calls_api();
+        expect(client.slow().text()).named("@api client as it is made: it waits 30 s").should_be("late");
+        client.silence_timeout(duration.of_seconds(10));
+        expect_throws<http_timeout>() { client.slow(); };
+
+        own := new http_client();
+        own.silence_timeout(duration.of_seconds(10));
+        expect(own.wait).named("http_client: `wait` holds the milliseconds").should_be(10000);
+        hasty := new desk_calls_api();
+        hasty.use(own);
+        expect_throws<http_timeout>() { hasty.slow(); };
+    }
+}

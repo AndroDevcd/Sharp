@@ -22,6 +22,182 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.8.0 (December 18, 2026)
+    # Language
+        * A parameter can have a default value: `def pad(text: string, width: long = 8, with: char = ' ')`. A call
+          may leave such a parameter out. The default is any expression, worked out when the call runs, each time
+          the parameter is left out; it is written without `self` and without the other parameters. One function
+          with defaults replaces a family of overloads; where both exist, the one that takes the call as it is
+          written is chosen.
+        * An argument can be given by the name of its parameter: `pad("a", with: '*')`. Values by position come
+          first, named ones after them, in any order. The block behind a call is the value of the last parameter:
+          `repeat(times: 3) { ... }`. Constructors and `-> base(...)` take them too. The values of a call are worked out
+          in the order they are written, also when the names put them in another order than the parameters.
+        * The last parameter of a function can take any number of values: `def total(values: long...)`, called as
+          `total()`, `total(5)`, `total(1, 2, 3)`. Inside the function the values are one array (`long[]`). One array
+          given there is handed over as it is. A generic function takes its type from the items: with
+          `def gathered<T>(items: T...) : list<T>`, `gathered(1, 2, 3)` is a `list<int>` and `gathered("a", "b")` a
+          `list<string>`.
+        * The type a block gives back no longer has to be written for a function of a generic class:
+          `people.map { it.name }` (it was `people.map<string>() { it.name }`), `people.group_by { it.city }`.
+        * Functions of one name that differ only in what they want back from a block are told apart by the block:
+          with `key_of(p, number: (person)(double))` and `key_of(p, text: (person)(string))`, `key_of(p) { it.age }`
+          is the first and `key_of(p) { it.name }` the second. Before, the first was always taken and the second
+          call was an error. A block of several statements, and functions of which one wants nothing back, still
+          mean the first.
+        * `in` is an operator: `if("ana" in names)`, `if("@" !in email)`. `item in holder` asks the holder's
+          `contains(item)` - a list, a set, a string (a piece of its text), a range, a class of your own with a
+          `contains` - and a map for its keys. `!in` is the opposite answer.
+        * `counts[word] += 1` and `counts[word]++` work on an object: any class with an `operator[]` that gives a
+          number and a `put(key, value)` for the same key takes `+=`, `-=`, `*=`, `/=`, `%=`, `++` and `--` on
+          `object[key]`. The value is read with `operator[]` and stored with `put`; the object and the key are
+          worked out once. (`object[key] = value` already called `put`.)
+        * A function that implements another (an override, a function of an interface) has the defaults of the
+          function it implements and writes none of its own (E0522).
+        * `f(name = value)` is still an assignment and an error; its message now shows the call written with colons.
+        * Text in quotes says a type parameter is a `string`, as it does for `x := "a"`: `pair("http", 80)` is a
+          `pair<string, int>` (the text was taken as an array of characters).
+    # Compiler
+        * A new warning, W1055, for a number with a fraction given to a whole-number type without a cast:
+          `n : long = 2.5;` or `day.plus_days(1.5)`. The fraction is dropped, as before; the warning says so and shows
+          the number that is stored. `2.5 as long` says the cut is meant and stays quiet, and so does `2.0`. It is
+          of the kind `cast` (`-wcast` turns it off) and is meant to become an error.
+    # Standard library
+        * Text answers in the type that fits. `length()`, `index_of(...)`, `last_index_of(...)`, `count(...)` and the other
+          positions and counts of a string are a `long`; `char_at`, `first`, `last` (and their `_or` forms) a `char`;
+          `to_int()` an `int`, `to_long()` a `long`, `to_bool_or(...)` a `bool`, and `string.of_bool` takes a `bool`. They were
+          all a `double`. THIS CHANGES WHAT A PROGRAM COMPUTES: `text.length() / 2` now divides as whole numbers (5 / 2 is 2,
+          it was 2.5). Write `text.length() / 2.0` for the fraction.
+        * `to_long()`, `to_long_or(...)` and `number_parser.parse_long` read the whole range of a `long`
+          (-9223372036854775808 .. 9223372036854775807); they stopped at 9007199254740991.
+        * std.time counts in whole numbers. Every part of a date or time (`year()`, `day()`, `hour()`, `nano()` ...), every
+          `to_...` and `..._part()` of a duration, `compare_to`, the epoch seconds and the amounts given to `of(...)`,
+          `plus_days(...)`, `of_minutes(...)` and the rest are a `long` (they were a `double`). A fraction stays where one is
+          meant: `duration.of_seconds(1.5)`, `to_fractional_seconds()`, and one duration divided by another. A fraction
+          given to a whole amount (`plus_days(1.5)`) is no longer refused with an exception: it is cut like any number
+          given to a `long`. `to_nanos()` and `to_micros()` refuse a duration too long for a `long` instead of rounding.
+        * `range` counts in whole numbers: `foreach(i in range.until(0, n))` gives a `long` (it was a `double`). A range
+          with a fraction in its bounds or step is the new `double_range`: `new double_range(0, 1, 0.25)`.
+        * `process.exit_code()` is a `long` (it was a `double`).
+        * JSON: `json_value.as_int()` is an `int` and refuses a number that does not fit one; `as_long()` and
+          `long_or(name, fallback)` are new. `as_number()` and `number_or` stay a `double`.
+        * The functions of a collection that only walk its elements - `filter`, `map`, `any`, `all`, `none`, `count`,
+          `first`, `find`, `fold`, `reduce`, `group_by`, `partition`, `distinct`, `sorted_by`, `zip`, `for_each`,
+          `to_list` and the rest - belong to every collection, not to a list alone: `tags.filter { it.starts_with("x")
+          }` on a `hash_set` needs no list first. What they make is a list. The functions that need positions
+          (`take_last`, `slice`, `binary_search`, `reversed` ...) stay a list's.
+        * One name for joining: `parts.join(", ")` on a list, a set or any other collection; each element is turned to
+          text as `"" + element` would, so it follows a filter or a map: `people.filter { it.active }.map { it.name
+          }.join(", ")`. `parts.join(", ") { it.name }` joins what a block gives. `join_to_string` and
+          `string.join_list` are gone; `string.join(separator, array)` stays for an array, which has no functions of its
+          own.
+        * `list_of(1, 2, 3)`, `set_of("a", "b")` and `map_of(pair("http", 80), pair("https", 443))` make a list, a set
+          and a map from the values written; `pair(a, b)` makes a pair without `new`. An array given to `list_of` or
+          `set_of` is taken as the values.
+        * A map is read and written with brackets: `price := prices["apple"]`, `ages["ann"] = 31`, `counts[word] += 1`,
+          on `hash_map`, `flat_hash_map`, `linked_hash_map`, `tree_map`, `hash_table` and `dictionary`. Reading a key
+          that is not there stops with `no_such_element_exception` naming the key; `at(key)` still gives null. For a key
+          that may be new: `counts[word] = counts.get_or(word, 0) + 1`.
+        * `at_or_default(key, fallback)` on maps is called `get_or(key, fallback)`; the old name is gone.
+        * A file is read or written in one call from its path: `file.read_text("a.txt")`, `file.read_lines("a.txt")`,
+          `file.write_text("out.txt", text)`, `file.append_text("log.txt", line)`.
+        * `/` joins paths on a `file`: `home / "logs" / "app.txt"`.
+        * `f.lines()` gives a file's lines read as they are asked for: `f.lines().for_each { line -> ... }` and `next()`
+          hold one line at a time. `foreach(line in f.lines())` works too, but takes all lines first.
+        * Open, use and close in one block: `f.write { out -> out.write_line("a"); }` (`f.write(append: true) { ... }`
+          adds to the file) and `f.read { reader -> ... }`. The file is closed when the block ends, also when it throws.
+        * `dir.glob("**/*.sharp")` finds the files below a directory that match a pattern; `dir.walk(max_depth: 2,
+          files_only: true)` takes its options by name.
+        * Fixed: `print`, `println`, `eprint` and `eprintln` print a whole number with every digit.
+          `println(9007199254740993)` printed `9007199254740992`.
+        * JSON keeps a whole number whole. A number written without a fraction that fits a `long` is read, kept and
+          written digit for digit: a field `id : long` of a class with `@json`, an item of a `list<long>`, a parsed
+          `json_value` (`as_long()`, `is_whole_number()`), a value put in with `put_number` / `add_number`. Above 2^53
+          they were all rounded to the nearest `double`: 9007199254740993 came back as 9007199254740992.
+        * Parsed JSON is read with brackets and walked with a loop: `port := doc["server"]["ports"][1].as_long();`,
+          `foreach(tag in doc["tags"]) { ... }`. A member or position that is not there is a `json_exception`; `find`
+          and `at_path` stay for what may be missing.
+        * A class with `@json` writes itself over several lines: `user.to_json(pretty: true)`.
+        * A one-line request reads its answer into a class with `@json` and sends one: `u :=
+          http.GET(url).json<user>();`, `http.POST(url) { it.json(wanted); }`; a JSON array is read with
+          `json_list<user>()`.
+        * Fixed: whole numbers above 2^53 were rounded in requests, so `.path("id", 9007199254740993)` asked for
+          `/users/9007199254740992`. `path`, `query`, `form` and `json(name, value)` on `http_request` and
+          `http_service` write a whole number digit for digit, and so do the functions of an `@api` interface with
+          `long` parameters.
+        * A length of time from named parts: `duration.of(hours: 1, minutes: 30)`. One time minus another is the time
+          between them: `took := finished - started`. A date or time writes itself in a pattern and is read from one:
+          `day.format("dd/MM/yyyy")`, `date.parse("07/12/2026", "dd/MM/yyyy")`.
+        * What waits takes a `duration` as well as milliseconds: `thread.sleep(duration.of(seconds: 2))`,
+          `silence_timeout(...)` on a request, an `http_service`, an `@api` client and an `http_client`, and the waits
+          and limits of `retry`. The millisecond forms are unchanged.
+        * A thread is started from a block: `t := thread.start { work(); };`, `thread.start(name: "indexer") { index();
+          }`. A list is worked on in parallel: `scores := files.parallel_map { score(it) };` gives the results in the
+          order of the items, and `parallel_for_each { }` does the same without results. `results := await_all({a, b});`
+          waits for several background results.
+        * A CSV file is read straight into objects and written from them: `people := csv.read<person>(new
+          file("people.csv"));`, `csv.write(new file("adults.csv"), people.filter { it.age >= 18 });`. The header row
+          names the fields. `csv.rows(f)` gives the rows for a loop, `row["name"]` the field under a header and `row[0]`
+          the field at a position. The settings are given by name: `csv.rows(f, separator: ';', trim: true)`.
+        * A database row is indexed the same way: `row["name"]`, `row[0]`. SQL values are read with `integer()` (a whole
+          number, exact) and `float()` (a number with a fraction): `count := db.sql("select count(*) from
+          users").integer();`, `price := row.float("price");`. `number()` and `whole()` are gone with their `_at`,
+          `maybe_` and `_or` forms, which are now `integer_at`, `float_at`, `maybe_integer`, `maybe_float`,
+          `integer_or`, `float_or`.
+        * `statistics` takes a `list<long>` or `list<double>` as well as a `double[]`: `statistics.median(nums)`.
+          `rand_pick` and `rand_shuffle` take any array or list and give back the item's own type: `c :=
+          rand_pick(cards);` (`rand_pick_object` and `rand_shuffle_objects` are gone).
+        * One companion for every annotation that wraps a call: `name_()`. `@cached`, `@retry` and `@async` no longer
+          write a function each; a function with any of them gets `<name>_`, which does what all of them say, in the
+          order they are written - the top one outermost: `@cached(timeout: 60000) @retry(times: 3) def find_user(name:
+          string) : user`, then `store.find_user_("ann")` looks in the cache and on a miss tries up to three times.
+          `find_user("ann")` stays the function as written. The comment on the companion lists the annotations in that
+          order, for completion and hover. What does not fit is an error of the build at the function: an annotation
+          that changes the result type (`@async`) anywhere but on top, a class with a `<name>_` of its own, an interface
+          nothing implements.
+        * `@wraps` in front of an annotation makes it one of them (`@wraps annotation timed on function`): its generator
+          writes one layer with `function.layer<timed>(target)` of std.generate - the layer's head, its comment and the
+          call of what comes next - and it works beside the library's wherever a program writes it. `@changes_result`
+          beside it is for a layer that gives another result type. A generator can read a function's annotations as they
+          are written, in order: `function.written_annotations`.
+        * `@retry` in front of a function: its companion tries the call again when it throws: `@retry(times: 3, backoff:
+          100) def fetch_report(day: date) : report`, then `source.fetch_report_(today)`. `on: { http_exception }` tries
+          again for those exceptions only. Nothing is imported to write it.
+        * `@cached` in front of a function: its companion keeps the result for the same arguments: `@cached(timeout:
+          60000) def find_user(name: string) : user`. `timeout` is how long a cache is good for, in milliseconds: when
+          it is over the cache is closed and an empty one takes its place; without it the cache lasts as long as the
+          object. The results are kept by a `cache_store<t>` (`store`, `retrieve`, `close`): `default_cache_store` in
+          memory unless `store:` names a class of the program's own. An argument is a number, a bool, a string or an
+          object of a `@data` class. (`import (std.cache.cached)`.)
+        * `@async` is an annotation of `std` itself and goes in front of any function: its companion runs the call on a
+          coroutine and returns at once with a deferred (a job for a function that gives nothing): `@async def
+          build(day: date) : report`, then `d := source.build_(today); ... d.await()`. It is written above `@cached` and
+          `@retry`. Nothing is imported to write it. On a route of a `@server`, and in an interface without `@api`, it
+          is still an error of the build.
+        * std.net.api: the client's function without waiting is `<name>_` (it was `<name>_async`):
+          `client.user_("octocat")` gives the deferred. `@cached` and `@retry` go below `@async` in an `@api` interface
+          and the client's companion does all three.
+        * std.ipc: what `start()` and `pool(n)` of a `@child_process` class give back no longer has an `_async` form of
+          every function. A function with `@async` in front has its companion there - `worker.add_(4, 5)` gives the
+          deferred - and `@async` in front of the class gives every public function one. `@cached` and `@retry` work on
+          the calls to the child the same way.
+        * `@jobs` in front of a class makes scheduled jobs of its functions: `@cron("0 0 3 * * *") def backup()`,
+          `@every(60000) def heartbeat()`; the class gets `start()`, `stop()` and `schedule_on(scheduler)`. (`import
+          (std.schedule.jobs)`.)
+        * The two-number `retry(times, wait)` of `http_service` and of an `@api` client is gone:
+          `retry(retry.times(n).exponential(wait, 2, 0))` is the one way.
+    # Virtual machine
+        * The VM's JSON reader and writer take a whole number as a 64-bit whole number, for a field, a list and a parsed
+          value (the library entry above).
+    # Tools
+        * The CLion plugin (0.5.23) understands default values, arguments given by name, `...` parameters and `in` /
+          `!in`: parameter info shows defaults and follows the name being typed, `name:` is offered inside a call, hints
+          skip named arguments, hover and the structure view show the declaration as written.
+
+    runtime version: 4.1.9r21
+    compiler version: 0.8.0
+    debugger (sdb) version: 0.3.4
+
 ##### Version 0.7.16 (December 18, 2026)
     # Virtual machine
         * A long-running program takes far less memory from the system. The object heap used to hold on to pages that

@@ -43,7 +43,7 @@ tests "suite.library.time.calendar" {
 
     // February 2024 started on a Thursday and had 29 days
     tests "february_2024" {
-        grid : double[];
+        grid : long[];
         before_each { grid = calendar.month_grid(2024, 2, day_of_week.monday); }
 
         test "the grid has 6 rows of 7" { expect(sizeof(grid)).should_be(42); }
@@ -61,7 +61,7 @@ tests "suite.library.time.calendar" {
 
     // the same month with weeks starting on Sunday
     tests "february_2024_sunday_first" {
-        grid : double[];
+        grid : long[];
         before_each { grid = calendar.month_grid(2024, 2, day_of_week.sunday); }
 
         test "the cells" {
@@ -74,7 +74,7 @@ tests "suite.library.time.calendar" {
 
     // November 2026 starts on a Sunday: with Monday first it needs six rows
     tests "november_2026" {
-        grid : double[];
+        grid : long[];
         before_each { grid = calendar.month_grid(2026, 11, day_of_week.monday); }
 
         test "the cells" {
@@ -87,7 +87,7 @@ tests "suite.library.time.calendar" {
 
     // February 2021 started on a Monday: exactly four rows
     tests "february_2021" {
-        grid : double[];
+        grid : long[];
         before_each { grid = calendar.month_grid(2021, 2, day_of_week.monday); }
 
         test "the 1st in the first cell" { expect(grid[0]).should_be(1); }
@@ -96,7 +96,7 @@ tests "suite.library.time.calendar" {
     }
 
     test "a 31 day month fills 31 cells" {
-        grid : double[] = calendar.month_grid(2023, 10, day_of_week.saturday);
+        grid : long[] = calendar.month_grid(2023, 10, day_of_week.saturday);
         filled : double = 0;
         for(i : double = 0; i < 42; i++) {
             if(grid[i] != 0) {
@@ -225,7 +225,6 @@ tests "suite.library.time.calendar" {
     }
 
     test "Easter before 1583 throws" { expect_throws<date_time_exception>() { calendar.easter(1582); }; }
-    test "a fractional year throws" { expect_throws<date_time_exception>() { calendar.orthodox_easter(2024.5); }; }
 
     // ================= business days =================
 

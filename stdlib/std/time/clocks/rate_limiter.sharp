@@ -32,18 +32,18 @@ mod std.time;
 class rate_limiter {
     private source : clock;
     /** bucket size: the most permits that can be saved up */
-    private capacity : double = 1;
+    private capacity : long = 1;
     /** time for one permit to come back: window / permits */
     private drip_interval : duration;
     /** whole permits in the bucket right now (as of `refilled_at`) */
-    private tokens : double = 0;
+    private tokens : long = 0;
     /** dripping has been accounted for up to this moment */
     private refilled_at : instant;
     /**
      * drip_interval in nanoseconds, when that is short enough (under about 46 days) for plain numbers to
      * count with exactly; 0 otherwise. refill() then does without duration objects.
      */
-    private drip_nanos : double = 0;
+    private drip_nanos : long = 0;
 
     /**
      * At most `permits` per `window`, on the system clock. Starts full.
@@ -51,19 +51,19 @@ class rate_limiter {
      *         least 1, or `window` is not longer than zero, or the window is
      *         so short that one permit would take less than a nanosecond
      */
-    rate_limiter(permits: double, window: duration) {
+    rate_limiter(permits: long, window: duration) {
         setup(permits, window, system_clock.instance);
     }
 
     /** as above, reading the time from `time_source` */
-    rate_limiter(permits: double, window: duration, time_source: clock) {
+    rate_limiter(permits: long, window: duration, time_source: clock) {
         setup(permits, window, time_source);
     }
 
-    private def setup(permits: double, window: duration, time_source: clock) {
-        if(permits < 1 || !time_math.is_whole(permits)) {
+    private def setup(permits: long, window: duration, time_source: clock) {
+        if(permits < 1) {
             throw new date_time_exception("permits must be a whole number of at least 1 but was "
-                + time_math.number_text(permits));
+                + time_math.whole_text(permits));
         }
         if(!window.is_positive()) {
             throw new date_time_exception("the window of a rate limiter must be longer than zero");
@@ -95,13 +95,13 @@ class rate_limiter {
         }
         if(drip_nanos > 0) {
             // the usual windows: plain numbers (below 4,000,000 s = 4 * 10^15 ns every product stays exact)
-            seconds : double = now.epoch_second() - refilled_at.epoch_second();
+            seconds : long = now.epoch_second() - refilled_at.epoch_second();
             if(seconds >= 0 && seconds < 4000000) {
-                gone : double = seconds * 1000000000 + (now.nano() - refilled_at.nano());
+                gone : long = seconds * 1000000000 + (now.nano() - refilled_at.nano());
                 if(gone <= 0) {
                     return;
                 }
-                whole : double = time_math.trunc(gone / drip_nanos);
+                whole : long = gone / drip_nanos;
                 if(whole * drip_nanos > gone) {
                     whole--;
                 } else if((whole + 1) * drip_nanos <= gone) {
@@ -124,7 +124,7 @@ class rate_limiter {
         if(!elapsed.is_positive()) {
             return;                         // the clock stood still or went back: nothing to add
         }
-        intervals : double = whole_intervals(elapsed);
+        intervals : long = whole_intervals(elapsed);
         if(intervals <= 0) {
             return;
         }
@@ -143,8 +143,8 @@ class rate_limiter {
      * The estimate from fractional seconds can be off by one near a
      * boundary, so it is corrected by exact duration comparison.
      */
-    private def whole_intervals(elapsed: duration): double {
-        estimate : double = time_math.trunc(elapsed.to_fractional_seconds() / drip_interval.to_fractional_seconds());
+    private def whole_intervals(elapsed: duration): long {
+        estimate : long = (elapsed.to_fractional_seconds() / drip_interval.to_fractional_seconds()) as long;
         if(estimate > capacity) {
             return capacity;
         }
@@ -173,7 +173,7 @@ class rate_limiter {
      * nothing); returns true when it did.
      * @throws date_time_exception when `count` is not a whole number in 1 .. the bucket size
      */
-    def try_acquire(count: double): bool {
+    def try_acquire(count: long): bool {
         time_math.check_range("permit count", count, 1, capacity);
         refill();
         if(tokens < count) {
@@ -184,13 +184,13 @@ class rate_limiter {
     }
 
     /** how many permits could be taken right now: 0 .. the bucket size */
-    def available(): double {
+    def available(): long {
         refill();
         return tokens;
     }
 
     /** the most permits that can be saved up (the `permits` the limiter was created with) */
-    def permits_per_window(): double {
+    def permits_per_window(): long {
         return capacity;
     }
 
@@ -209,7 +209,7 @@ class rate_limiter {
      * when they are available now.
      * @throws date_time_exception when `count` is not a whole number in 1 .. the bucket size
      */
-    def time_until_available(count: double): duration {
+    def time_until_available(count: long): duration {
         time_math.check_range("permit count", count, 1, capacity);
         refill();
         if(tokens >= count) {

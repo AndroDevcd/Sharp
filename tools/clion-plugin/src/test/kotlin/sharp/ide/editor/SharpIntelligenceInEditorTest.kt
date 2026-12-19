@@ -430,4 +430,35 @@ class SharpIntelligenceInEditorTest : BasePlatformTestCase() {
         assertEquals(0, SharpGotoClassContributor().getNames(project, true).size)
         assertEquals(0, SharpGotoSymbolContributor().getNames(project, true).size)
     }
+
+    // ---------------------------------------------------------------- arguments given by name
+
+    fun testChoosingAParameterOfTheCallWritesItsNameAndAColon() {
+        open(typed("names.insert(1, el"))
+        myFixture.complete(CompletionType.BASIC)
+        val named = myFixture.lookup.items.first { item ->
+            val presentation = com.intellij.codeInsight.lookup.LookupElementPresentation()
+            item.renderElement(presentation)
+            presentation.itemText == "element:"
+        }
+        myFixture.lookup.currentItem = named
+        myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
+        val text = myFixture.editor.document.text
+        assertTrue(text, text.contains("names.insert(1, element: \n"))
+        assertEquals("the caret is where the value goes", text.indexOf("names.insert(1, element: ") + "names.insert(1, element: ".length, myFixture.editor.caretModel.offset)
+    }
+
+    fun testParameterInfoFollowsTheNameOfAnArgument() {
+        open(typed("names.insert(element: "))
+        val handler = SharpParameterInfoHandler()
+        val create = MockCreateParameterInfoContext(myFixture.editor, myFixture.file)
+        val owner = handler.findElementForParameterInfo(create)!!
+        val update = MockUpdateParameterInfoContext(myFixture.editor, myFixture.file, create.itemsToShow)
+        handler.updateParameterInfo(owner, update)
+        assertEquals("the argument is the first", 0, update.currentParameter)
+        val ui = MockParameterInfoUIContext(owner)
+        ui.currentParameterIndex = update.currentParameter
+        handler.updateUI(create.itemsToShow!![0] as sharp.ide.completion.ParameterHint, ui)
+        assertEquals("... its parameter the second", "element: string", ui.text!!.substring(ui.highlightStart, ui.highlightEnd))
+    }
 }

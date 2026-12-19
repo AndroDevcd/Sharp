@@ -18,12 +18,8 @@ import (
  *   The runtime has no monotonic clock, so elapsed times measured with it
  *   (`stopwatch`, measure_time) can occasionally be wrong by the size of
  *   such a correction, or even negative.
- * - The reading is one whole number of nanoseconds, about 1.7e18. A `double`
- *   holds whole numbers exactly only up to 2^53: up there neighbouring
- *   `double` values are 256 ns apart. `now()` therefore splits the reading
- *   into whole seconds and nanoseconds while it still is a whole number
- *   (see below), and nothing is lost; `nanos()`, which gives it as one
- *   `double`, is only good to about a quarter of a microsecond.
+ * - The reading is one whole number of nanoseconds, about 1.7e18; `now()`
+ *   splits it into whole seconds and nanoseconds.
  *
  * There is one shared object: `system_clock.instance`.
  */
@@ -34,10 +30,9 @@ class system_clock : clock {
     /**
      * The current moment.
      *
-     * The split is made in whole numbers: `reading % 1e9` is the exact
-     * nanosecond-of-second of the reading, and `reading - that` is an exact
-     * multiple of 1e9 which divides without a fraction. No intermediate
-     * value is rounded.
+     * The split is made in whole numbers: `reading % 1e9` is the
+     * nanosecond-of-second of the reading, and `reading - that` is a
+     * multiple of 1e9.
      */
     override def now(): instant {
         reading : long = get<time_source>().nanos();          // (the real clock, or a test's: std, time_source)
@@ -46,18 +41,18 @@ class system_clock : clock {
     }
 
     /** milliseconds since 1970-01-01T00:00:00Z right now (the same value as std `utc_mills()`) */
-    def millis(): double {
+    def millis(): long {
         return now().to_epoch_milli();
     }
 
     /** microseconds since 1970-01-01T00:00:00Z right now */
-    def micros(): double {
+    def micros(): long {
         reading : long = get<time_source>().nanos();
         return (reading - reading % 1000) / 1000;
     }
 
-    /** nanoseconds since 1970-01-01T00:00:00Z right now (the same value as std `nano_time()`), good to about 256 of them */
-    def nanos(): double {
+    /** nanoseconds since 1970-01-01T00:00:00Z right now (the same value as std `nano_time()`) */
+    def nanos(): long {
         return get<time_source>().nanos();
     }
 
@@ -82,7 +77,7 @@ class system_clock : clock {
     static const local_daylight_saving : long = 8;
 
     /** one field of the local time right now: `system_clock.local_field(system_clock.local_hour)` */
-    static def local_field(which: long): double {
+    static def local_field(which: long): long {
         return vm.get_os_time(which);
     }
 }

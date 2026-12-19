@@ -58,6 +58,16 @@ def call_function_value(context: analysis_context, callee: bound_expression, arg
         return failed_call(context, node, callee, arguments);
     }
 
+    if(has_named_argument(arguments) == 1) {
+        // E0523: the type of a function value lists types, not names
+        d := problem_over(context, "E0523", called_text(context, callee) + " is a function value: its arguments are given by position", node);
+        d.with_label("its type is `" + type.to_text() + "`, which has no parameter names");
+        d.with_note("a value is given by name to a function that is called by ITS name; a function value has only the types of its parameters");
+        d.with_help("give the values in the order of the type, without names");
+        report(context, d);
+        return failed_call(context, node, callee, arguments);
+    }
+
     converted := new list<bound_expression>();
     failed : long = 0;
     for(i : long = 0; i < arguments.size(); i++) {

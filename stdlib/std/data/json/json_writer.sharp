@@ -132,6 +132,8 @@ class json_writer {
                     buf.append("null");
                 } else if(kind == json_value.kind_bool) {
                     if(v.as_bool()) { buf.append("true"); } else { buf.append("false"); }
+                } else if(kind == json_value.kind_number && v.is_whole_number()) {
+                    write_whole(buf, v.as_long());
                 } else if(kind == json_value.kind_number) {
                     number : double = v.as_number();
                     if(number - number != 0) {
@@ -196,6 +198,27 @@ class json_writer {
         if(indent > 0) {
             buf.append_char('\n');
             buf.append_repeated(' ', depth * indent);
+        }
+    }
+
+    /** append a whole number as its digits, every one of them */
+    static def write_whole(buf: char_buffer, whole: long) {
+        if(whole < 0) {
+            buf.append_char('-');
+            // (the lowest `long` has no positive twin: its first digit is taken off before the sign is)
+            if(whole < 0 - 9223372036854775807) {
+                buf.append("9223372036854775808");
+                return;
+            }
+            whole = 0 - whole;
+        }
+        divisor : long = 1;
+        while(whole / divisor >= 10) {
+            divisor = divisor * 10;
+        }
+        while(divisor > 0) {
+            buf.append_char(('0' + (whole / divisor) % 10) as char);
+            divisor = divisor / 10;
         }
     }
 

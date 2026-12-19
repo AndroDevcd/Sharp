@@ -67,7 +67,7 @@ class sql_cas_backend : rate_cas_backend {
             row := db.sql("select v, version from shared_values where k = ? and expires > ?").with(key).with(now).first_row();
             old : string? = null;
             version : long = 0;
-            if(row != null) { old = row!!.text("v"); version = row!!.whole("version"); }
+            if(row != null) { old = row!!.text("v"); version = row!!.integer("version"); }
             made : string = change(old);
             changed : long = 0;
             if(row == null) {
@@ -1240,7 +1240,7 @@ class immortal_backend : rate_counter_backend {
     override def add(key: string, delta: long, ttl_ms: long) : long {
         total : long = 0;
         lock(self) {
-            total = counters.at_or_default(key, 0) + delta;
+            total = counters.get_or(key, 0) + delta;
             counters.put(key, total);
         }
         return total;
@@ -1248,7 +1248,7 @@ class immortal_backend : rate_counter_backend {
 
     override def read(key: string) : long {
         total : long = 0;
-        lock(self) { total = counters.at_or_default(key, 0); }
+        lock(self) { total = counters.get_or(key, 0); }
         return total;
     }
 

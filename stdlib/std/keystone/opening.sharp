@@ -102,9 +102,9 @@ class keystone_opening {
     private static def make_ready(db: sqlite, path: string, plan: keystone_plan) {
         db.run("pragma foreign_keys = off");                    // (not while a transaction is open: so it is said here)
         if(plan.wal && path != ":memory:") { db.run("pragma journal_mode = wal"); }
-        stored_version : long = db.sql("pragma user_version").first_row()!!.whole_at(0);
+        stored_version : long = db.sql("pragma user_version").first_row()!!.integer_at(0);
         stored_identity : string? = read_identity(db);
-        tables : long = db.sql("select count(*) from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + MASTER + "'").first_row()!!.whole_at(0);
+        tables : long = db.sql("select count(*) from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + MASTER + "'").first_row()!!.integer_at(0);
         identity : string = plan.shape.identity();
         if(stored_version == 0 && stored_identity == null && tables == 0) {
             create(db, plan, identity);
@@ -290,9 +290,9 @@ class keystone_text {
                 is_read : bool = opcode == "OpenRead";
                 is_write : bool = opcode == "OpenWrite";
                 if(!is_read && !is_write) { continue; }
-                page : long = plan.at(i).whole("p2");
+                page : long = plan.at(i).integer("p2");
                 for(k : long = 0; k < pages.size(); k++) {
-                    if(pages.at(k).whole_at(0) != page) { continue; }
+                    if(pages.at(k).integer_at(0) != page) { continue; }
                     table : string = pages.at(k).text_at(1);
                     if(is_write) { add_once(writing, table); }
                     if(is_read) { add_once(reading, table); }

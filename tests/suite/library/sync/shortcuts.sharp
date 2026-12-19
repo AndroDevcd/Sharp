@@ -1,0 +1,156 @@
+mod suite.library.sync.shortcuts;
+
+import (
+    std.testing,
+    std.io,
+    std.io.coroutines,
+    std.sync,
+    std.time
+)
+
+/**
+ * The short forms of threads and coroutines: thread.start { }, thread.sleep(duration),
+ * await_all({a, b}), parallel_map { } and parallel_for_each { } on a list.
+ *
+ * Only what holds for every schedule is asserted: what is there after a join.
+ */
+
+tests "suite.library.sync.shortcuts" {
+
+    test "thread.start runs a block on a thread of its own, with a name and daemon as options" {
+        hits := new atomic_int();
+        seen := new list<string>();
+
+        t := thread.start { hits.add(5); };
+        t.join();
+        expect(hits.read()).named("the block ran and saw the variable around it").should_be(5);
+        expect(t.get_name()).named("the name when none is given").should_be("thread");
+        expect_false(t.is_daemon(), "not a daemon when not asked");
+        expect(t.get_exit_code()).named("the exit code of a block that came to its end").should_be(0);
+
+        w := thread.start(name: "indexer") { lock(seen) { seen.add(thread.current().get_name()); } };
+        w.join();
+        expect(w.get_name()).named("the name given").should_be("indexer");
+        expect(seen.at(0)).named("the block runs on the thread that was made").should_be("indexer");
+
+        d := thread.start(name: "helper", daemon: true) { hits.add(1); };
+        d.join();
+        expect(d.is_daemon(), "daemon: true");
+        expect(hits.read()).named("the daemon's block ran").should_be(6);
+
+        old := new thread("long form", { args: object[] -> (int) hits.add(10); return 3; });
+        old.start();
+        old.join();
+        expect(old.get_exit_code()).named("the constructor and start() work as before").should_be(3);
+        expect(hits.read()).named("the long form ran").should_be(16);
+    }
+
+    test "thread.sleep takes a duration" {
+        clock := test_time();
+        thread.sleep(duration.of_seconds(2));
+        thread.sleep(250);
+        expect(clock.sleeps().size()).named("both forms are written down by a test's time").should_be(2);
+        expect(clock.sleeps().at(0)).named("two seconds are 2000 milliseconds").should_be(2000);
+        expect(clock.sleeps().at(1)).named("the milliseconds form is as it was").should_be(250);
+    }
+
+    test "await_all as a plain function gives the results in the order of the deferreds" {
+        run_blocking({ ->
+            a := deferred { delay(5); return 1 as long; };
+            b := deferred { return 2 as long; };
+            results := await_all({a, b});
+            expect(results.size()).named("one result for each").should_be(2);
+            expect(results.at(0)).named("the first deferred's, though it finished last").should_be(1);
+            expect(results.at(1)).named("the second deferred's").should_be(2);
+
+            ana := deferred { return "ana"; };
+            ben := deferred { return "ben"; };
+            expect(await_all({ana, ben}).at(1)).named("another type, worked out the same way").should_be("ben");
+        });
+    }
+
+    test "parallel_map runs the block for every item and keeps the order of the items" {
+        words := new list<string>();
+        for(i : long = 0; i < 200; i++) { words.add("w" + i); }
+
+        lengths := words.parallel_map { it.size() };
+        marked := words.parallel_map { it + "!" };
+        expect(lengths.size()).named("one result for each item").should_be(200);
+        expect(lengths.at(0)).named("the first item's result is first").should_be(2);
+        expect(lengths.at(199)).named("the last item's result is last").should_be(4);
+        expect(marked.at(7)).named("the result's type comes from the block").should_be("w7!");
+        expect(new list<string>().parallel_map { it.size() }.size()).named("an empty list gives an empty list").should_be(0);
+
+        run_blocking({ ->
+            inside := words.parallel_map { it.size() };
+            expect(inside.at(150)).named("called inside a coroutine").should_be(4);
+        });
+    }
+
+    test "parallel_map throws a block's exception after the others have finished" {
+        numbers := new list<long>();
+        for(i : long = 0; i < 50; i++) { numbers.add(i); }
+        finished := new atomic_int();
+        message := "";
+
+        try {
+            numbers.parallel_map {
+                if(it == 3 || it == 40) { throw new illegal_state_exception("item " + it); }
+                delay(2);
+                finished.increment();
+                return it;
+            };
+        } catch(e: illegal_state_exception) {
+            message = e.get_message();
+        }
+        expect(message).named("the exception of the first item that failed").should_be("item 3");
+        expect(finished.read()).named("every other block had finished by then").should_be(48);
+    }
+
+    test "a caller cancelled while parallel_map waits takes the unfinished blocks with it" {
+        numbers := new list<long>();
+        for(i : long = 0; i < 8; i++) { numbers.add(i); }
+        started := new atomic_int();
+        reached_end := new atomic_int();
+        came_back := new atomic_int();
+
+        run_blocking({ ->
+            caller := launch_on(dispatchers.default_pool(), { ->
+                numbers.parallel_map {
+                    started.increment();
+                    delay(1000000);
+                    reached_end.increment();
+                    return it;
+                };
+                came_back.increment();
+            });
+            while(started.read() < 8) { delay(1); }
+            caller.cancel_and_join();
+            expect(caller.is_cancelled(), "the caller ended as cancelled");
+        });
+        delay(20);
+        expect(came_back.read()).named("parallel_map threw instead of coming back").should_be(0);
+        expect(reached_end.read()).named("no block went on after its wait").should_be(0);
+    }
+
+    test "parallel_for_each runs the block for every item and waits for all of them" {
+        numbers := new list<long>();
+        for(i : long = 0; i < 300; i++) { numbers.add(i); }
+        total := new atomic_int();
+        message := "";
+
+        numbers.parallel_for_each { total.add(it); };
+        expect(total.read()).named("every item was handled before it came back").should_be(44850);
+
+        try {
+            numbers.parallel_for_each {
+                if(it == 9) { throw new illegal_state_exception("nine"); }
+                total.add(1);
+            };
+        } catch(e: illegal_state_exception) {
+            message = e.get_message();
+        }
+        expect(message).named("a block's exception is thrown by the call").should_be("nine");
+        expect(total.read()).named("after the other blocks have finished").should_be(44850 + 299);
+    }
+}

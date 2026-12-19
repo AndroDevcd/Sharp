@@ -1,0 +1,146 @@
+mod suite.library.misc2.wrapping_annotations;
+
+import ( std.testing, std.cache.cached, std.json, std.net, std.net.api )
+
+/**
+ * Annotations that wrap a call (`@wraps`: @cached, @retry, @async) add to ONE
+ * companion, `<name>_`, which does what all of them say in the order they are
+ * written - the top one outermost. `<name>` stays the function as written.
+ */
+
+/** a store that counts how often it is looked in */
+class looked_store base cache_store<long> {
+    static looks : long = 0;
+    private kept := new hash_map<string, long>();
+
+    override def store(key: string, value: long) { kept.put(key, value); }
+    override def retrieve(key: string) : long? { looks = looks + 1; return kept.at(key); }
+    override def close() { }
+}
+
+class prices {
+    calls : long = 0;
+    fails : long = 0;
+
+    @cached(store: looked_store)
+    @retry(times: 3, backoff: 1)
+    def cache_outside(n: long) : long { return work(n); }
+
+    @retry(times: 3, backoff: 1)
+    @cached(store: looked_store)
+    def retry_outside(n: long) : long { return work(n); }
+
+    @cached
+    @retry(times: 2, backoff: 1)
+    static def shared(n: long) : long {
+        shared_calls = shared_calls + 1;
+        if(shared_calls == 1) { throw new illegal_state_exception("not yet"); }
+        return n + 1;
+    }
+    static shared_calls : long = 0;
+
+    @async
+    @cached
+    @retry(times: 3, backoff: 1)
+    def later(n: long) : long { return work(n); }
+
+    private def work(n: long) : long {
+        calls = calls + 1;
+        if(calls <= fails) { throw new illegal_state_exception("not yet"); }
+        return n * 10;
+    }
+}
+
+outside_calls : long = 0;
+
+@cached
+@retry(times: 2, backoff: 1)
+def outside(n: long) : long {
+    outside_calls = outside_calls + 1;
+    if(outside_calls == 1) { throw new illegal_state_exception("not yet"); }
+    return n + 100;
+}
+
+@json
+class quote {
+    price : long = 0;
+}
+
+@api(base_url: "https://quotes.example.com")
+interface quotes {
+    @async
+    @cached
+    @retry(times: 3, backoff: 1)
+    @GET("/quotes/{name}")
+    def quote_of(name: string) : quote;
+}
+
+tests "suite.library.misc2.wrapping_annotations" {
+    made : prices;
+
+    before_each {
+        made = new prices();
+        looked_store.looks = 0;
+    }
+
+    test "@cached above @retry: a miss is tried again, what the tries give is kept, a hit calls nothing" {
+        made.fails = 2;
+        expect(made.cache_outside_(4)).named("two tries failed, the third answered").should_be(40);
+        expect(made.calls).should_be(3);
+        expect(looked_store.looks).named("the cache was looked in once, before the tries").should_be(1);
+        expect(made.cache_outside_(4)).named("the second call is a hit").should_be(40);
+        expect(made.calls).named("... and tried nothing").should_be(3);
+    }
+
+    test "@retry above @cached: every try looks in the cache" {
+        made.fails = 2;
+        expect(made.retry_outside_(4)).should_be(40);
+        expect(made.calls).should_be(3);
+        expect(looked_store.looks).named("once for each try").should_be(3);
+    }
+
+    test "the function itself is as written, whatever is in front of it" {
+        made.fails = 1;
+        expect_throws<illegal_state_exception>() { made.cache_outside(4); };
+        made.cache_outside(4);
+        made.cache_outside(4);
+        expect(made.calls).named("one try each, and nothing kept").should_be(3);
+        expect(looked_store.looks).should_be(0);
+    }
+
+    test "a static function and a function outside a class have their layers too" {
+        prices.shared_calls = 0;
+        expect(prices.shared_(1)).should_be(2);
+        expect(prices.shared_(1)).should_be(2);
+        expect(prices.shared_calls).named("a failed try, the one that answered, then the cache").should_be(2);
+        outside_calls = 0;
+        expect(outside_(1)).should_be(101);
+        expect(outside_(1)).should_be(101);
+        expect(outside_calls).should_be(2);
+    }
+
+    test "@async on top: the companion gives a deferred, and the rest runs on the coroutine" {
+        made.fails = 1;
+        asked := made.later_(7);
+        expect(asked.await()).should_be(70);
+        expect(made.later_(7).await()).named("from the cache").should_be(70);
+        expect(made.calls).named("one failed try, one that answered").should_be(2);
+    }
+
+    test "in an @api interface the client's companion has every layer" {
+        net := test_network();
+        far := net.server("https://quotes.example.com");
+        asked : long = 0;
+        far.GET("/quotes/{name}") {
+            asked = asked + 1;
+            if(asked == 1) { it.respond.status(500).text("broken"); }
+            else { it.respond.text("{\"price\": 12}"); }
+        };
+        client := new quotes_api();
+        expect(client.quote_of_("oak").await().price).named("the first request failed, the second answered").should_be(12);
+        expect(client.quote_of_("oak").await().price).named("from the cache").should_be(12);
+        expect(asked).named("two requests in all").should_be(2);
+        expect(client.quote_of("oak").price).named("the function itself: one plain request").should_be(12);
+        expect(asked).should_be(3);
+    }
+}

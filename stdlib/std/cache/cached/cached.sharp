@@ -1,0 +1,224 @@
+mod std.cache.cached;
+
+import ( std.generate, std.reflect, std.data_class )
+
+/**
+ * `@cached` IN FRONT OF A FUNCTION: ITS COMPANION REMEMBERS ITS RESULTS
+ *
+ *      import ( std.cache.cached )
+ *
+ *      class user_store {
+ *          @cached(timeout: 60000)
+ *          def find_user(name: string) : user { return db.sql("select * from users where name = ?").with(name).first<user>()!!; }
+ *      }
+ *
+ *      u := store.find_user_("ann");           the companion: from the cache, or find_user("ann") once and kept
+ *      v := store.find_user("ann");            the function as written: always runs
+ *
+ * `@cached` is a WRAPPING annotation (std: wraps_annotation.sharp): it adds
+ * to the function's companion, `<name>_`, which has the same parameters and
+ * result. The function itself is not changed. A call of the companion makes
+ * a KEY from its arguments, gives back what the cache keeps for that key, and
+ * otherwise calls the function, keeps the result and returns it.
+ *
+ * WITH OTHER WRAPPING ANNOTATIONS the companion does what all of them say, in
+ * the order they are written - the top one outermost. `@cached` belongs ABOVE
+ * `@retry`: the cache is looked in first, and only a miss is tried (and tried
+ * again); what the tries finally give is kept.
+ *
+ *      @cached(timeout: 60000)
+ *      @retry(times: 3)
+ *      def find_user(name: string) : user { ... }
+ *
+ * THE TIMEOUT is the one setting: how long a cache is good for, in
+ * milliseconds. The first result kept opens a window of that length; until
+ * it is over every call reads the cache (and adds what is new to it). The
+ * first call after it is over closes the cache and starts an empty one, with
+ * a window of its own - so everything kept in a window goes together.
+ * `@cached` alone, or `timeout: 0`: the cache is good for as long as the
+ * object that has the function.
+ *
+ * THE KEY is text made from the arguments, in order. An argument is a
+ * number, a `bool`, a `string`, or an object of a class marked `@data`
+ * (its text names every field: std.data_class). Any other class is an error
+ * of the build - make it `@data`, or pass the value that identifies it
+ * (`customer.id`): two objects that mean the same customer must give the
+ * same key, and only the class can say when they do.
+ *
+ * WHERE THE VALUES ARE KEPT is a class, `cache_store<t>` for the function's
+ * result type t: `default_cache_store`, in memory, unless `store:` names one
+ * of the program's own.
+ *
+ *      class user_disk_cache base cache_store<user> {
+ *          override def store(key: string, value: user) { ... }
+ *          override def retrieve(key: string) : user? { ... }
+ *          override def close() { ... }
+ *      }
+ *
+ *      @cached(timeout: 60000, store: user_disk_cache)
+ *      def find_user(name: string) : user { ... }
+ *
+ * ONE CACHE FOR EACH OBJECT that has the function, kept in a field of it; a
+ * function outside a class has one for the program. Calls from several
+ * threads take turns: the companion holds a lock while it looks, and while
+ * the function runs for a key that is not kept.
+ *
+ * A RESULT THAT MAY BE NULL (`: user?`): null is never kept - `retrieve`
+ * giving null means "not kept" - so the function runs again the next time.
+ */
+@wraps
+annotation cached(timeout: long = 0, store: class_info = default_cache_store<object>) on function
+
+/**
+ * Where `@cached` keeps values: extend it to keep them your own way. It has
+ * a constructor without arguments; a new one is made for each window.
+ *
+ * The three functions have no body here, so every store writes all three.
+ * `close` is called when the store's window is over, before the next store
+ * is made: release what the store holds there (a file, a connection); a
+ * store with nothing to release leaves it empty.
+ */
+class cache_store<t> {
+    /** keep `value` under `key` */
+    def store(key: string, value: t);
+    /** what is kept under `key`; null: nothing is */
+    def retrieve(key: string) : t?;
+    /** the store is done with: its window is over */
+    def close();
+}
+
+/** the store `@cached` uses when none is named: the values in memory, as they are (a plain number as a plain number) */
+class default_cache_store<t> base cache_store<t> {
+    private kept := new hash_map<string, t>();
+
+    override def store(key: string, value: t) { kept.put(key, value); }
+
+    override def retrieve(key: string) : t? { return kept.at(key); }
+
+    override def close() { kept.clear(); }
+}
+
+/**
+ * Writes the `@cached` LAYER of the companion `<name>_` for every function that has `@cached`
+ * (std: wraps_annotation.sharp; std.generate: layers.sharp), and the two fields the layer keeps:
+ * the store and its window. The layer looks in the store; on a miss it runs what comes after it
+ * (`layer.next`: the next layer, or the function) and keeps what that gives.
+ */
+@repeat
+class cached_generator base generator<cached> {
+    override def write(target: declared, code: generated_code) {
+        members := new list<string>();
+        foreach(function in target.functions_with<cached>()) {
+            layer := function.layer<cached>(target);
+            if(layer == null) { continue; }          // (an interface: what is written for it gets the layers)
+            asked : cached = function.find<cached>()!!;
+            if(function.gives_nothing()) {
+                code.error_at(target, function, "has @cached and gives nothing back: there is no result to keep");
+                return;
+            }
+            if(asked.timeout < 0) {
+                code.error_at(target, function, "has @cached(timeout: " + asked.timeout + "): a timeout is 0 (none) or more milliseconds");
+                return;
+            }
+
+            // the key: every argument as text, with its length in front of a text so that no two lists of arguments run together
+            parts := new list<string>();
+            foreach(parameter in function.parameters) {
+                type : declared_type = parameter.type;
+                piece : string = "";
+                if(type.is_array) {
+                    piece = "";
+                } else if(type.is_plain_number() || type.is_bool) {
+                    piece = "\"\" + " + parameter.name;
+                } else if(type.is_text) {
+                    piece = "\"\" + " + parameter.name + ".length() + \":\" + " + parameter.name;
+                } else if(type.is_class_with<data>()) {
+                    piece = parameter.name + ".to_string()!!";
+                }
+                if(piece == "") {
+                    code.error_at(target, parameter, function, "cannot be part of the key @cached makes: it is a `" + type.shown()
+                        + "`. An argument is a number, a bool, a string or an object of a class marked @data; make `" + type.shown()
+                        + "` a @data class, or pass the value that identifies it");
+                    return;
+                }
+                if(type.is_nullable) { piece = "(" + parameter.name + " == null ? \"~\" : " + piece.replace_all(parameter.name + ".", parameter.name + "!!.") + ")"; }
+                parts.add(piece);
+            }
+            key : string = "\"\"";
+            if(parts.size() > 0) { key = join(parts, " + \"|\" + "); }
+
+            // the store: the default one for the result's type, or the class named
+            result : declared_type = function.result!!;
+            kept_type : string = result.plain_source();
+            store_type : string = "std.cache.cached#default_cache_store<" + kept_type + ">";
+            own_store := function.class_of<cached>("store");
+            if(own_store != null && own_store!!.full_name != "std.cache.cached#default_cache_store") {
+                chosen : declared = own_store!!;
+                wanted_base : string = "std.cache.cached#cache_store<" + kept_type + ">";
+                if(chosen.base_class.starts_with("std.cache.cached#cache_store<") && chosen.base_class != wanted_base) {
+                    code.error_at(target, function, "has @cached(store: " + chosen.name + "): `" + chosen.name + "` keeps `"
+                        + chosen.base_class.substring_after("<").remove_suffix(">") + "`, but `" + function.name + "` returns `" + result.shown() + "`");
+                    return;
+                }
+                store_type = chosen.full_name;
+            }
+
+            in_module : bool = target.is_module();
+            store_name : string = target.internal_name(function.name + "_cache");
+            gate_name : string = target.internal_name(function.name + "_cache_window");
+            field_words : string = in_module ? "" : (function.is_static ? "private static " : "private ");
+            head : string = layer!!.head + " : " + result.source;
+
+            keep : string = store_name + "!!.store(__key, __value);";
+            if(result.is_nullable) { keep = "if(__value != null) { " + store_name + "!!.store(__key, __value!!); }"; }
+
+            members.add(`
+                /** the cache of ${function.name}_, and when its window is over (also what its callers take turns on) */
+                $field_words$store_name : $store_type? = null;
+                $field_words$gate_name : std.cache.cached#cache_window = new std.cache.cached#cache_window(${asked.timeout});
+
+                ${layer!!.comment}
+                $head {
+                    __key : std#string = $key;
+                    lock($gate_name) {
+                        if($store_name != null && $gate_name.is_over()) {
+                            $store_name!!.close();
+                            $store_name = null;
+                        }
+                        if($store_name == null) {
+                            $store_name = new $store_type();
+                            $gate_name.open();
+                        }
+                        __kept := $store_name!!.retrieve(__key);
+                        if(__kept != null) { return __kept!!; }
+                        __value := ${layer!!.next};
+                        $keep
+                        return __value;
+                    }
+                }
+            `);
+        }
+        if(members.size() > 0) { code.add_layer(target, generated_code.lines(members)); }
+    }
+}
+
+/**
+ * (What a `@cached` layer keeps beside its store.) The window of a cache:
+ * how long a store is good for, and when the one in use is over. The time is
+ * the library's clock (std: time_source), which a test moves.
+ */
+class cache_window {
+    private timeout : long;
+    private over_at : long = 0;
+
+    /** a window of `timeout` milliseconds; 0: it is never over */
+    cache_window(timeout: long) { self->timeout = timeout; }
+
+    /** a store was just made: its window starts now */
+    def open() { over_at = now() + timeout; }
+
+    /** is the window of the store in use over? */
+    def is_over() : bool { return timeout > 0 && now() >= over_at; }
+
+    private static def now() : long { return get<time_source>().nanos() / 1000000; }
+}

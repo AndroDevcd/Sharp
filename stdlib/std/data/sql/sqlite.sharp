@@ -15,7 +15,7 @@ import ( std.c, std.io, std.reflect, platform )
  *
  *      adults := db.sql("select * from users where age >= ?").with(18).all<user>();    // list<user>
  *      ann := db.sql("select * from users where id = ?").with(id).first<user>();       // user? (null: no such row)
- *      count := db.sql("select count(*) from users").number();
+ *      count := db.sql("select count(*) from users").integer();
  *
  *      db.transaction {                                // all of it, or - when it throws - none of it
  *          db.sql("update users set age = age + 1 where id = ?").with(id).run();
@@ -36,9 +36,10 @@ import ( std.c, std.io, std.reflect, platform )
  * ROWS COME OUT
  *      all<t>() / first<t>()   as objects of a class of yours: a column fills the field of its name
  *                              (`created_at` fills created_at or createdAt), as json fills objects (json.sharp)
- *      rows()                  as sql_row: row.text("name"), row.number("age"), row.is_null("x"), by name or position
+ *      rows()                  as sql_row: row["name"], row.text("name"), row.integer("age"), row.float("price"),
+ *                              row.is_null("x"), by name or position
  *      each { ... }            one row at a time (`it` is the row), for results too large to hold
- *      number() / text()       the first column of the first row
+ *      integer() / float() / text()    the first column of the first row
  *
  * WHAT GOES WRONG - a mistake in the SQL, a constraint, a locked file - is
  * a sql_exception with SQLite's own message.
@@ -296,7 +297,7 @@ class sqlite {
 
     /** is there a table of that name? */
     def has_table(name: string) : bool {
-        return sql("select count(*) from sqlite_master where type = 'table' and name = ?").with(name).number() > 0;
+        return sql("select count(*) from sqlite_master where type = 'table' and name = ?").with(name).integer() > 0;
     }
 }
 
@@ -310,7 +311,8 @@ class sqlite {
  *      first<t>()      the first row as an object of t; null when there is none
  *      first_row()     the first row as an sql_row; null when there is none
  *      each { }        the block once per row (`it` is the row)
- *      number()        the first column of the first row as a number (0 when there is no row)
+ *      integer()       the first column of the first row as a whole number (0 when there is no row)
+ *      float()         ... as a number with a fraction
  *      text()          ... as a text ("" when there is no row)
  */
 class sql_statement {
@@ -517,10 +519,18 @@ class sql_statement {
         return made;
     }
 
-    def number() : double {
+    /** the first column of the first row as a whole number, exact to the last digit: `count(*)`, an id. 0 when there is no row. */
+    def integer() : long {
         row : sql_row? = first_row();
         if(row == null || row!!.size() == 0) { return 0; }
-        return row!!.number_at(0);
+        return row!!.integer_at(0);
+    }
+
+    /** the first column of the first row as a number with a fraction: `avg(price)` is 12.75, not 12. 0 when there is no row. */
+    def float() : double {
+        row : sql_row? = first_row();
+        if(row == null || row!!.size() == 0) { return 0; }
+        return row!!.float_at(0);
     }
 
     def text() : string {
@@ -586,12 +596,15 @@ class sql_value {
 /**
  * ONE ROW of a result: its values by column name or by position (0 = first)
  *
- *      row.text("name")    row.number("age")   row.flag("admin")   row.bytes("photo")   row.is_null("email")
- *      row.text_at(0)      row.number_at(1)    row.size()          row.name_at(0)
+ *      row.text("name")    row.integer("age")   row.float("price")   row.flag("admin")   row.bytes("photo")   row.is_null("email")
+ *      row.text_at(0)      row.integer_at(1)    row.float_at(2)      row.size()          row.name_at(0)
+ *      row["name"]         row[0]               the value as text: what text("name") and text_at(0) give
  *
- * A value is given as what is asked for: number() of a text column reads
- * the number in the text, text() of a number writes it out; of null they
- * give 0 and "". A column that is not in the result is a sql_exception.
+ * integer() is a whole number (a `long`, exact to the last digit), float()
+ * a number with a fraction (a `double`). A value is given as what is asked
+ * for: integer() and float() of a text column read the number in the text,
+ * text() of a number writes it out; of null they give 0 and "". A column
+ * that is not in the result is a sql_exception.
  */
 class sql_row {
     private names : string[];
@@ -626,11 +639,16 @@ class sql_row {
 
     def is_null(name: string) : bool { return cells[find(name)].kind == sql_value.NOTHING; }
     def is_null_at(index: long) : bool { return cell(index).kind == sql_value.NOTHING; }
+    /** `row["name"]`: the value of that column as text, as text(name) */
+    def operator[](name: string) : string { return text_at(find(name)); }
+    /** `row[0]`: the value at that position (0 = the first) as text, as text_at(index) */
+    def operator[](index: long) : string { return text_at(index); }
     def text(name: string) : string { return text_at(find(name)); }
-    def number(name: string) : double { return number_at(find(name)); }
-    /** a whole number, exact to the last digit (what `number` gives is a decimal) */
-    def whole(name: string) : long { return whole_at(find(name)); }
-    def flag(name: string) : bool { return number_at(find(name)) != 0; }
+    /** a number with a fraction (a whole number as the decimal nearest to it: 15 digits or so) */
+    def float(name: string) : double { return float_at(find(name)); }
+    /** a whole number, exact to the last digit; of a number with a fraction, what is in front of the point */
+    def integer(name: string) : long { return integer_at(find(name)); }
+    def flag(name: string) : bool { return float_at(find(name)) != 0; }
     def bytes(name: string) : char[]? { return cells[find(name)].bytes; }
     def bytes_at(index: long) : char[]? { return cell(index).bytes; }
 
@@ -645,7 +663,7 @@ class sql_row {
         return "";
     }
 
-    def whole_at(index: long) : long {
+    def integer_at(index: long) : long {
         value := cell(index);
         if(value.kind == sql_value.WHOLE) { return value.whole; }
         if(value.kind == sql_value.NUMBER) { return value.number as long; }
@@ -656,7 +674,7 @@ class sql_row {
         return 0;
     }
 
-    def number_at(index: long) : double {
+    def float_at(index: long) : double {
         value := cell(index);
         if(value.kind == sql_value.WHOLE || value.kind == sql_value.NUMBER) { return value.number; }
         if(value.kind == sql_value.TEXT && sizeof(value.bytes) > 0) {

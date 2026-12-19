@@ -2060,6 +2060,27 @@ After the winner is known: each argument is wrapped in its conversion; an
 untyped lambda argument gets its parameter and result types from the winning
 parameter and is analysed then (7.14).
 
+**What a block gives back.** Two things are read off a lambda argument
+before it is analysed against its parameter:
+
+- *A type parameter only its result can tell.* `def map<R>(made_of: (T)(R))`
+  called as `people.map { it.name }`: the lambda is analysed with its
+  parameters known and its result left open, and that result is `R`
+  (`type_inference.sharp`: `unify_lambda_results`). The parameters are known
+  from the other arguments or from the class the function belongs to: for a
+  function of `list<person>`, `T` is `person` (`environment_around`).
+- *Which of several functions is meant, when they differ only in what they
+  want back.* `key_of(p, number: (person)(double))` beside
+  `key_of(p, text: (person)(string))`: a waiting lambda fits both, and the
+  first used to be taken. Now what the lambda gives is asked first
+  (`lambdas/lambda_probe.sharp`: the type of the one expression its body is,
+  worked out in a context that is thrown away) and the candidate that wants
+  that back is chosen - exactly that type, else the best conversion
+  (`overloads.sharp`: `chosen_by_lambda_result`). The first candidate stays,
+  as before, whenever that has no single answer: the body is statements or
+  holds another lambda, the candidates give the lambda different things, one
+  of them wants nothing back, or the result suits none or several equally.
+
 **While lambdas are still pending (stage 7).** A lambda argument takes part
 by its number of parameters only. If the candidates that remain after step 2
 differ in what they want from a lambda argument, the call is not decided and
@@ -2114,6 +2135,99 @@ A trailing lambda (`run { ... }`, `repeat(4) { ... }`, `apply(5) { it * 2 }`,
 argument of the call; `run { }` has an `N_ARGUMENTS` with no children.
 
 `module#name(args)`: steps 5, 6, 7 in that module only.
+
+#### 7.7.6 Defaults and named arguments (`overloads/applicability.sharp`: `lay_out`; `expressions/calls/default_values.sharp`)
+
+```
+def pad(text: string, width: long = 8, with: char = '.') : string
+
+pad("a")                    width and with are left to their defaults
+pad("a", 3)
+pad("a", with: '*')         by position first, then by name
+pad(text: "a", width: 2)
+```
+
+**Laying the arguments over the parameters.** A value given by position is
+for the parameter at that position; a named one (`N_NAMED_ARGUMENT`) for the
+parameter of that name; the block behind a call is the value of the LAST
+parameter. After the first named value every value is named (`E0521`). A
+parameter that gets no value must have a default. A function that cannot be
+laid out this way is not a candidate, and the `E0501` note says why: "has no
+parameter named `x`", "is given `x` twice", "needs a value for `x`", or the
+count ("takes 1 to 3 arguments, 4 were given"). Constructors (`new`,
+`-> base(...)`) follow the same rules. Parameters with a default may stand
+anywhere in the list; a call reaches a parameter behind one it leaves out by
+its name.
+
+**Choosing.** The conversions of the arguments are ranked as in 7.6, each
+argument against the parameter it is laid over. Before that, a candidate
+that takes the arguments as they are given comes before one that fills
+parameters in: among the applicable candidates only those that use the
+FEWEST defaults stay. `pick(1)` with `pick(a)` and `pick(a, b = 0)` is the
+first.
+
+**The default.** Any expression. It is worked out when the call runs, each
+time the call leaves the parameter out: `id: long = next()` counts on,
+`into: list<string> = new list<string>()` is a new list each time. The
+compiler analyses it again for each such call, WHERE IT IS WRITTEN: in the
+function's file and class, so it may name what the caller cannot see (a
+private constant). It has no object and no parameters: `self`, instance
+members and the other parameters are not in reach. Its mistakes are reported
+once, at the default, whether or not a call uses it.
+
+**Overrides.** A function that implements another has the defaults of the
+one it implements, parameter by parameter, and writes none of its own
+(`E0522`): which function a call means is decided from the type the program
+wrote, and the default must not change with the object's class.
+
+**The order of the values.** The values of a call are worked out as the
+call is read, left to right: the values that are written, in the order they
+are written, then the defaults of the parameters left out, in the order of
+the parameters. `pad("a", with: f(), width: g())` runs `f()` first, though
+`width` is the earlier parameter. The call node keeps its arguments in the
+order of the parameters and says the order to work them out in beside them
+(`bound_call.evaluation_order`, read by the generator: `add_arguments_in_order`).
+
+**Any number of values: `items: long...`.** The last parameter of a
+function may take any number of values (`N_VARIADIC` under its
+`N_PARAMETER`; `sharp_function.rest_at`). Inside the function it is one
+array, `long[]`; the type written is the type of ONE value, it has no
+default, and there is one such parameter (`E0524`).
+
+```
+def total(first: long, more: long...) : long
+
+total(1)            more is an array of no items
+total(1, 2, 3)      more is { 2, 3 }: the call builds the array
+total(1, some)      some : long[] - ONE array there is handed over as it is
+```
+
+The values from that position on are its items, each converted to the type
+of one (`call_candidate.rest_expanded`, `parameter_type`); the call node gets
+a `bound_array_literal` of them. One array given there is handed over as it
+is when it converts to the parameter's array type - a text literal is text,
+so one item, not an array of characters. A function that takes the values
+as they are comes before one that gathers them (`which(1, 2)` with
+`which(a, b)` and `which(all...)` is the first): gathering counts as one
+parameter filled in. For a generic function the items say what the type
+parameter is as they would for `x := item`: `gathered(1, 2)` is a
+`list<int>`, `gathered("a")` a `list<string>`.
+
+**Not there.** A function value is called by position (`E0523`): its type
+lists types, not names. An annotation's values keep their own rules
+(annotations.md).
+
+#### 7.7.7 `item in holder`, `item !in holder` (`expressions/collections/in_expression.sharp`)
+
+`N_IN` (token: the `in`, or the `!` of `!in`; children: item, holder), parsed
+at the strength of `<` and `>`. It is a call of the holder's `contains` with
+the item, chosen by overload resolution like any call, and `!in` is that call
+under a `!`. A holder without `contains` is asked through `contains_key`, so a
+map answers for its keys under the one name it has for that. A text literal
+on the right is asked as the string it spells. No `contains`: `E0525`; none
+that takes the item: `E0501`. The holder is worked out before the item. The
+`in` of `foreach(x in items)` is that statement's own word and is not this
+operator.
 
 #### 7.7.2 `value.name(args)` and `type.name(args)`
 
@@ -2336,7 +2450,7 @@ the assignment means:
 | array element | the same | the same |
 | property with a setter (7.17) | the setter is called with the converted value | getter, operator, setter |
 | property with a getter only | the value is stored in the field directly - `g.value = 50;` works from anywhere (`properties_getter_only_assignment.sharp` in the suite) | getter, operator, store. (The C++ code generator stops with a fatal error on this form; the meaning follows from the two rows above.) |
-| object index `o[i]` | `o.put(i, value)`, or `operator=` on what `operator[]` returns (7.8.3) | `operator+=` on what `operator[]` returns |
+| object index `o[i]` | `o.put(i, value)`, or `operator=` on what `operator[]` returns (7.8.3) | a NUMBER: read with `operator[]`, stored with the `put` for the same key, object and key worked out once (`index_place`; `++` / `--` too). An object: `operator+=` on what `operator[]` returns |
 | a class-typed target and a value that only fits through the class | 7.5.4: `operator=`, or construct when the target may be null / is an array element | |
 | an OBJECT that an expression gave back, whose class has an `operator=` that takes the value: `title() = "x";` | that `operator=` is called on the object (`string` has none: a string never changes) | its `operator+=`, as for any object |
 | anything else: a call, a literal, `self`, a type, an enum value, the name of a function, `a + b`, a `?.` chain **[D58]**, `(a ?: b)` **[D59]** | `E0711` "cannot be assigned to" | `E0711` |
@@ -3620,6 +3734,11 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0516` | type arguments on a function that is not generic [CO] |
 | `E0517` | a generic function called without its type arguments [CO] |
 | `E0518` | a type argument of a generic function call does not satisfy `T base x` [CO] |
+| `E0521` | a value without a name after a named one: `pad(width: 3, "a")` (7.7.6) [CO] |
+| `E0522` | a default written on a function that implements another: it has the defaults of the one it implements (7.7.6) [CO] |
+| `E0523` | a function value called with a named argument (7.7.6) [CO] |
+| `E0524` | a `name: type...` parameter that is not the last, has a default, or is written with an array type (7.7.6) [CO] |
+| `E0525` | `item in holder` where the holder has no `contains` (nor, a map, `contains_key`) (7.7.7) [CO] |
 | `E0600` | a local declared twice; also two parameters with one name in one list - of a function, a constructor, a function without a body, a lambda (D90) [SF, CP] |
 | `E0602` | `break` outside a loop [SF] |
 | `E0603` | `continue` outside a loop [SF] |
@@ -3768,6 +3887,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1050` | a use of a class, a field or a function marked `@deprecated` (`std#deprecated`); quiet inside what is deprecated itself (`backend/annotations/deprecation.sharp`) [annotations] |
 | `W1047` | test declarations in a file of the project outside its tests folder: they run, but belong there - once per file; files named on the command line have no tests folder and get none [tests] |
 | `W1054` | a whole number the compiler does not know, given without a cast to a narrower whole-number type (`n : int = total;` with `total` a `long`): what does not fit is cut. Quiet for a cast, for what always fits (`x & 0xff`, `x % 100`, `x >> 56`), and in generic code, where one line serves every instance; kind `cast` (`conversions/convert.sharp`) [LR] |
+| `W1055` | a decimal the compiler knows that has a fraction, given without a cast to a whole-number type (`n : long = 2.5;`, `plus_days(1.5)`): the fraction is dropped. Quiet for a cast, for a decimal with nothing behind the point (`2.0`), and in generic code; a code of its own so that it can be made an error; kind `cast` (`conversions/convert.sharp`) [LR] |
 
 ### 9.3 How diagnostics are written
 

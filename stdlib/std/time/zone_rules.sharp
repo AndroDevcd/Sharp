@@ -64,7 +64,7 @@ class zone_rules {
     static def of_fixed(offset: zone_offset) : zone_rules {
         r := new zone_rules();
         r.type_offsets = new zone_offset[] { offset };
-        r.type_seconds = new long[] { offset.total_seconds() as long };
+        r.type_seconds = new long[] { offset.total_seconds() };
         r.type_dst = new long[] { 0 };
         r.type_names = new string[] { offset.to_string()!! };
         r.times = new long[0];
@@ -285,17 +285,17 @@ class zone_rules {
 
     /** the offset from UTC at this moment */
     def offset_at(moment: instant) : zone_offset {
-        return offset_of(code_at(moment.epoch_second() as long));
+        return offset_of(code_at(moment.epoch_second()));
     }
 
     /** the offset at `epoch_second` seconds after 1970-01-01T00:00:00Z */
-    def offset_at_epoch_second(epoch_second: double) : zone_offset {
-        return offset_of(code_at(epoch_second as long));
+    def offset_at_epoch_second(epoch_second: long) : zone_offset {
+        return offset_of(code_at(epoch_second));
     }
 
     /** true when daylight saving (summer time) is in force at this moment */
     def is_daylight_saving(moment: instant) : bool {
-        return is_dst_code(code_at(moment.epoch_second() as long));
+        return is_dst_code(code_at(moment.epoch_second()));
     }
 
     /**
@@ -303,7 +303,7 @@ class zone_rules {
      * there is no saving). Estimated from the closest standard-time period when the moment is in daylight saving.
      */
     def standard_offset(moment: instant) : zone_offset {
-        s : long = moment.epoch_second() as long;
+        s : long = moment.epoch_second();
         code : long = code_at(s);
         if(!is_dst_code(code)) {
             return offset_of(code);
@@ -338,7 +338,7 @@ class zone_rules {
      * world ("IST" is India, Israel and Ireland): never parse them back, use the zone id.
      */
     def abbreviation_at(moment: instant) : string {
-        code : long = code_at(moment.epoch_second() as long);
+        code : long = code_at(moment.epoch_second());
         if(code >= 0) { return type_names[code]; }
         if(code == 0 - 1) { return std_name; }
         return dst_name;
@@ -425,7 +425,7 @@ class zone_rules {
      * are skipped.
      */
     def next_transition(moment: instant) : zone_offset_transition? {
-        s : long = moment.epoch_second() as long;
+        s : long = moment.epoch_second();
         while(true) {
             at : long = next_boundary(s);
             if(at == never) {
@@ -441,7 +441,7 @@ class zone_rules {
 
     /** the last change of offset before `moment`, or null when there is none */
     def previous_transition(moment: instant) : zone_offset_transition? {
-        s : long = moment.epoch_second() as long;
+        s : long = moment.epoch_second();
         if(moment.nano() > 0) {
             s = s + 1;                         // a transition at exactly this second came before the nanoseconds
         }
@@ -461,7 +461,7 @@ class zone_rules {
     /** the changes of offset from `from` (included) up to `to` (excluded), in order; useful for a calendar of the year */
     def transitions_between(from: instant, to: instant) : list<zone_offset_transition> {
         found := new list<zone_offset_transition>();
-        stop : long = to.epoch_second() as long;
+        stop : long = to.epoch_second();
         t : zone_offset_transition? = next_transition(from.minus_seconds(1));
         while(t != null && t!!.epoch_second() < stop) {
             if(t!!.epoch_second() >= from.epoch_second()) {
@@ -511,7 +511,7 @@ class zone_rules {
      * not exist (the clocks jumped over it), two when it happens twice (the clocks went back), else one.
      */
     def valid_offsets(wall: date_time) : list<zone_offset> {
-        local_seconds : long = wall.to_epoch_second(zone_offset.utc) as long;
+        local_seconds : long = wall.to_epoch_second(zone_offset.utc);
         all : list<long> = candidates(local_seconds);
         result := new list<zone_offset>();
         seen := new list<long>();
@@ -536,7 +536,7 @@ class zone_rules {
      * exists twice). Null for an ordinary local time.
      */
     def transition_at(wall: date_time) : zone_offset_transition? {
-        local_seconds : long = wall.to_epoch_second(zone_offset.utc) as long;
+        local_seconds : long = wall.to_epoch_second(zone_offset.utc);
         s : long = local_seconds - 129600;
         high : long = local_seconds + 129600;
         while(true) {

@@ -28,6 +28,12 @@ def number_names() : list<string> {
     return names;
 }
 
+/** what a list of a class holds, for rand_pick and rand_shuffle */
+class picked_person {
+    name : string = "";
+    picked_person(name: string) { self->name = name; }
+}
+
 tests "suite.library.math.random" {
     tests "sequences" {
         // xorshift32 from seed 1: the published first outputs
@@ -159,12 +165,28 @@ tests "suite.library.math.random" {
             expect(cards[9]).named("last").should_be(0);
         }
 
-        test "shuffle_objects" {
+        test "shuffle takes any type: the same seed moves the same places" {
             words := numbered_words();
-            new seeded_random(42).shuffle_objects(words);
-            expect(words[0]).named("first").should_be("w7");
-            expect(words[1]).named("second").should_be("w2");
-            expect(words[9]).named("last").should_be("w0");
+            new seeded_random(42).shuffle(words);
+            expect(words[0]).named("strings: first").should_be("w7");
+            expect(words[1]).named("strings: second").should_be("w2");
+            expect(words[9]).named("strings: last").should_be("w0");
+
+            wholes := new long[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+            new seeded_random(42).shuffle(wholes);
+            expect(wholes[0]).named("whole numbers: first").should_be(7);
+            expect(wholes[9]).named("whole numbers: last").should_be(0);
+
+            names := number_names();
+            new seeded_random(42).shuffle(names);
+            expect(names.at(0)).named("a list: first").should_be("seven");
+            expect(names.at(9)).named("a list: last").should_be("zero");
+            expect(names.size()).named("a list: still all of them").should_be(10);
+
+            part := new long[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+            new seeded_random(42).shuffle(part, count: 4);
+            expect(part[0] + part[1] + part[2] + part[3]).named("count: the first four among themselves").should_be(6);
+            expect(part[4] * 10 + part[9]).named("count: the rest where it was").should_be(49);
         }
 
         test "pick" {
@@ -180,11 +202,21 @@ tests "suite.library.math.random" {
             expect(rng.pick(names)).named("pick 1").should_be("zero");
             expect(rng.pick(names)).named("pick 2").should_be("six");
         }
-        test "pick_object" {
+        test "pick gives the type it was given" {
             rng := new seeded_random(42);
             rng.next_u32();
             words := numbered_words();
-            expect(rng.pick_object(words) as string).should_be(words[6]);
+            word : string = rng.pick(words);
+            expect(word).named("a string of a string[]").should_be(words[6]);
+
+            people := new list<picked_person>();
+            people.add(new picked_person("ann"));
+            person : picked_person = new seeded_random(42).pick(people);
+            expect(person.name).named("an object of a list of a class").should_be("ann");
+
+            wholes := new long[] { 5, 6, 7, 8 };
+            whole : long = new seeded_random(42).pick(wholes, count: 1);
+            expect(whole).named("count: only the first").should_be(5);
         }
 
         test "next_string" { expect(new seeded_random(7).next_string(12)).should_be("ag4SPEdlwe3j"); }
@@ -256,7 +288,9 @@ tests "suite.library.math.random" {
             expect_throws<illegal_argument_exception>() { rng.next_bool(1.5); };
             expect_throws<illegal_argument_exception>() { rng.next_gaussian(0, 0 - 1); };
             expect_throws<illegal_argument_exception>() { rng.pick(new double[0]); };
-            expect_throws<illegal_argument_exception>() { rng.pick_object(new string[0]); };
+            expect_throws<illegal_argument_exception>() { rng.pick(new string[0]); };
+            expect_throws<illegal_argument_exception>() { rng.pick(new double[] { 1, 2 }, count: 3); };
+            expect_throws<illegal_argument_exception>() { rng.shuffle(new double[] { 1, 2 }, count: 3); };
             expect_throws<illegal_argument_exception>() { rng.pick(new list<string>()); };
             expect_throws<illegal_argument_exception>() { rng.permutation(0 - 1); };
             expect_throws<illegal_argument_exception>() { rng.next_string(0 - 1); };
@@ -314,10 +348,35 @@ tests "suite.library.math.random" {
             names.add("only");
             expect(rand_pick(names)).should_be("only");
         }
-        test "rand_pick_object" {
-            lonely := new string[1];
-            lonely[0] = new string("alone");
-            expect(rand_pick_object(lonely) as string).should_be("alone");
+        test "rand_pick gives the type it was given" {
+            dice := test_random();
+            dice.always(0.5);                       // every pick is the item in the middle (of two: the second)
+
+            wholes := new long[] { 10, 20, 30 };
+            whole : long = rand_pick(wholes);
+            expect(whole).named("a long of a long[]").should_be(20);
+
+            halves := new double[] { 0.5, 1.5, 2.5 };
+            half : double = rand_pick(halves);
+            expect(half).named("a double of a double[]").should_be(1.5);
+
+            words := new string[] { "a", "b", "c" };
+            word : string = rand_pick(words);
+            expect(word).named("a string of a string[]").should_be("b");
+
+            names := new list<string>();
+            names.add("x");
+            names.add("y");
+            name : string = rand_pick(names);
+            expect(name).named("a string of a list<string>").should_be("y");
+
+            people := new list<picked_person>();
+            people.add(new picked_person("ann"));
+            people.add(new picked_person("bob"));
+            person := rand_pick(people);
+            expect(person.name).named("an object of a list of a class, its type worked out").should_be("bob");
+
+            expect(rand_pick(wholes, count: 2)).named("count: among the first two").should_be(20);
         }
 
         test "rand_shuffle keeps every element, and so the sum" {
@@ -336,15 +395,34 @@ tests "suite.library.math.random" {
             expect(present).named("elements present").should_be(20);
         }
 
-        test "rand_shuffle_objects keeps all three elements" {
-            words := new string[3];
-            words[0] = new string("a");
-            words[1] = new string("b");
-            words[2] = new string("c");
-            rand_shuffle_objects(words);
-            joined : string = words[0] + words[1] + words[2];
-            expect(joined.size()).named("size").should_be(3);
-            expect_true(joined.find("a") && joined.find("b") && joined.find("c"));
+        test "rand_shuffle takes any type, in place" {
+            dice := test_random();
+            dice.always(0);                         // every item changes places with the first: a turn by one
+
+            words := new string[] { "a", "b", "c" };
+            rand_shuffle(words);
+            expect(words[0] + words[1] + words[2]).named("a string[]").should_be("bca");
+
+            wholes := new long[] { 1, 2, 3 };
+            rand_shuffle(wholes);
+            expect(wholes[0] * 100 + wholes[1] * 10 + wholes[2]).named("a long[]").should_be(231);
+
+            names := new list<string>();
+            names.add("x");
+            names.add("y");
+            names.add("z");
+            rand_shuffle(names);
+            expect(names.at(0) + names.at(1) + names.at(2)).named("a list<string>").should_be("yzx");
+
+            people := new list<picked_person>();
+            people.add(new picked_person("ann"));
+            people.add(new picked_person("bob"));
+            rand_shuffle(people);
+            expect(people.at(0).name + people.at(1).name).named("a list of a class").should_be("bobann");
+
+            part := new long[] { 1, 2, 3, 4 };
+            rand_shuffle(part, count: 2);
+            expect(part[0] * 1000 + part[1] * 100 + part[2] * 10 + part[3]).named("count: only the first two").should_be(2134);
         }
 
         test "rand_permutation holds 0 .. 9" {
@@ -387,7 +465,9 @@ tests "suite.library.math.random" {
             expect_throws<illegal_argument_exception>() { rand_gaussian(0, 0 - 1); };
             expect_throws<illegal_argument_exception>() { rand_pick(new double[0]); };
             expect_throws<illegal_argument_exception>() { rand_pick(new list<string>()); };
-            expect_throws<illegal_argument_exception>() { rand_pick_object(new string[0]); };
+            expect_throws<illegal_argument_exception>() { rand_pick(new string[0]); };
+            expect_throws<illegal_argument_exception>() { rand_pick(new double[] { 1, 2 }, count: 3); };
+            expect_throws<illegal_argument_exception>() { rand_shuffle(new double[] { 1, 2 }, count: 3); };
             expect_throws<illegal_argument_exception>() { rand_permutation(0 - 1); };
             expect_throws<illegal_argument_exception>() { rand_string(0 - 1); };
             expect_throws<illegal_argument_exception>() { rand_string(2, ""); };

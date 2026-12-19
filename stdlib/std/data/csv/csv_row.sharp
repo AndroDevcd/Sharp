@@ -8,8 +8,8 @@ import ( std.io )
  * name.
  *
  *     row := reader.next_row();
- *     row.at(0)                 // the first field
- *     row.field("email")        // the field in the column called "email"
+ *     row[0]                    // the first field (row.at(0))
+ *     row["email"]              // the field in the column called "email" (row.field("email"))
  *     row.size()                // how many fields this row has
  *
  * Rows of one file may have different numbers of fields. A row can also be
@@ -55,6 +55,16 @@ class csv_row {
      */
     def at(index: long) : string {
         return values.at(index);
+    }
+
+    /** the field at position `index` (0 is the first), as at(): `row[0]` */
+    def operator[](index: long) : string {
+        return values.at(index);
+    }
+
+    /** the field in the column called `name`, as field(): `row["email"]` */
+    def operator[](name: string) : string {
+        return field(name);
     }
 
     /** the field at position `index`, or `fallback` when the row is shorter than that */

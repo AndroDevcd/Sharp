@@ -229,7 +229,10 @@ def link_overrides_of(declared: sharp_class, problems: list<diagnostic>) {
             continue;
         }
 
-        if(definition.overrides == null) { definition.overrides = wanted.function; }
+        if(definition.overrides == null) {
+            definition.overrides = wanted.function;
+            definition.take_defaults_of(wanted.function);
+        }
         wanted.function.implementations.add(definition);
     }
 

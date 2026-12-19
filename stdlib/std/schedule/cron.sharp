@@ -339,21 +339,21 @@ class cron_expression {
 
     /** does the expression fire at this second (the fraction of a second is ignored)? */
     def matches(moment: date_time) : bool {
-        y : long = moment.year() as long;
-        m : long = moment.month_value() as long;
-        d : long = moment.day() as long;
-        return months[m] && day_ok(y, m, d) && hours[moment.hour() as long] && minutes[moment.minute() as long] && seconds[moment.second() as long];
+        y : long = moment.year();
+        m : long = moment.month_value();
+        d : long = moment.day();
+        return months[m] && day_ok(y, m, d) && hours[moment.hour()] && minutes[moment.minute()] && seconds[moment.second()];
     }
 
     /** the first time after `from` (to the second) that the expression fires; null when there is none within 60 years */
     def next_after(from: date_time) : date_time? {
         start : date_time = from.truncated_to_seconds().plus_seconds(1);
-        y : long = start.year() as long;
-        m : long = start.month_value() as long;
-        d : long = start.day() as long;
-        h : long = start.hour() as long;
-        mi : long = start.minute() as long;
-        s : long = start.second() as long;
+        y : long = start.year();
+        m : long = start.month_value();
+        d : long = start.day();
+        h : long = start.hour();
+        mi : long = start.minute();
+        s : long = start.second();
         limit : long = y + 60;
         while(y <= limit) {
             if(!months[m]) { m++; d = 1; h = 0; mi = 0; s = 0; if(m > 12) { m = 1; y++; } continue; }
@@ -376,12 +376,12 @@ class cron_expression {
     def previous_before(from: date_time) : date_time? {
         start : date_time = from.truncated_to_seconds();
         if(from.nano() == 0) { start = start.minus_seconds(1); }
-        y : long = start.year() as long;
-        m : long = start.month_value() as long;
-        d : long = start.day() as long;
-        h : long = start.hour() as long;
-        mi : long = start.minute() as long;
-        s : long = start.second() as long;
+        y : long = start.year();
+        m : long = start.month_value();
+        d : long = start.day();
+        h : long = start.hour();
+        mi : long = start.minute();
+        s : long = start.second();
         limit : long = y - 60;
         while(y >= limit && y >= 1) {
             if(!months[m]) { m--; if(m < 1) { m = 12; y--; } d = days_in(y, m); h = 23; mi = 59; s = 59; continue; }

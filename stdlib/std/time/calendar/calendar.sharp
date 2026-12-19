@@ -38,12 +38,12 @@ class calendar {
      *
      * @throws date_time_exception when year or month is out of range
      */
-    static def month_grid(year: double, month_number: double, week_start: day_of_week): double[] {
+    static def month_grid(year: long, month_number: long, week_start: day_of_week): long[] {
         first : date = date.of(year, month_number, 1);
         // how many blank cells come before the 1st
         lead : long = week_start.days_until(first.day_of_week());
         length : long = first.length_of_month();
-        grid : double[] = new double[42];
+        grid : long[] = new long[42];
         for(day : long = 1; day <= length; day++) {
             grid[lead + day - 1] = day;
         }
@@ -54,7 +54,7 @@ class calendar {
      * How many rows of `month_grid` are actually used by the month: 4
      * (a 28-day February starting on the first column), 5 or 6.
      */
-    static def weeks_in_month(year: double, month_number: double, week_start: day_of_week): double {
+    static def weeks_in_month(year: long, month_number: long, week_start: day_of_week): long {
         first : date = date.of(year, month_number, 1);
         cells : long = week_start.days_until(first.day_of_week()) + first.length_of_month();
         return (cells + 6) / 7;         // cells > 0: whole division is the floor
@@ -77,7 +77,7 @@ class calendar {
      *
      * @throws date_time_exception when year or month is out of range
      */
-    static def month_text(year: double, month_number: double, week_start: day_of_week): string {
+    static def month_text(year: long, month_number: long, week_start: day_of_week): string {
         w := new time_text_writer();
 
         // title, centred over the 20 characters the day columns take
@@ -99,7 +99,7 @@ class calendar {
             w.put(name.data[0]).put(name.data[1]);
         }
 
-        grid : double[] = month_grid(year, month_number, week_start);
+        grid : long[] = month_grid(year, month_number, week_start);
         rows : long = weeks_in_month(year, month_number, week_start);
         for(row : long = 0; row < rows; row++) {
             w.put('\n');
@@ -141,9 +141,9 @@ class calendar {
      * @throws date_time_exception when n is 0, or the month has no such day
      *         (a 5th Monday in a month with four Mondays), or year/month are out of range
      */
-    static def nth_weekday_of_month(year: double, month_number: double, weekday: day_of_week, n: double): date {
-        if(n == 0 || !time_math.is_whole(n) || n > 5 || n < (0 - 5)) {
-            throw new date_time_exception("n must be 1 to 5 or -1 to -5 but was " + time_math.number_text(n));
+    static def nth_weekday_of_month(year: long, month_number: long, weekday: day_of_week, n: long): date {
+        if(n == 0 || n > 5 || n < (0 - 5)) {
+            throw new date_time_exception("n must be 1 to 5 or -1 to -5 but was " + time_math.whole_text(n));
         }
         first : date = date.of(year, month_number, 1);
         result : date = first;
@@ -160,12 +160,12 @@ class calendar {
     }
 
     /** the last `weekday` of a month: nth_weekday_of_month(year, month, weekday, -1) */
-    static def last_weekday_of_month(year: double, month_number: double, weekday: day_of_week): date {
+    static def last_weekday_of_month(year: long, month_number: long, weekday: day_of_week): date {
         return nth_weekday_of_month(year, month_number, weekday, 0 - 1);
     }
 
     /** how many times `weekday` occurs in a month: 4 or 5 */
-    static def count_weekday_in_month(year: double, month_number: double, weekday: day_of_week): double {
+    static def count_weekday_in_month(year: long, month_number: long, weekday: day_of_week): long {
         first : date = date.of(year, month_number, 1).next_or_same(weekday);
         // days left in the month after the first occurrence, in whole weeks, plus the first one
         return time_math.floor_div(first.length_of_month() - first.day(), 7) + 1;
@@ -199,7 +199,7 @@ class calendar {
      * @throws date_time_exception when `year` is before 1583 (the first
      *         Easter of the Gregorian calendar) or after 999,999
      */
-    static def easter(year: double): date {
+    static def easter(year: long): date {
         time_math.check_range("year", year, 1583, date.max_year);
         // all whole numbers and all positive: `/` drops the fraction as the algorithm wants
         y : long = year;
@@ -241,7 +241,7 @@ class calendar {
      *
      * @throws date_time_exception when `year` is before 1583 or after 999,999
      */
-    static def orthodox_easter(year: double): date {
+    static def orthodox_easter(year: long): date {
         time_math.check_range("year", year, 1583, date.max_year);
         // all whole numbers and all positive: `/` drops the fraction as the algorithm wants
         y : long = year;
@@ -301,7 +301,7 @@ class calendar {
      * Whole weeks are skipped arithmetically (5 business days = 7 calendar
      * days), the remaining 0-4 days are stepped one at a time.
      */
-    static def plus_business_days(start: date, count: double): date {
+    static def plus_business_days(start: date, count: long): date {
         time_math.check_whole("business days", count);
         direction : long = 1;
         if(count < 0) {
@@ -323,7 +323,7 @@ class calendar {
      * As plus_business_days(start, count), also skipping every date in
      * `holidays`. Steps one day at a time, so the cost grows with `count`.
      */
-    static def plus_business_days(start: date, count: double, holidays: date[]): date {
+    static def plus_business_days(start: date, count: long, holidays: date[]): date {
         time_math.check_whole("business days", count);
         direction : long = 1;
         if(count < 0) {
@@ -358,7 +358,7 @@ class calendar {
      *
      * Whole weeks count 5 each; the remaining 0-6 days are checked one by one.
      */
-    static def business_days_between(start: date, end: date): double {
+    static def business_days_between(start: date, end: date): long {
         if(end < start) {
             return 0 - business_days_between(end, start);
         }
@@ -380,7 +380,7 @@ class calendar {
      * `holidays`. A holiday that falls on a weekend, lies outside the range,
      * or is listed twice makes no difference.
      */
-    static def business_days_between(start: date, end: date, holidays: date[]): double {
+    static def business_days_between(start: date, end: date, holidays: date[]): long {
         if(end < start) {
             return 0 - business_days_between(end, start, holidays);
         }
@@ -413,7 +413,7 @@ class calendar {
      * birthday on 1 March in years that are not leap years. Negative when
      * `on` is before `from`.
      */
-    static def full_years_between(from: date, on: date): double {
+    static def full_years_between(from: date, on: date): long {
         return period.between(from, on).years();
     }
 
@@ -424,7 +424,7 @@ class calendar {
      *
      * @throws date_time_exception when that year has no such week
      */
-    static def date_of_iso_week(week_year: double, week: double, weekday: day_of_week): date {
+    static def date_of_iso_week(week_year: long, week: long, weekday: day_of_week): date {
         time_math.check_range("ISO week", week, 1, date.iso_weeks_in_year(week_year));
         // the Monday of week 1 is the Monday on or before 4 January
         week_one : date = date.of(week_year, 1, 4).previous_or_same(day_of_week.monday);

@@ -180,15 +180,56 @@ mutate file {
     }
 
     /**
-     * Everything below this directory, at any depth: each directory is
-     * followed by its content, entries of one directory are sorted by name
-     * (see directory_walker for other orders and for filters). This
-     * directory itself is not in the list. Goes at most 1000 levels deep.
+     * Everything below this directory: each directory is followed by its
+     * content, entries of one directory are sorted by name. This directory
+     * itself is not in the list.
      *
-     * Throws io_exception when this path does not exist.
+     *     foreach(entry in dir.walk()) { println(entry.path); }
+     *     sources := dir.walk(max_depth: 2, files_only: true);
+     *
+     * `max_depth`: how many levels down - 1 is what is directly in this
+     * directory, 2 also what is in its directories; left out, the whole
+     * tree (at most 1000 levels). `files_only`: plain files alone
+     * (directories are still walked into). `directories_only`: directories
+     * alone. For other orders and for filters see directory_walker.
+     *
+     * Throws io_exception when this path does not exist, and
+     * illegal_argument_exception for a depth below 0 or for files_only and
+     * directories_only together.
      */
-    def walk() : list<file> {
-        return new directory_walker(self).set_max_depth(walk_depth).to_list();
+    def walk(max_depth: long = 1000, files_only: bool = false, directories_only: bool = false) : list<file> {
+        if(files_only && directories_only) {
+            throw new illegal_argument_exception("walk: files_only and directories_only together leave nothing");
+        }
+        walker := new directory_walker(self).set_max_depth(max_depth);
+        if(files_only) { walker.files_only(); }
+        if(directories_only) { walker.directories_only(); }
+        return walker.to_list();
+    }
+
+    /**
+     * The files and directories below this directory whose paths match
+     * `pattern`, sorted by path.
+     *
+     *     pages := dir.glob("docs/page_?.{html,htm}");
+     *     logs := dir.glob("*.log");
+     *
+     * The pattern is written with `/` on every system and is matched from
+     * this directory, part by part: `*` any run of characters in a name,
+     * `?` one character, `[a-c]` / `[!a-c]` a character of / not of a set,
+     * `{html,htm}` one of several, and a part that is just `**` any number
+     * of directories (none included): two stars, a slash and "*.sharp" finds
+     * the .sharp files at any depth. fs_utils.glob has the full rules.
+     *
+     * Throws io_exception when this is not a directory, and
+     * illegal_argument_exception for a pattern that goes above it ("..").
+     */
+    def glob(pattern: string) : list<file> {
+        found := new list<file>();
+        foreach(below in fs_utils.glob(new dir_fs(path), pattern)) {
+            found.add(child(below));
+        }
+        return found;
     }
 
     /**

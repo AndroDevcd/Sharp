@@ -92,7 +92,7 @@ def binary_power(kind: long) : long {
     if(kind == P_XOR) { return 7; }
     if(kind == P_AND) { return 8; }
     if(kind == P_EQEQ || kind == P_NOTEQ) { return 9; }
-    if(kind == P_LESS || kind == P_GREATER || kind == P_LTE || kind == P_GTE) { return 10; }
+    if(kind == P_LESS || kind == P_GREATER || kind == P_LTE || kind == P_GTE || kind == K_IN) { return 10; }
     if(kind == P_SHL || kind == P_SHR) { return 11; }
     if(kind == P_PLUS || kind == P_MINUS) { return 12; }
     if(kind == P_STAR || kind == P_SLASH || kind == P_PERCENT) { return 13; }
@@ -110,6 +110,7 @@ def parse_binary(p: parse_state, minimum: long) : long {
     for( ;; ) {
         kind : long = p.kind();
         power : long = binary_power(kind);
+        if(kind == P_NOT && p.peek(1) == K_IN) { power = 10; }      // a !in b
         if(power == 0 && p.at(T_IDENTIFIER) && word_operator_here(p) != 0) {
             // `a and b`, `o instanceof t`: a word where an operator belongs, read as
             // the Sharp operator and reported (the habits package)
@@ -149,6 +150,14 @@ def parse_binary(p: parse_state, minimum: long) : long {
             p.tree.append(node, parse_binary(p, 2));
             p.expect(P_COLON, "`:` and the value for when the condition is false");
             p.tree.append(node, parse_binary(p, 3));
+            left = node;
+        } else if(kind == K_IN || kind == P_NOT) {
+            // item in holder         item !in holder   (the node's token says which)
+            node : long = p.node(N_IN);
+            if(kind == P_NOT) { p.advance(); }
+            p.advance();
+            p.tree.append(node, left);
+            p.tree.append(node, parse_binary(p, power + 1));
             left = node;
         } else if(power == 15) {
             // value as type          value is type
@@ -288,19 +297,31 @@ def parse_member(p: parse_state, target: long) : long {
     return member;
 }
 
-/** value_list: ( a, b, c ) */
+/** value_list: ( a, b, c )   ( a, pad: c )  - a value may be given by the name of its parameter */
 def parse_arguments(p: parse_state, parent: long) : long {
     arguments : long = p.child(parent, N_ARGUMENTS);
     opener : long = p.position;
     p.expect(P_LPAREN, "`(`");
     if(!p.at(P_RPAREN)) {
-        parse_expression_into(p, arguments);
+        parse_argument(p, arguments);
         while(p.accept(P_COMMA) == 1) {
-            parse_expression_into(p, arguments);
+            parse_argument(p, arguments);
         }
     }
     p.expect_closing(P_RPAREN, "`)` at the end of the arguments", opener);
     return arguments;
+}
+
+/** one argument: a value, or `name: value` (an N_NAMED_ARGUMENT around the value) */
+def parse_argument(p: parse_state, arguments: long) {
+    if(p.at(T_IDENTIFIER) && p.peek(1) == P_COLON) {
+        named : long = p.child(arguments, N_NAMED_ARGUMENT);
+        p.advance();
+        p.advance();
+        parse_expression_into(p, named);
+        return;
+    }
+    parse_expression_into(p, arguments);
 }
 
 /**

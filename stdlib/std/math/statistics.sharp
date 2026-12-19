@@ -3,17 +3,27 @@ mod std.math;
 /**
  * @class statistics
  *
- * Descriptive statistics over arrays of native numbers. The class only has
- * static functions and is never instantiated:
+ * Descriptive statistics over numbers: an array (`double[]`) or a list
+ * (`list<double>`, `list<long>`). The class only has static functions and
+ * is never instantiated:
  *
- *     data := new decimal[] { 2, 4, 4, 4, 5, 5, 7, 9 };
- *     m : decimal = statistics.mean(data);        // 5
- *     s : decimal = statistics.std_dev(data);     // 2
- *     q : decimal = statistics.median(data);      // 4.5
+ *     data := new double[] { 2, 4, 4, 4, 5, 5, 7, 9 };
+ *     m : double = statistics.mean(data);         // 5
+ *     s : double = statistics.std_dev(data);      // 2
+ *     q : double = statistics.median(data);       // 4.5
  *
- * No function changes the array it is given (the ones that need sorted
- * data sort a copy). Every function throws illegal_argument_exception for an
- * empty array, because none of these quantities exists for no data.
+ *     ages := people.map { it.age };              // list<long>
+ *     middle := statistics.median(ages);          // the same functions take the list as it is
+ *
+ * No function changes the array or the list it is given (the ones that need
+ * sorted data sort a copy). Every function throws illegal_argument_exception
+ * for no numbers at all, because none of these quantities exists for no data.
+ *
+ * A list is copied once into an array of decimals and worked on there (the
+ * functions that sort use that copy, they do not make a second one). What
+ * is asked of a `list<long>` and is itself one of its numbers - sum,
+ * minimum, maximum, range, mode - comes back as a `long`; the rest (mean,
+ * median, variance ...) is a `double`.
  *
  * "Population" versions (variance, std_dev, covariance) divide by n and
  * describe exactly the numbers given; "sample" versions divide by n - 1 and
@@ -23,11 +33,11 @@ class statistics {
 
     private static def require_data(values: double[], function_name: string) {
         if(sizeof(values) == 0)
-            throw new illegal_argument_exception("statistics." + function_name + ": the array is empty");
+            throw new illegal_argument_exception("statistics." + function_name + ": there are no numbers");
     }
 
     /** how many numbers the array holds */
-    static def count(values: double[]): double {
+    static def count(values: double[]): long {
         return sizeof(values);
     }
 
@@ -123,10 +133,21 @@ class statistics {
     static def sorted(values: double[]): double[] {
         n : long = sizeof(values);
         from := new double[n];
-        to := new double[n];
         for(i : long = 0; i < n; i++) {
             from[i] = values[i];
         }
+        return sort_own(from);
+    }
+
+    /**
+     * The numbers of `from` in order, smallest first. `from` is an array of
+     * the caller's own: it is used as one of the two buffers of the merge
+     * sort and holds no particular order afterwards. What comes back is
+     * `from` itself or the second buffer.
+     */
+    private static def sort_own(from: double[]): double[] {
+        n : long = sizeof(from);
+        to := new double[n];
 
         for(width : long = 1; width < n; width = width * 2) {
             for(start : long = 0; start < n; start += 2 * width) {
@@ -160,7 +181,11 @@ class statistics {
      */
     static def median(values: double[]): double {
         require_data(values, "median");
-        ordered := sorted(values);
+        return middle(sorted(values));
+    }
+
+    /** the median of numbers that are in order */
+    private static def middle(ordered: double[]): double {
         n : long = sizeof(ordered);
         half : long = n / 2;                  // whole division: the lower middle for an even count
 
@@ -175,8 +200,11 @@ class statistics {
      */
     static def mode(values: double[]): double {
         require_data(values, "mode");
-        ordered := sorted(values);
+        return most_frequent(sorted(values));
+    }
 
+    /** the mode of numbers that are in order */
+    private static def most_frequent(ordered: double[]): double {
         best : double = ordered[0];
         best_count : long = 0;
         run_value : double = ordered[0];
@@ -253,10 +281,17 @@ class statistics {
      */
     static def percentile(values: double[], p: double): double {
         require_data(values, "percentile");
+        check_percent(p);
+        return at_percent(sorted(values), p);
+    }
+
+    private static def check_percent(p: double) {
         if(p < 0 || p > 100 || p != p)
             throw new illegal_argument_exception("statistics.percentile: p must be in 0 .. 100");
+    }
 
-        ordered := sorted(values);
+    /** the p-th percentile of numbers that are in order */
+    private static def at_percent(ordered: double[], p: double): double {
         rank : double = p / 100 * (sizeof(ordered) - 1);
         low : long = floor(rank);
         weight : double = rank - low;
@@ -335,9 +370,181 @@ class statistics {
         return (value - mean(values)) / deviation;
     }
 
+    // ------------------------------------------------------------------ a list<double>
+    //
+    // The same quantities for the numbers of a list. Each copies the list
+    // once (numbers()) and hands the copy to the array form; the ones that
+    // sort use that copy as the sort's own buffer.
+
+    /** the numbers of the list in an array of the caller's own: the one copy a list form makes */
+    private static def numbers(values: list<double>): double[] {
+        return values.to_array();
+    }
+
+    private static def numbers(values: list<long>): double[] {
+        n : long = values.size();
+        result := new double[n];
+        for(i : long = 0; i < n; i++) {
+            result[i] = values.at(i);
+        }
+        return result;
+    }
+
+    /** how many numbers the list holds */
+    static def count(values: list<double>): long { return values.size(); }
+    /** the sum of all values (compensated, as for an array); 0 for an empty list */
+    static def sum(values: list<double>): double { return sum(numbers(values)); }
+    /** the smallest value */
+    static def minimum(values: list<double>): double { return minimum(numbers(values)); }
+    /** the largest value */
+    static def maximum(values: list<double>): double { return maximum(numbers(values)); }
+    /** the spread: maximum - minimum */
+    static def range(values: list<double>): double { return range(numbers(values)); }
+    /** the arithmetic mean (average) */
+    static def mean(values: list<double>): double { return mean(numbers(values)); }
+    /** the geometric mean; throws illegal_argument_exception when a value is <= 0 */
+    static def geometric_mean(values: list<double>): double { return geometric_mean(numbers(values)); }
+    /** the harmonic mean; throws illegal_argument_exception when a value is <= 0 */
+    static def harmonic_mean(values: list<double>): double { return harmonic_mean(numbers(values)); }
+
+    /** the middle value of the sorted data; for an even count the mean of the two middle values */
+    static def median(values: list<double>): double {
+        own := numbers(values);
+        require_data(own, "median");
+        return middle(sort_own(own));
+    }
+
+    /** the value that occurs most often; of several with the highest count, the smallest */
+    static def mode(values: list<double>): double {
+        own := numbers(values);
+        require_data(own, "mode");
+        return most_frequent(sort_own(own));
+    }
+
+    /** population variance: sum((x - mean)^2) / n */
+    static def variance(values: list<double>): double { return variance(numbers(values)); }
+    /** sample variance: sum((x - mean)^2) / (n - 1); throws illegal_argument_exception for fewer than 2 values */
+    static def sample_variance(values: list<double>): double { return sample_variance(numbers(values)); }
+    /** population standard deviation */
+    static def std_dev(values: list<double>): double { return std_dev(numbers(values)); }
+    /** sample standard deviation; throws illegal_argument_exception for fewer than 2 values */
+    static def sample_std_dev(values: list<double>): double { return sample_std_dev(numbers(values)); }
+
+    /** the p-th percentile (0 <= p <= 100), interpolated between the closest ranks */
+    static def percentile(values: list<double>, p: double): double {
+        own := numbers(values);
+        require_data(own, "percentile");
+        check_percent(p);
+        return at_percent(sort_own(own), p);
+    }
+
+    /** population covariance of two equally long series */
+    static def covariance(xs: list<double>, ys: list<double>): double { return covariance(numbers(xs), numbers(ys)); }
+    /** Pearson correlation coefficient of two equally long series, in -1 .. 1 */
+    static def correlation(xs: list<double>, ys: list<double>): double { return correlation(numbers(xs), numbers(ys)); }
+    /** how many standard deviations `value` lies above (positive) or below (negative) the mean */
+    static def z_score(values: list<double>, value: double): double { return z_score(numbers(values), value); }
+
+    // ------------------------------------------------------------------ a list<long>
+    //
+    // Whole numbers. What is one of the numbers given, or their sum, is a
+    // `long` and exact to the last digit (it is worked out on the list
+    // itself, nothing is copied); mode() is a `long` too, found among the
+    // numbers as decimals. Everything else is a `double`, as for decimals.
+
+    /** how many numbers the list holds */
+    static def count(values: list<long>): long { return values.size(); }
+
+    /** the sum of all values, a whole number; 0 for an empty list */
+    static def sum(values: list<long>): long {
+        total : long = 0;
+        n : long = values.size();
+        for(i : long = 0; i < n; i++) {
+            total += values.at(i);
+        }
+        return total;
+    }
+
+    /** the smallest value */
+    static def minimum(values: list<long>): long {
+        n : long = values.size();
+        if(n == 0)
+            throw new illegal_argument_exception("statistics.minimum: there are no numbers");
+        best : long = values.at(0);
+        for(i : long = 1; i < n; i++) {
+            if(values.at(i) < best) best = values.at(i);
+        }
+        return best;
+    }
+
+    /** the largest value */
+    static def maximum(values: list<long>): long {
+        n : long = values.size();
+        if(n == 0)
+            throw new illegal_argument_exception("statistics.maximum: there are no numbers");
+        best : long = values.at(0);
+        for(i : long = 1; i < n; i++) {
+            if(values.at(i) > best) best = values.at(i);
+        }
+        return best;
+    }
+
+    /** the spread: maximum - minimum */
+    static def range(values: list<long>): long {
+        if(values.size() == 0)
+            throw new illegal_argument_exception("statistics.range: there are no numbers");
+        return maximum(values) - minimum(values);
+    }
+
+    /** the arithmetic mean (average): a decimal, 2.5 for 2 and 3 */
+    static def mean(values: list<long>): double { return mean(numbers(values)); }
+    /** the geometric mean; throws illegal_argument_exception when a value is <= 0 */
+    static def geometric_mean(values: list<long>): double { return geometric_mean(numbers(values)); }
+    /** the harmonic mean; throws illegal_argument_exception when a value is <= 0 */
+    static def harmonic_mean(values: list<long>): double { return harmonic_mean(numbers(values)); }
+
+    /** the middle value of the sorted data; for an even count the mean of the two middle values (a decimal) */
+    static def median(values: list<long>): double {
+        own := numbers(values);
+        require_data(own, "median");
+        return middle(sort_own(own));
+    }
+
+    /** the value that occurs most often; of several with the highest count, the smallest */
+    static def mode(values: list<long>): long {
+        own := numbers(values);
+        require_data(own, "mode");
+        return most_frequent(sort_own(own)) as long;
+    }
+
+    /** population variance: sum((x - mean)^2) / n */
+    static def variance(values: list<long>): double { return variance(numbers(values)); }
+    /** sample variance: sum((x - mean)^2) / (n - 1); throws illegal_argument_exception for fewer than 2 values */
+    static def sample_variance(values: list<long>): double { return sample_variance(numbers(values)); }
+    /** population standard deviation */
+    static def std_dev(values: list<long>): double { return std_dev(numbers(values)); }
+    /** sample standard deviation; throws illegal_argument_exception for fewer than 2 values */
+    static def sample_std_dev(values: list<long>): double { return sample_std_dev(numbers(values)); }
+
+    /** the p-th percentile (0 <= p <= 100), interpolated between the closest ranks */
+    static def percentile(values: list<long>, p: double): double {
+        own := numbers(values);
+        require_data(own, "percentile");
+        check_percent(p);
+        return at_percent(sort_own(own), p);
+    }
+
+    /** population covariance of two equally long series */
+    static def covariance(xs: list<long>, ys: list<long>): double { return covariance(numbers(xs), numbers(ys)); }
+    /** Pearson correlation coefficient of two equally long series, in -1 .. 1 */
+    static def correlation(xs: list<long>, ys: list<long>): double { return correlation(numbers(xs), numbers(ys)); }
+    /** how many standard deviations `value` lies above (positive) or below (negative) the mean */
+    static def z_score(values: list<long>, value: double): double { return z_score(numbers(values), value); }
+
     /**
-     * The numbers of a list<double> as a native array, so list contents can
-     * be passed to the functions above. An empty list gives an empty array.
+     * The numbers of a list of number objects (`list<double_ref>`) as an
+     * array. An empty list gives an empty array. (A `list<double>` or a
+     * `list<long>` needs no such step: the functions above take it.)
      */
     static def to_array(values: list<double_ref>): double[] {
         n : long = values.size();

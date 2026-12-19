@@ -1,0 +1,135 @@
+mod std.schedule.jobs;
+
+import ( std.generate, std.reflect, std.schedule )
+
+/**
+ * SCHEDULED JOBS FROM A CLASS
+ *
+ *      import ( std.schedule.jobs )
+ *
+ *      @jobs
+ *      class nightly {
+ *          @cron("0 0 3 * * *") def backup() { ... }       every night at three
+ *          @every(60000) def heartbeat() { ... }           every minute
+ *      }
+ *
+ *      work := new nightly();
+ *      work.start();           ... and work.stop() when the program is done with them
+ *
+ * As `@server` makes a web server of a class, `@jobs` makes a set of
+ * scheduled jobs of one: every function of it with `@cron` or `@every` in
+ * front is a job, and the class gets
+ *
+ *      start()                 a scheduler of its own with every job on it, started
+ *      stop()                  that scheduler stopped (a job that is running finishes)
+ *      schedule_on(scheduler)  the jobs put on a scheduler of the program's, not started:
+ *                              for a program that keeps one scheduler for everything,
+ *                              and for a test, which moves the scheduler's clock itself
+ *
+ * `@cron(expression)` takes what `cron_expression` reads (seconds first:
+ * "0 0 3 * * *"); a text it cannot read is an error of the build. `@every(n)`
+ * runs the function every n milliseconds, counted from start to start. A job
+ * is named after its function; it takes no arguments, and what it gives back
+ * is dropped. Each run is on a thread of its own; a job that is due again
+ * while it still runs is skipped, unless `@jobs(overlap: ...)` says otherwise
+ * (std.schedule: overlap_policy).
+ */
+annotation jobs(overlap: overlap_policy = overlap_policy.skip) on class
+
+/** a job of a `@jobs` class that runs when the cron expression says */
+annotation cron(expression: string) on function
+
+/** a job of a `@jobs` class that runs every so many milliseconds */
+annotation every(milliseconds: long) on function
+
+/** writes start(), stop() and schedule_on() for a class that has `@jobs` */
+class jobs_generator base generator<jobs> {
+    override def write(target: declared, code: generated_code) {
+        if(target.find<jobs>() == null) { return; }
+        if(target.refuse_stable(code, "@jobs", "start(), stop() and schedule_on()")) { return; }
+        if(target.refuse_names_taken(code, "@jobs", new string[] { "start", "stop", "schedule_on" })) { return; }
+
+        policy : string = "std.schedule#overlap_policy.skip";
+        asked : jobs = target.find<jobs>()!!;
+        if(asked.overlap == overlap_policy.queue) { policy = "std.schedule#overlap_policy.queue"; }
+        if(asked.overlap == overlap_policy.parallel) { policy = "std.schedule#overlap_policy.parallel"; }
+
+        lines := new list<string>();
+        foreach(function in target.functions) {
+            timed := function.find<cron>();
+            repeated := function.find<every>();
+            if(timed == null && repeated == null) { continue; }
+            if(timed != null && repeated != null) {
+                code.error_at(target, function, "has @cron and @every: a job runs by one of them");
+                return;
+            }
+            if(function.parameters.size() > 0) {
+                code.error_at(target, function, "is a job (@cron / @every) and takes arguments: the scheduler has none to give it");
+                return;
+            }
+            call : string = "self->" + function.name + "();";
+            if(function.is_static) { call = target.full_name + "." + function.name + "();"; }
+            name : string = generated_code.literal(function.name);
+            if(timed != null) {
+                try { cron_expression.parse(timed!!.expression); }
+                catch(wrong: cron_exception) {
+                    code.error_at(target, function, "has @cron(\"" + timed!!.expression + "\"), which is not a cron expression: " + wrong.get_message());
+                    return;
+                }
+                lines.add(`__on.cron($name, ${generated_code.literal(timed!!.expression)}, { -> $call }).overlap($policy);`);
+            } else {
+                if(repeated!!.milliseconds < 1) {
+                    code.error_at(target, function, "has @every(" + repeated!!.milliseconds + "): at least 1 millisecond");
+                    return;
+                }
+                lines.add(`__on.fixed_rate($name, ${repeated!!.milliseconds}, { -> $call }).overlap($policy);`);
+            }
+        }
+        if(lines.size() == 0) {
+            code.error(target, "@jobs: `" + target.name + "` has no job - put @cron(\"...\") or @every(milliseconds) in front of a function of it");
+            return;
+        }
+
+        kept : string = target.internal_name("scheduler");
+        code.add_to(target, "std.schedule.jobs#jobs_generator", `
+            /** the scheduler start() made, while the jobs run */
+            private $kept : std.schedule#scheduler? = null;
+
+            /** every job of this class put on a scheduler (which is not started here) */
+            def schedule_on(__on: std.schedule#scheduler) {
+                ${generated_code.lines(lines)}
+            }
+
+            /** the jobs of this class on a scheduler of their own, running; a second call while they run does nothing */
+            def start() {
+                if($kept != null) { return; }
+                __made := new std.schedule#scheduler();
+                schedule_on(__made);
+                __made.start();
+                $kept = __made;
+            }
+
+            /** the jobs stopped: none starts after this; one that is running finishes */
+            def stop() {
+                if($kept == null) { return; }
+                $kept!!.stop_now();
+                $kept = null;
+            }
+        `);
+    }
+}
+
+/** `@cron` and `@every` do something in a class with `@jobs`: anywhere else it is an error of the build, not a silent nothing */
+class cron_generator base generator<cron> {
+    override def write(target: declared, code: generated_code) {
+        if(target.find<jobs>() != null) { return; }
+        code.error(target, "@cron goes in front of a function of a class with @jobs: `" + target.name + "` has none, so nothing would ever run it. Put @jobs in front of `" + target.name + "`");
+    }
+}
+
+class every_generator base generator<every> {
+    override def write(target: declared, code: generated_code) {
+        if(target.find<jobs>() != null) { return; }
+        code.error(target, "@every goes in front of a function of a class with @jobs: `" + target.name + "` has none, so nothing would ever run it. Put @jobs in front of `" + target.name + "`");
+    }
+}

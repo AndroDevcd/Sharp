@@ -379,13 +379,13 @@ tests "suite.library.net.api" {
     }
 
     // ---------------------------------------------------------------- @async
-    test "@async: the function waits as before, and `_async` gives a deferred to wait for later" {
+    test "@async: the function waits as before, and the companion gives a deferred to wait for later" {
         far := net.server("https://later.example.com");
         far.GET("/users/{name}") { it.respond.text(a_user(it.request.path("name")).to_json()); };
         api := new later_api();
         expect(api.user("ann").login).should_be("ann");
-        first := api.user_async("bob");
-        second := api.user_async("cy");
+        first := api.user_("bob");
+        second := api.user_("cy");
         expect(second.await().login).should_be("cy");
         expect(first.await().login).should_be("bob");
     }
@@ -397,15 +397,15 @@ tests "suite.library.net.api" {
             else { it.respond.text(a_user(it.request.path("name")).to_json()); }
         };
         api := new later_api();
-        expect(api.find_async("nobody").await() == null);
-        expect(api.find_async("ann").await()!!.login).should_be("ann");
+        expect(api.find_("nobody").await() == null);
+        expect(api.find_("ann").await()!!.login).should_be("ann");
     }
 
     test "@async: a function that gives nothing gives a job to join" {
         far := net.server("https://later.example.com");
         far.DELETE("/users/{name}") { it.respond.status(204).text(""); };
         api := new later_api();
-        api.remove_async("ann").join();
+        api.remove_("ann").join();
         expect(net.last().method()).should_be("DELETE");
         expect(net.last().path()).should_be("/users/ann");
     }
@@ -414,7 +414,7 @@ tests "suite.library.net.api" {
         far := net.server("https://later.example.com");
         far.GET("/users/{name}") { it.respond.status(500).text("broken"); };
         api := new later_api();
-        asked := api.user_async("ann");
+        asked := api.user_("ann");
         status : long = 0;
         try { asked.await(); } catch(said: http_status_exception) { status = said.status; }
         expect(status).should_be(500);
@@ -428,17 +428,17 @@ tests "suite.library.net.api" {
             call.request.header("Authorization", "token 123");
             return call.proceed();
         };
-        api.user_async("ann").await();
+        api.user_("ann").await();
         expect(net.last().header("Authorization")).should_be("token 123");
     }
 
-    test "@async in front of the interface: every function has its `_async`" {
+    test "@async in front of the interface: every function has its companion" {
         far := net.server("https://later.example.com");
         far.GET("/zen") { it.respond.text("keep it simple"); };
         far.GET("/users/{name}") { it.respond.text(a_user(it.request.path("name")).to_json()); };
         api := new all_later_api();
-        expect(api.zen_async().await()).should_be("keep it simple");
-        expect(api.user_async("ann").await().login).should_be("ann");
+        expect(api.zen_().await()).should_be("keep it simple");
+        expect(api.user_("ann").await().login).should_be("ann");
         expect(api.zen()).should_be("keep it simple");
     }
 

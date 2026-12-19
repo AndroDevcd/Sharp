@@ -209,7 +209,8 @@ def _collector_stress():
 
 
 def _doc_examples():
-    said = output_of([sys.executable, TEST_SCRIPT, "examples"])
+    # (the build is step 1's: building again here would replace the compiler under the tests running beside this one)
+    said = output_of([sys.executable, TEST_SCRIPT, "examples"], env={"SHARP_ALREADY_BUILT": "1"})
     return said.ok, "\n".join(last_lines(said.text, 40))
 
 

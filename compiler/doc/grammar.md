@@ -373,7 +373,11 @@ init_decl = "init" [ utype_arg_list [ base_class_constructor ] ] block ;
   UNCERTAIN: the dotted form at the top level compiles to "internal error: unknown ast type: 16" (compiled). I did not find a working example in the tests or the library, only the comment at line 222 that mentions `def list<T>.something(`.
 - Body forms: `def f() { }`, `def f(): t { }`, `def f(): t = expr;`, `def f() := expr;`, `def f();`, `def f(): t;`. There is no `def f() = expr;` (compiled: "expected `{`").
 - A `def` body must start with `{` (error "expected `{`" otherwise, compiled). Constructor and `init` bodies are a plain `block`, which also accepts one statement without braces: `box(v: int) self->v = v;` and `init v = 1;` compile.
-- Parameters always have a name and a type. No default values, no trailing comma, no varargs (compiled).
+- Parameters always have a name and a type. No trailing comma, no varargs (compiled).
+  A parameter may end in a default, `pad: char = ' '` (`utype_arg = identifier ":" utype [ "=" expression ]`),
+  or in `...`, `items: long...` (any number of values, an array inside the function),
+  and an argument of a call may be named, `pad: '0'` (an item of `value_list` is `[ identifier ":" ] expression`):
+  the self-hosted compiler only, backend.md 7.7.6. The C++ compiler has neither.
 - `native def f(x: double): double;` is the `;` form with the `native` access type. A `;`-form function outside a class parses and is rejected later ("delegate function missing enclosing class", compiled).
 - `init(args) { }` becomes `ast_init_func_decl`. The comment says it must have exactly one parameter; the parser does not check.
 

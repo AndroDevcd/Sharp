@@ -4,7 +4,7 @@ import ( std.io )
 
 /**
  * builders.sharp - starting coroutines: launch, launch_on, deferred,
- * deferred_on, deferred_in, run_blocking, with_context, join_all. (The scope
+ * deferred_on, deferred_in, run_blocking, with_context, join_all, await_all. (The scope
  * functions are in scope/scopes.sharp.)
  *
  * USAGE
@@ -334,4 +334,19 @@ def join_all(jobs: list<job>) {
     for(i : long = 0; i < jobs.size(); i++) {
         jobs.at(i).join();
     }
+}
+
+/**
+ * Wait for all of them and give their results in the same order, the type
+ * worked out from the array:
+ *
+ *     results := await_all({a, b});            // a and b are deferred<long>: a list<long>
+ *
+ * SUSPENDS; a cancellation point. Throws the exception of the first one (in
+ * array order) that failed. For a list of deferreds:
+ * deferred<long>.await_all(the_list).
+ * Kotlin: awaitAll(a, b, c)
+ */
+def await_all<t>(items: deferred<t>[]) : list<t> {
+    return deferred<t>.await_all(items);
 }

@@ -43,9 +43,11 @@ foreach(field in reflect.of<user>().fields()) {
 | under the hood | a class that extends `std.reflect#annotation`, with `const` fields and one constructor |
 | nothing else | extends `std.reflect#annotation` or an annotation (`E0989`); what an annotation carries is its declaration's, and is not changed while the program runs |
 
-Sharp has no default values for parameters and no named arguments. Both exist for `@name(...)`
-only, and the compiler resolves them there: a use becomes a `new name(...)` with every value in
-its place. `new json("n", true)` written by hand takes every value.
+The defaults and names of an annotation are the annotation's own, resolved where `@name(...)` is
+written: a use becomes a `new name(...)` with every value in its place. The class behind it has a
+constructor without defaults, so `new json("n", true)` written by hand takes every value.
+(Functions have defaults and named arguments of their own: backend.md 7.7.6. A default there is any
+expression, worked out when the call runs; an annotation's is a constant.)
 
 ## 2. Through the compiler
 

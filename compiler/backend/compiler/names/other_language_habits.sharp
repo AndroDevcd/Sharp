@@ -72,11 +72,11 @@ def call_of_named_argument(context: analysis_context, node: long) : long {
 }
 
 /**
- * E0400 for `f(alpha = 1, betta = 2)`. Sharp has no named arguments: the
- * `=` is an assignment to a variable `alpha`, which does not exist. The
- * help is the call with the values in order; the name is compared with the
- * parameter names of the function called (did-you-mean), so a misspelt
- * "named argument" is still caught.
+ * E0400 for `f(alpha = 1, betta = 2)`. A named argument is written with a
+ * colon, `alpha: 1`: the `=` is an assignment to a variable `alpha`, which
+ * does not exist. The help is the call written with colons; the name is
+ * compared with the parameter names of the function called (did-you-mean),
+ * so a misspelt name is still caught.
  */
 def report_named_argument(context: analysis_context, name: string, node: long, call: long, key: string) {
     tree : syntax_tree = context.tree;
@@ -91,12 +91,12 @@ def report_named_argument(context: analysis_context, name: string, node: long, c
         context.session.unknown_names.put(key, first!!);
         return;
     }
-    d := problem_at(context, "E0400", "there is no variable named `" + name + "`: Sharp has no named arguments", node);
+    d := problem_at(context, "E0400", "there is no variable named `" + name + "`: an argument is named with `:`, not `=`", node);
     context.session.unknown_names.put(call_key, d);
     d.with_label("`" + name + " = ...` here assigns to a variable `" + name + "`");
-    d.with_note("arguments are matched to parameters by their ORDER; `name = value` inside the parentheses is an assignment");
+    d.with_note("`name = value` inside the parentheses is an assignment; a value is given to a parameter by name as `name: value`");
 
-    // the call written with the values only
+    // the call written with colons
     callee : long = tree.first_child!![call];
     arguments : long = tree.child_of_kind(call, N_ARGUMENTS);
     values := new string_builder("");
@@ -107,12 +107,13 @@ def report_named_argument(context: analysis_context, name: string, node: long, c
         value : long = argument;
         if(tree.kinds!![argument] == N_ASSIGN && token_kind_at(context, argument) == P_ASSIGN && tree.next_sibling!![tree.first_child!![argument]] >= 0) {
             value = tree.next_sibling!![tree.first_child!![argument]];
+            values.append(source_text_of(context, tree.first_child!![argument]) + ": ");
         }
         values.append(source_text_of(context, value));
         count++;
         argument = tree.next_sibling!![argument];
     }
-    d.with_help("pass the values in the order of the parameters: `" + source_text_of(context, callee) + "(" + values.build() + ")`");
+    d.with_help("write the names with a colon: `" + source_text_of(context, callee) + "(" + values.build() + ")`");
 
     // did-you-mean among the parameters of the functions of that name
     if(tree.kinds!![callee] == N_IDENTIFIER) {
@@ -127,11 +128,9 @@ def report_named_argument(context: analysis_context, name: string, node: long, c
             for(i : long = 0; i < parameters.size(); i++) {
                 if(parameters.at(i) == name) { exact = 1; }
             }
-            if(exact == 1) {
-                d.with_note("`" + name + "` is the name of a parameter of `" + name_at(context, callee) + "`, but a call cannot name it");
-            } else {
+            if(exact == 0) {
                 close := closest_names(name, parameters, 3);
-                if(close.size() > 0) { d.with_help(did_you_mean(close) + " (a parameter of `" + name_at(context, callee) + "`; its value is still given by position)"); }
+                if(close.size() > 0) { d.with_help(did_you_mean(close) + " (a parameter of `" + name_at(context, callee) + "`)"); }
             }
         }
     }

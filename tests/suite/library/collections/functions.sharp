@@ -20,8 +20,8 @@ def numbers(from: long, to: long) : list<int_ref> {
     return made;
 }
 
-def shown(items: list<int_ref>) : string { return items.join_to_string(" "); }
-def names(people: list<person>) : string { return people.join_to_string(" ") { it.name }; }
+def shown(items: list<int_ref>) : string { return items.join(" "); }
+def names(people: list<person>) : string { return people.join(" ") { it.name }; }
 
 tests "suite.library.collections.functions" {
     people : list<person>;
@@ -115,7 +115,7 @@ tests "suite.library.collections.functions" {
     test "the list itself keeps its order" { expect(names(people)).should_be("ann bob cy dee"); }
     test "reversed" { expect(shown(six.reversed())).should_be("6 5 4 3 2 1"); }
     test "sorted numbers" { expect(shown(six.reversed().sorted()) + " " + shown(numbers(1, 3).sorted_descending())).should_be("1 2 3 4 5 6 3 2 1"); }
-    test "sorted texts" { expect(words.sorted().join_to_string(" ") + " " + words.sorted_descending().join_to_string(" ")).should_be("apple fig pear pear fig apple"); }
+    test "sorted texts" { expect(words.sorted().join(" ") + " " + words.sorted_descending().join(" ")).should_be("apple fig pear pear fig apple"); }
     test "is_sorted_by" { expect_true(six.is_sorted_by { it.value } && !people.is_sorted_by { it.age }); }
     test "shuffled: the same elements" {
         mixed := numbers(1, 40).shuffled();
@@ -132,7 +132,7 @@ tests "suite.library.collections.functions" {
     test "minus" { expect(shown(six.minus(numbers(2, 5)))).should_be("1 6"); }
     test "intersect" { expect(shown(six.intersect(numbers(5, 9)))).should_be("5 6"); }
     test "union" { expect(shown(numbers(1, 3).union(numbers(2, 5)))).should_be("1 2 3 4 5"); }
-    test "zip" { expect(words.zip<int_ref>(six).join_to_string(" ") { it.first + it.second }).should_be("pear1 apple2 fig3"); }
+    test "zip" { expect(words.zip<int_ref>(six).join(" ") { it.first + it.second }).should_be("pear1 apple2 fig3"); }
     test "to_list is a list of its own" {
         copy := six.to_list();
         copy.add(7);
@@ -140,12 +140,12 @@ tests "suite.library.collections.functions" {
     }
 
     // other things made of the elements
-    test "map" { expect(people.map<string>() { it.name + it.age }.join_to_string(" ")).should_be("ann31 bob17 cy45 dee17"); }
+    test "map" { expect(people.map<string>() { it.name + it.age }.join(" ")).should_be("ann31 bob17 cy45 dee17"); }
     test "map to numbers" { expect(people.map<int_ref>() { new int_ref(it.age) }.sum()).should_be(110); }
-    test "map_indexed" { expect(words.map_indexed<string>() { at, word -> "" + at + word }.join_to_string(" ")).should_be("0pear 1apple 2fig"); }
+    test "map_indexed" { expect(words.map_indexed<string>() { at, word -> "" + at + word }.join(" ")).should_be("0pear 1apple 2fig"); }
     test "map_not_null" {
         found := people.map_not_null<string>() { grown: person -> (string?) if(grown.age < 18) { return null; } return grown.name; };
-        expect(found.join_to_string(" ")).should_be("ann cy");
+        expect(found.join(" ")).should_be("ann cy");
     }
     test "flat_map" { expect(shown(numbers(1, 3).flat_map<int_ref>() { numbers(1, it.value) })).should_be("1 1 2 1 2 3"); }
     test "first_not_null_of" {
@@ -154,19 +154,19 @@ tests "suite.library.collections.functions" {
     }
     test "fold" { expect(people.fold<string>("") { so_far, next -> so_far + next.name.at(0) }).should_be("abcd"); }
     test "fold_right" { expect(people.fold_right<string>("") { next, so_far -> so_far + next.name.at(0) }).should_be("dcba"); }
-    test "running_fold" { expect(numbers(1, 3).running_fold<string>("") { so_far, next -> so_far + next }.join_to_string("|")).should_be("|1|12|123"); }
+    test "running_fold" { expect(numbers(1, 3).running_fold<string>("") { so_far, next -> so_far + next }.join("|")).should_be("|1|12|123"); }
     test "reduce" { expect(six.reduce { a, b -> new int_ref(a.value + b.value) }.value).should_be(21); }
     test "reduce_or_null" { expect_true(nobody.reduce_or_null { a, b -> a } == null); }
     test "running_reduce" { expect(shown(numbers(1, 4).running_reduce { a, b -> new int_ref(a.value + b.value) })).should_be("1 3 6 10"); }
     test "group_by" {
         groups := people.group_by<string>() { it.city };
-        expect(names(groups.at("oslo")!!) + "|" + names(groups.at("rome")!!) + "|" + groups.keys().join_to_string(" ")).should_be("ann cy|bob|oslo rome bern");
+        expect(names(groups.at("oslo")!!) + "|" + names(groups.at("rome")!!) + "|" + groups.keys().join(" ")).should_be("ann cy|bob|oslo rome bern");
     }
     test "count_by" { expect_true(people.count_by<string>() { it.city }.at("oslo")!!.value == 2); }
     test "associate_by" { expect(people.associate_by<string>() { it.name }.at("cy")!!.age).should_be(45); }
     test "associate_with" { expect(words.associate_with<int_ref>() { it.size() }.at("apple")!!.value).should_be(5); }
-    test "join_to_string" { expect(six.take(3).join_to_string(", ", "[", "]")).should_be("[1, 2, 3]"); }
-    test "join_to_string of an empty list" { expect(six.take(0).join_to_string(", ", "[", "]")).should_be("[]"); }
+    test "join" { expect("[" + six.take(3).join(", ") + "]").should_be("[1, 2, 3]"); }
+    test "join of an empty list" { expect(six.take(0).join(", ")).should_be(""); }
 
     // each
     test "for_each, for_each_indexed" {
@@ -177,8 +177,8 @@ tests "suite.library.collections.functions" {
     }
 
     // from an array, and the block functions of a string
-    test "list_of an array" { expect(list_of<string>(" b , a ,c ".split(",")).map<string>() { it.trim() }.sorted().join_to_string("")).should_be("abc"); }
-    test "list_of null" { expect(list_of<string>(null).size()).should_be(0); }
+    test "list_of an array" { expect(list_of<string>(" b , a ,c ".split(",")).map<string>() { it.trim() }.sorted().join("")).should_be("abc"); }
+    test "list_of nothing" { expect(list_of<string>().size()).should_be(0); }
     test "if_empty, if_blank" {
         blank : string = "  ";
         expect(new string("").if_empty("none") + "x".if_empty("none") + blank.if_blank("blank") + "y".if_blank("blank")).should_be("nonexblanky");
@@ -188,7 +188,7 @@ tests "suite.library.collections.functions" {
 
     // a chain
     test "a chain" {
-        expect(people.filter { it.age >= 18 }.sorted_by_descending { it.age }.map<string>() { it.name }.join_to_string(", ")).should_be("cy, ann");
+        expect(people.filter { it.age >= 18 }.sorted_by_descending { it.age }.map<string>() { it.name }.join(", ")).should_be("cy, ann");
     }
 
     // other collections have them too

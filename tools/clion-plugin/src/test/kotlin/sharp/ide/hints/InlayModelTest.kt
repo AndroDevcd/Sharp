@@ -96,4 +96,37 @@ class InlayModelTest {
         for (value in listOf("0", "-1", "40.5", "0xFF", "\"text\"", "\"a \\\" b\"", "'c'", "true", "false", "null")) assertTrue(value, Arguments.isBareValue(value))
         for (value in listOf("count", "a + 1", "f(1)", "x.y", "\"a\" + b", "{ }")) assertFalse(value, Arguments.isBareValue(value))
     }
+
+    // ---------------------------------------------------------------- arguments given by name, `...`
+
+    /**
+     * The parameter hints of `length := draw_line(...)` in the wiring sample, as `name:value`, when the
+     * compiler read the sample with `changes` (IndexFixture.rewritten).
+     */
+    private fun drawLineHints(vararg changes: Pair<String, String>): List<String> {
+        val parts = IndexFixture("wiring").load(temp, "/work/parts.sharp")
+        val snapshot = parts.rewritten(*changes)
+        val from = snapshot.indexOf("length := draw_line")
+        val to = snapshot.indexOf('\n', from)
+        return InlayModel.parameterHints(parts.viewOf(snapshot)).filter { it.offset in from until to }
+            .map { it.text + snapshot.substring(it.offset).takeWhile { c -> c != ',' && c != ')' } }
+    }
+
+    @Test
+    fun anArgumentWrittenWithItsNameGetsNoHint() {
+        assertEquals(listOf("x1:0", "y1:0", "x2:40", "y2:12"), drawLineHints())
+        assertEquals("the call says `y2` itself", listOf("x1:0", "y1:0"), drawLineHints("draw_line(0, 0, 40, 12)" to "draw_line(0, 0, y2: 12)"))
+        assertEquals(emptyList<String>(), drawLineHints("draw_line(0, 0, 40, 12)" to "draw_line(y2: 1, x1: 2)"))
+        assertTrue(Arguments.isNamed("y2: 12") && Arguments.isNamed("with : '*'"))
+        assertFalse(Arguments.isNamed("c ? a : b") || Arguments.isNamed("x := 1") || Arguments.isNamed("\"a: b\""))
+    }
+
+    @Test
+    fun theValuesOfDotsGetOneHintInFrontOfTheFirst() {
+        // (the index of the fixture does not know `...`: the declaration is read)
+        val anyNumber = "x2: long, y2: long) : long" to "x2:long, y2: long...):long"
+        assertEquals(listOf("x1:0", "y1:0", "x2:40", "...y2:12"), drawLineHints(anyNumber))
+        assertEquals(listOf("x1:0", "y1:0", "x2:4", "...y2:1"), drawLineHints(anyNumber, "draw_line(0, 0, 40, 12)" to "draw_line(0,0,4,1,2,3)"))
+        assertEquals("no value for it: nothing to say", listOf("x1:0", "y1:0", "x2:4"), drawLineHints(anyNumber, "draw_line(0, 0, 40, 12)" to "draw_line(0, 0, 4)"))
+    }
 }

@@ -131,7 +131,7 @@ tests "suite.library.basics.hash_codes" {
             plates.put(new plate(24), "b");
             plates.put(new plate(14), "c");
             expect(plates.size()).should_be(2);
-            expect(plates.at_or_default(new plate(14), "")).should_be("c");
+            expect(plates.get_or(new plate(14), "")).should_be("c");
             expect(new plate(1234).hash_code()).should_be(4);
         }
         test "... dictionary" {
@@ -152,12 +152,12 @@ tests "suite.library.basics.hash_codes" {
             plates := new linked_hash_map<plate, long>();
             plates.update(new plate(5), 0) { old -> old + 1 };
             plates.update(new plate(5), 0) { old -> old + 1 };
-            expect(plates.at_or_default(new plate(5), 0)).should_be(2);
+            expect(plates.get_or(new plate(5), 0)).should_be(2);
         }
         test "... hash_table" {
             plates := new hash_table<plate, string>();
             plates.put(new plate(8), "x");
-            expect(plates.at_or_default(new plate(8), "")).should_be("x");
+            expect(plates.get_or(new plate(8), "")).should_be("x");
             expect_false(plates.contains_key(new plate(18)));
         }
         test "a class that writes nothing: hash_code() is 1, and the object itself is the key" {
@@ -167,9 +167,9 @@ tests "suite.library.basics.hash_codes" {
             tokens := new hash_map<token, long>();
             tokens.put(a, 1);
             tokens.put(b, 2);
-            expect(tokens.at_or_default(a, 0)).should_be(1);
-            expect(tokens.at_or_default(b, 0)).should_be(2);
-            expect(tokens.at_or_default(new token("a"), 0)).named("another object with the same name").should_be(0);
+            expect(tokens.get_or(a, 0)).should_be(1);
+            expect(tokens.get_or(b, 0)).should_be(2);
+            expect(tokens.get_or(new token("a"), 0)).named("another object with the same name").should_be(0);
             kept := new hash_set<token>();
             kept.add(a); kept.add(a); kept.add(b);
             expect(kept.size()).should_be(2);

@@ -11,6 +11,8 @@ import ( std.io, std.data )
  *      answer.ok()             true for 200 to 299
  *      answer.text()           the body as a text
  *      answer.json()           the body as a json_value
+ *      answer.json<user>()     the body read into a class with `@json` (std.json)
+ *      answer.json_list<user>()    the body, a JSON array, as a list of them
  *      answer.bytes()          the body as it came
  *      answer.header("content-type")       one header (null when it is not there)
  *      answer.save_to(new file("a.pdf"))   the body into a file
@@ -63,6 +65,31 @@ class http_response {
     /** the body as json. Throws json_exception when it is not json. */
     def json() : json_value {
         return json_parser.parse(text());
+    }
+
+    /**
+     * The body read into a class with `@json` (std.json), as its from_json(text) reads it.
+     * Throws json_exception when the body is not JSON or does not fit the class.
+     *
+     *      u := http.GET(url).json<user>();
+     */
+    def json<t>() : t {
+        return t.from_json(text());
+    }
+
+    /**
+     * The body - a JSON array - as a list: of a class with `@json`, or of text, bool or numbers
+     * (`json_list<string>()`). Throws json_exception when the body is not such an array.
+     *
+     *      all := http.GET(url).json_list<repo>();
+     */
+    def json_list<t>() : list<t> {
+        from := new json_reader(text());
+        items := new list<t>();
+        from.begin_array();
+        while(from.next_item()) { items.add(std.json#json_of<t>.read(from)); }
+        from.finish();
+        return items;
     }
 
     def header(name: string) : string? {

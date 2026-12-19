@@ -1,0 +1,161 @@
+mod suite.library.misc2.cached_annotation;
+
+import ( std.testing, std.cache.cached, std.data_class )
+
+/**
+ * `@cached` in front of a function adds to its companion `<name>_`: the
+ * same call, its result kept for the same arguments until the cache's
+ * timeout is over. The function itself always runs.
+ */
+
+@data
+class point {
+    x : long = 0;
+    y : long = 0;
+}
+
+class counting_store base cache_store<long> {
+    static made : long = 0;
+    static closed : long = 0;
+    private kept := new hash_map<string, long>();
+
+    counting_store() { made = made + 1; }
+
+    override def store(key: string, value: long) { kept.put(key, value); }
+    override def retrieve(key: string) : long? { return kept.at(key); }
+    override def close() { closed = closed + 1; }
+}
+
+class sums {
+    runs : long = 0;
+
+    @cached
+    def doubled(n: long) : long { runs = runs + 1; return n * 2; }
+
+    @cached(timeout: 1000)
+    def timed(n: long) : long { runs = runs + 1; return n + 1; }
+
+    @cached
+    def greeting(name: string, loud: bool) : string { runs = runs + 1; return loud ? name.to_upper() + "!" : name; }
+
+    @cached
+    def far(from: point, to: point) : long { runs = runs + 1; return (to.x - from.x) + (to.y - from.y); }
+
+    @cached
+    def maybe(n: long) : string? { runs = runs + 1; if(n < 0) { return null; } return "" + n; }
+
+    @cached(timeout: 1000, store: counting_store)
+    def squared(n: long) : long { runs = runs + 1; return n * n; }
+
+    @cached
+    def flag(n: long) : bool { runs = runs + 1; return n > 5; }
+}
+
+outside_runs : long = 0;
+
+@cached
+def outside(n: long) : long { outside_runs = outside_runs + 1; return n + 100; }
+
+tests "suite.library.misc2.cached_annotation" {
+    made : sums;
+
+    before_each { made = new sums(); }
+
+    test "the companion runs the function once for the same arguments" {
+        expect(made.doubled_(21)).named("the first call runs it").should_be(42);
+        expect(made.doubled_(21)).named("the second gives what was kept").should_be(42);
+        expect(made.runs).named("one run").should_be(1);
+        expect(made.doubled_(4)).named("other arguments run it again").should_be(8);
+        expect(made.runs).should_be(2);
+    }
+
+    test "the function itself always runs" {
+        made.doubled(3);
+        made.doubled(3);
+        expect(made.runs).should_be(2);
+    }
+
+    test "the timeout: the cache is good for that long, then an empty one takes its place" {
+        time := test_time();
+        made.timed_(1);
+        made.timed_(2);
+        time.advance_millis(999);
+        made.timed_(1);
+        made.timed_(2);
+        expect(made.runs).named("inside the window everything kept is read").should_be(2);
+        time.advance_millis(1);
+        made.timed_(1);
+        expect(made.runs).named("the window is over: the function ran again").should_be(3);
+        made.timed_(2);
+        expect(made.runs).named("... for every key: all of the old cache went together").should_be(4);
+        time.advance_millis(500);
+        made.timed_(1);
+        expect(made.runs).named("the new window is counted from when it opened").should_be(4);
+    }
+
+    test "without a timeout the cache is good for as long as the object" {
+        time := test_time();
+        made.doubled_(1);
+        time.advance_seconds(100000);
+        made.doubled_(1);
+        expect(made.runs).should_be(1);
+    }
+
+    test "the key is made of every argument" {
+        expect(made.greeting_("ann", true)).should_be("ANN!");
+        expect(made.greeting_("ann", false)).named("the same text, the other flag").should_be("ann");
+        made.greeting_("ann", true);
+        expect(made.runs).named("two different lists of arguments").should_be(2);
+        a := new point();
+        b := new point();
+        b.x = 3;
+        b.y = 4;
+        expect(made.far_(a, b)).named("objects of a @data class").should_be(7);
+        same_as_b := new point();
+        same_as_b.x = 3;
+        same_as_b.y = 4;
+        made.far_(a, same_as_b);
+        expect(made.runs).named("another object with the same fields is the same key").should_be(3);
+    }
+
+    test "what is kept: a plain number, a false, and never a null" {
+        expect_false(made.flag_(1));
+        expect_false(made.flag_(1));
+        expect(made.runs).named("a kept false is a hit").should_be(1);
+        expect_null(made.maybe_(0 - 1));
+        expect_null(made.maybe_(0 - 1));
+        expect(made.runs).named("null is not kept: the function ran again").should_be(3);
+        expect(made.maybe_(7)!!).should_be("7");
+        made.maybe_(7);
+        expect(made.runs).should_be(4);
+    }
+
+    test "one cache for each object" {
+        other := new sums();
+        made.doubled_(5);
+        other.doubled_(5);
+        expect(made.runs + other.runs).named("each object ran it itself").should_be(2);
+    }
+
+    test "a store of the program's own is made for each window and closed when it is over" {
+        time := test_time();
+        counting_store.made = 0;
+        counting_store.closed = 0;
+        expect(made.squared_(6)).should_be(36);
+        expect(made.squared_(6)).should_be(36);
+        expect(made.runs).named("kept by the store named").should_be(1);
+        expect(counting_store.made).named("one store for the window").should_be(1);
+        expect(counting_store.closed).named("not closed while the window is open").should_be(0);
+        time.advance_millis(1000);
+        made.squared_(6);
+        expect(counting_store.closed).named("the window is over: close() was called").should_be(1);
+        expect(counting_store.made).named("... and a new store made for the next").should_be(2);
+    }
+
+    test "a function outside a class has one cache for the program" {
+        outside_runs = 0;
+        expect(outside_(1)).should_be(101);
+        expect(outside_(1)).should_be(101);
+        expect(outside_runs).should_be(1);
+    }
+}

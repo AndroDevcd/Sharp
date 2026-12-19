@@ -92,6 +92,7 @@ enum retry_jitter {
  *      fixed(ms)                      ms, always
  *      linear(ms, cap)                ms, 2 ms, 3 ms ... up to cap
  *      exponential(ms, factor, cap)   ms, ms * factor, ms * factor^2 ... up to cap           (the default: 100, 2, 30000)
+ * Every wait and limit in milliseconds can also be given as a `duration`: fixed(duration.of(seconds: 2)), max_elapsed(duration.of(minutes: 1)).
  * then changed by the jitter (default none - always say `full` when many callers may fail together, or they all come back at once).
  *
  * WHEN IT STOPS. A try that works returns its value. A failure that `retry_if` refuses (default: any exception), the last try,
@@ -158,6 +159,17 @@ class retry {
         return self;
     }
 
+    /** as fixed(milliseconds), the wait given as a duration: fixed(duration.of(seconds: 2)) */
+    def fixed(wait: duration) : self { return fixed(wait.to_millis()); }
+
+    /** as linear(step_ms, cap_ms), the step and the cap given as durations */
+    def linear(step: duration, cap: duration) : self { return linear(step.to_millis(), cap.to_millis()); }
+
+    /** as exponential(first_ms, multiplier, cap_ms), the first wait and the cap given as durations */
+    def exponential(first: duration, multiplier: double, cap: duration) : self {
+        return exponential(first.to_millis(), multiplier, cap.to_millis());
+    }
+
     private static def check_wait(milliseconds: long) {
         if(milliseconds < 0) { throw new illegal_argument_exception("retry: a wait cannot be negative"); }
     }
@@ -170,6 +182,9 @@ class retry {
     /** give up when the waits would take the whole thing past this many milliseconds (0: no limit) */
     def max_elapsed(milliseconds: long) : self { elapsed_limit = milliseconds; return self; }
 
+    /** as max_elapsed(milliseconds), the limit given as a duration (duration.zero: no limit) */
+    def max_elapsed(limit: duration) : self { return max_elapsed(limit.to_millis()); }
+
     /**
      * Each try may take at most this many milliseconds in all (0: no limit). In call() and run() a try that
      * runs out is abandoned as timeout_guard abandons one (it runs on a thread of its own) and counts as a
@@ -180,6 +195,9 @@ class retry {
         try_limit = milliseconds;
         return self;
     }
+
+    /** as per_try(milliseconds), the limit given as a duration (duration.zero: no limit) */
+    def per_try(limit: duration) : self { return per_try(limit.to_millis()); }
 
     /** the limit of one try in milliseconds (per_try), 0 when there is none */
     def per_try_limit() : long { return try_limit; }
@@ -222,7 +240,7 @@ class retry {
         return picked;
     }
 
-    private def now_ms() : long { return time_source.now().to_epoch_milli() as long; }
+    private def now_ms() : long { return time_source.now().to_epoch_milli(); }
 
     /** run `work` with this policy */
     def run(work: ()()) {

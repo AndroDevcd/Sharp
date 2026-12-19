@@ -35,15 +35,15 @@ mutate string {
      * is negative.
      */
     def split(delimiter: string, limit: int): string[] {
-        m : double = sizeof(delimiter.data);
-        max_parts : double = limit;
+        m : long = sizeof(delimiter.data);
+        max_parts : long = limit;
         if(m == 0) throw new illegal_argument_exception("split: the delimiter cannot be empty");
         if(max_parts < 0) throw new illegal_argument_exception("split: the limit cannot be negative: $limit");
 
         // pass 1: how many parts will there be?
-        n : double = sizeof(data);
-        parts : double = 1;
-        at : double = string_support.find_forward(data, delimiter.data, 0);
+        n : long = sizeof(data);
+        parts : long = 1;
+        at : long = string_support.find_forward(data, delimiter.data, 0);
         while(at >= 0 && (max_parts == 0 || parts < max_parts)) {
             parts++;
             at = string_support.find_forward(data, delimiter.data, at + m);
@@ -51,8 +51,8 @@ mutate string {
 
         // pass 2: cut them out
         result := new string[parts];
-        start : double = 0;
-        for(i : double = 0; i < parts - 1; i++) {
+        start : long = 0;
+        for(i : long = 0; i < parts - 1; i++) {
             at = string_support.find_forward(data, delimiter.data, start);
             result[i] = string_support.slice(data, start, at);
             start = at + m;
@@ -71,16 +71,16 @@ mutate string {
         if(sizeof(delimiters.data) == 0)
             throw new illegal_argument_exception("split_any: the set of delimiters cannot be empty");
 
-        n : double = sizeof(data);
-        parts : double = 1;
-        for(i : double = 0; i < n; i++) {
+        n : long = sizeof(data);
+        parts : long = 1;
+        for(i : long = 0; i < n; i++) {
             if(string_support.in_set(data[i], delimiters.data)) parts++;
         }
 
         result := new string[parts];
-        start : double = 0;
-        used : double = 0;
-        for(i : double = 0; i < n; i++) {
+        start : long = 0;
+        used : long = 0;
+        for(i : long = 0; i < n; i++) {
             if(string_support.in_set(data[i], delimiters.data)) {
                 result[used++] = string_support.slice(data, start, i);
                 start = i + 1;
@@ -96,12 +96,12 @@ mutate string {
      * An empty or blank string gives an array of length 0.
      */
     def split_whitespace(): string[] {
-        n : double = sizeof(data);
+        n : long = sizeof(data);
 
         // pass 1: count the words (a word starts where a non-space follows a space or the start)
-        words : double = 0;
-        in_word : double = 0;
-        for(i : double = 0; i < n; i++) {
+        words : long = 0;
+        in_word : long = 0;
+        for(i : long = 0; i < n; i++) {
             if(string_support.is_space(data[i])) {
                 in_word = 0;
             } else if(!in_word) {
@@ -112,9 +112,9 @@ mutate string {
 
         // pass 2: cut them out
         result := new string[words];
-        used : double = 0;
-        start : double = -1;           // start of the word being read, -1 = between words
-        for(i : double = 0; i < n; i++) {
+        used : long = 0;
+        start : long = -1;           // start of the word being read, -1 = between words
+        for(i : long = 0; i < n; i++) {
             if(string_support.is_space(data[i])) {
                 if(start >= 0) {
                     result[used++] = string_support.slice(data, start, i);
@@ -136,11 +136,11 @@ mutate string {
      * "".lines() is [""].
      */
     def lines(): string[] {
-        n : double = sizeof(data);
+        n : long = sizeof(data);
 
-        total_lines : double = 1;
-        for(i : double = 0; i < n; i++) {
-            c : double = data[i];
+        total_lines : long = 1;
+        for(i : long = 0; i < n; i++) {
+            c : long = data[i];
             if(c == '\n') {
                 total_lines++;
             } else if(c == '\r') {
@@ -150,10 +150,10 @@ mutate string {
         }
 
         result := new string[total_lines];
-        used : double = 0;
-        start : double = 0;
-        for(i : double = 0; i < n; i++) {
-            c : double = data[i];
+        used : long = 0;
+        start : long = 0;
+        for(i : long = 0; i < n; i++) {
+            c : long = data[i];
             if(c == '\n') {
                 result[used++] = string_support.slice(data, start, i);
                 start = i + 1;
@@ -174,17 +174,17 @@ mutate string {
      * Throws illegal_argument_exception if size is not at least 1.
      */
     def chunked(chunk_size: int): string[] {
-        step : double = chunk_size;
+        step : long = chunk_size;
         if(step < 1) throw new illegal_argument_exception("chunked: the size must be at least 1: $chunk_size");
 
-        n : double = sizeof(data);
+        n : long = sizeof(data);
         // n / step rounded up (the remainder decides whether there is a last, shorter piece)
-        rest : double = n % step;
-        pieces : double = (n - rest) / step;
+        rest : long = n % step;
+        pieces : long = (n - rest) / step;
         if(rest > 0) pieces++;
         result := new string[pieces];
-        for(i : double = 0; i < pieces; i++) {
-            end : double = (i + 1) * step;
+        for(i : long = 0; i < pieces; i++) {
+            end : long = (i + 1) * step;
             if(end > n) end = n;
             result[i] = string_support.slice(data, i * step, end);
         }
@@ -192,34 +192,36 @@ mutate string {
     }
 
     /**
-     * The strings in `parts` put together with `separator` between them:
-     * string.join(", ", parts) with ["a", "b", "c"] is "a, b, c".
+     * The strings of an ARRAY put together with `separator` between them:
+     * string.join(", ", parts) with ["a", "b", "c"] is "a, b, c". (A list, a
+     * set or any other collection has `parts.join(", ")`; an array has no
+     * functions of its own, so this is its join - `text.split(",")` gives one.)
      * No parts gives ""; one part gives that part; a null element is skipped
      * as if it were "" (its separators stay).
      * The result is built in one buffer of the final size.
      */
     static def join(separator: string, parts: string[]): string {
-        count : double = sizeof(parts);
+        count : long = sizeof(parts);
         if(count == 0) return new string();
 
-        sep : double = sizeof(separator.data);
-        total : double = sep * (count - 1);
-        for(i : double = 0; i < count; i++) {
+        sep : long = sizeof(separator.data);
+        total : long = sep * (count - 1);
+        for(i : long = 0; i < count; i++) {
             part := parts[i];
             if((part as object) != null) total += sizeof(part.data);
         }
         if(total == 0) return new string();
 
         out := new char[total];
-        at : double = 0;
-        for(i : double = 0; i < count; i++) {
+        at : long = 0;
+        for(i : long = 0; i < count; i++) {
             if(i > 0 && sep > 0) {
                 memcopy(separator.data!!, out, at, 0, sep);
                 at += sep;
             }
             part := parts[i];
             if((part as object) != null) {
-                len : double = sizeof(part.data);
+                len : long = sizeof(part.data);
                 if(len > 0) {
                     memcopy(part.data!!, out, at, 0, len);
                     at += len;
@@ -227,15 +229,5 @@ mutate string {
             }
         }
         return string_support.of_buffer(out, total);
-    }
-
-    /**
-     * join for a list of strings: see join(separator, string[]). An empty list gives "".
-     * (It has its own name because an array converts to a list automatically,
-     * which would make a call to an overloaded `join` ambiguous.)
-     */
-    static def join_list(separator: string, parts: list<string>): string {
-        if(parts.is_empty()) return new string();
-        return join(separator, parts.get_elements()!!);
     }
 }

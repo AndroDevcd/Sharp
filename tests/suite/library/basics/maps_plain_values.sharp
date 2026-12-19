@@ -21,8 +21,8 @@ tests "suite.library.basics.maps_plain_values" {
         test "a plain number as the value" {
             counts := new hash_map<string, long>();
             counts.put("a", 5);
-            expect(counts.at_or_default("a", 0)).should_be(5);
-            expect(counts.at_or_default("b", 7)).named("a missing key gives the fallback").should_be(7);
+            expect(counts.get_or("a", 0)).should_be(5);
+            expect(counts.get_or("b", 7)).named("a missing key gives the fallback").should_be(7);
             expect_true(counts.at("b") == null);
             expect(counts.at("a") ?: 0).named("at() gives the number too").should_be(5);
         }
@@ -31,8 +31,8 @@ tests "suite.library.basics.maps_plain_values" {
             expect(counts.update("the", 0) { old -> old + 1 }).named("the first time").should_be(1);
             counts.update("the", 0) { old -> old + 1 };
             counts.update("a", 0) { old -> old + 1 };
-            expect(counts.at_or_default("the", 0)).should_be(2);
-            expect(counts.at_or_default("a", 0)).should_be(1);
+            expect(counts.get_or("the", 0)).should_be(2);
+            expect(counts.get_or("a", 0)).should_be(1);
             expect(counts.size()).should_be(2);
         }
         test "update a missing key: the block gets start" {
@@ -51,11 +51,11 @@ tests "suite.library.basics.maps_plain_values" {
         test "decimal and bool values" {
             weights := new hash_map<string, double>();
             weights.update("pi", 3.0) { old -> old + 0.25 };
-            expect(weights.at_or_default("pi", 0)).should_be(3.25);
+            expect(weights.get_or("pi", 0)).should_be(3.25);
             flags := new hash_map<string, bool>();
             flags.put("on", true);
-            expect_true(flags.at_or_default("on", false));
-            expect_false(flags.at_or_default("off", false));
+            expect_true(flags.get_or("on", false));
+            expect_false(flags.get_or("off", false));
         }
         test "values, entries, contains_value, take, put_all with plain numbers" {
             counts := new hash_map<string, long>();
@@ -71,19 +71,19 @@ tests "suite.library.basics.maps_plain_values" {
             more.put("z", 9);
             more.put_all(counts);
             expect(more.size()).should_be(2);
-            expect(more.at_or_default("b", 0)).should_be(2);
+            expect(more.get_or("b", 0)).should_be(2);
         }
         test "put_if_absent leaves a key that is there" {
             counts := new hash_map<string, long>();
             expect_true(counts.put_if_absent("a", 1));
             expect_false(counts.put_if_absent("a", 2));
-            expect(counts.at_or_default("a", 0)).should_be(1);
+            expect(counts.get_or("a", 0)).should_be(1);
         }
         test "many keys: the map grows and keeps every count" {
             counts := new hash_map<string, long>();
             for(i : long = 0; i < 3000; i++) { counts.update("key" + (i % 1000), 0) { old -> old + 1 }; }
             expect(counts.size()).should_be(1000);
-            expect(counts.at_or_default("key999", 0)).should_be(3);
+            expect(counts.get_or("key999", 0)).should_be(3);
         }
     }
 
@@ -126,7 +126,7 @@ tests "suite.library.basics.maps_plain_values" {
             counts.update("a", 0) { old -> old + 1 };
             counts.update("b", 10) { old -> old + 1 };
             expect(counts["a"]).should_be(2);
-            expect(counts.at_or_default("b", 0)).should_be(11);
+            expect(counts.get_or("b", 0)).should_be(11);
             expect(counts.keys().at(1)).named("a new key goes to the end").should_be("b");
         }
         test "dictionary literal: update on its int values" {
@@ -144,7 +144,7 @@ tests "suite.library.basics.maps_plain_values" {
             hits := new hash_table<string, long>();
             hits.update("home", 0) { old -> old + 3 };
             hits.update("home", 0) { old -> old + 3 };
-            expect(hits.at_or_default("home", 0)).should_be(6);
+            expect(hits.get_or("home", 0)).should_be(6);
         }
         test "linked_hash_map: update keeps the order of first use" {
             counts := new linked_hash_map<string, long>();
@@ -152,8 +152,8 @@ tests "suite.library.basics.maps_plain_values" {
             counts.update("y", 1) { old -> old * 2 };
             counts.update("z", 1) { old -> old * 2 };
             expect(counts.first_key()).should_be("z");
-            expect(counts.at_or_default("z", 0)).should_be(4);
-            expect(counts.at_or_default("y", 0)).should_be(2);
+            expect(counts.get_or("z", 0)).should_be(4);
+            expect(counts.get_or("y", 0)).should_be(2);
             expect_true(counts.contains_value(4));
         }
     }

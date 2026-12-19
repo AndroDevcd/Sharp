@@ -619,7 +619,7 @@ tests "suite.library.net.rate_limit" {
             store.check("a", "ip:1", rule_of(2, 60000, 0, 0), 1, 1000000);
             store.close();
             expect_true(connection.is_open());
-            expect(connection.sql("select count(*) from rate_limit_counters").number()).should_be(1);
+            expect(connection.sql("select count(*) from rate_limit_counters").integer()).should_be(1);
             connection.close();
         }
         test "a SQLite store forgets callers that have been idle" {
@@ -929,7 +929,7 @@ tests "suite.library.net.rate_limit" {
             connection := sqlite.memory();
             served!!.rate_limits().use_keystone(connection);
             for(i : long = 0; i < 4; i++) { http.GET(root + "/few"); }
-            expect(connection.sql("select count(*) from rate_limit_counters").number()).should_be(1);
+            expect(connection.sql("select count(*) from rate_limit_counters").integer()).should_be(1);
             connection.close();
         }
         // ---- fill: set what a caller has used, to see that no one gets over the limit

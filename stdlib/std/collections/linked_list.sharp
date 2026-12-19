@@ -32,28 +32,28 @@ class linked_list<T> : loopable<T>, iterable<T> {
     /** last node, null when the list is empty */
     private tail : linked_node<T>?;
     /** number of elements */
-    private count : long;
+    private item_count : long;
 
     /** Create an empty list. */
     linked_list() {
-        count = 0;
+        item_count = 0;
     }
 
     /** Create a list holding the elements of an array, in the same order. O(n). */
     linked_list(items: T[]) {
-        count = 0;
+        item_count = 0;
         for(i : long = 0; i < sizeof(items); i++)
             add_last(items[i]);
     }
 
     /** Number of elements in the list. O(1). */
     def size() : long {
-        return count;
+        return item_count;
     }
 
     /** true when the list has no elements. O(1). */
     def is_empty() : bool {
-        return count == 0;
+        return item_count == 0;
     }
 
     /** Add an element at the end of the list (same as add_last). O(1). */
@@ -72,7 +72,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
             head!!.prev = node;
             head = node;
         }
-        count++;
+        item_count++;
     }
 
     /** Add an element behind all others. O(1). */
@@ -86,7 +86,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
             tail!!.next = node;
             tail = node;
         }
-        count++;
+        item_count++;
     }
 
     /** Append every element of a `list`, keeping their order. O(n) in the size of `other`. */
@@ -184,11 +184,11 @@ class linked_list<T> : loopable<T>, iterable<T> {
      */
     def insert(index: long, element: T) {
         i : long = index;
-        if(i < 0 || i > count) throw bounds_error(i);
+        if(i < 0 || i > item_count) throw bounds_error(i);
 
         if(i == 0) {
             add_first(element);
-        } else if(i == count) {
+        } else if(i == item_count) {
             add_last(element);
         } else {
             after := node_at(i);
@@ -198,7 +198,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
             node.next = after;
             before.next = node;
             after.prev = node;
-            count++;
+            item_count++;
         }
     }
 
@@ -256,7 +256,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
     def clear() {
         head = null;
         tail = null;
-        count = 0;
+        item_count = 0;
     }
 
     /** Reverse the order of the elements in place. O(n), no allocation. */
@@ -276,7 +276,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
 
     /** A new array with the elements in list order (length 0 for an empty list). O(n). */
     def to_array() : T[] {
-        items := new T[count];
+        items := new T[item_count];
         i : long = 0;
         node := head;
         while(node != null) {
@@ -309,7 +309,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
      * function `foreach` uses, so `foreach(x in my_linked_list)` works. O(n).
      */
     override def get_elements() : T[]? {
-        if(count == 0) return null;
+        if(item_count == 0) return null;
         return to_array();
     }
 
@@ -328,22 +328,22 @@ class linked_list<T> : loopable<T>, iterable<T> {
      * the list and from the tail for the back half.
      */
     private def node_at(index: long) : linked_node<T> {
-        if(index < 0 || index >= count) throw bounds_error(index);
+        if(index < 0 || index >= item_count) throw bounds_error(index);
 
-        if(index < count / 2) {
+        if(index < item_count / 2) {
             node := head!!;
             for(i : long = 0; i < index; i++)
                 node = node.next!!;
             return node;
         } else {
             node := tail!!;
-            for(i : long = count - 1; i > index; i--)
+            for(i : long = item_count - 1; i > index; i--)
                 node = node.prev!!;
             return node;
         }
     }
 
-    /** Take a node out of the chain and fix head / tail / count. */
+    /** Take a node out of the chain and fix head / tail / item_count. */
     private def unlink(node: linked_node<T>) {
         before := node.prev;
         after := node.next;
@@ -356,12 +356,12 @@ class linked_list<T> : loopable<T>, iterable<T> {
 
         node.next = null;
         node.prev = null;
-        count--;
+        item_count--;
     }
 
     private def bounds_error(index: long) : out_of_bounds_exception {
         i : int_ref = index;
-        n : int_ref = count;
+        n : int_ref = item_count;
         return new out_of_bounds_exception("linked_list: index $i is out of bounds (size $n)");
     }
 

@@ -95,7 +95,7 @@ class settings_editor {
             foreach(address in wanted.keys()) {
                 if(!first) { out.append(", "); }
                 first = false;
-                out.append("\"" + address + "\": \"" + wanted.at_or_default(address, "") + "\"");
+                out.append("\"" + address + "\": \"" + wanted.get_or(address, "") + "\"");
             }
             out.append(" }");
             return out.build();
@@ -103,7 +103,7 @@ class settings_editor {
         out.append("{" + nl);
         keys := wanted.keys();
         for(i : long = 0; i < keys.size(); i++) {
-            out.append(indent + unit + "\"" + keys.at(i) + "\": \"" + wanted.at_or_default(keys.at(i), "") + "\"");
+            out.append(indent + unit + "\"" + keys.at(i) + "\": \"" + wanted.get_or(keys.at(i), "") + "\"");
             if(i + 1 < keys.size()) { out.append(","); }
             out.append(nl);
         }
@@ -118,7 +118,7 @@ class settings_editor {
         a := old.keys();
         b := wanted.keys();
         for(i : long = 0; i < a.size(); i++) {
-            if(a.at(i) != b.at(i) || old.at_or_default(a.at(i), "") != wanted.at_or_default(b.at(i), "")) { return false; }
+            if(a.at(i) != b.at(i) || old.get_or(a.at(i), "") != wanted.get_or(b.at(i), "")) { return false; }
         }
         return true;
     }

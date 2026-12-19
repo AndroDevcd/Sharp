@@ -102,7 +102,7 @@ Limits: in-process only, not persistent; precision of a few milliseconds; a job 
 
 ## 7. Resilience (`std.resilience`)
 
-`retry.times(n)` with `fixed` / `linear` / `exponential`, jitter (`none`, `full`, `equal`, `decorrelated`), `retry_if`, `max_elapsed`, `on_retry`, `call` / `run` / `call_until`;
+`retry.times(n)` with `fixed` / `linear` / `exponential`, jitter (`none`, `full`, `equal`, `decorrelated`), `retry_if`, `max_elapsed`, `per_try`, `on_retry`, `call` / `run` / `call_until` (a wait or a limit is milliseconds or a `duration`: `fixed(duration.of(seconds: 2))`);
 `sleeper` and `clock` injectable (`recording_sleeper` moves a manual clock). `circuit_breaker`: closed / open / half-open over a rolling window (last N calls and/or last T ms), minimum calls,
 failure rate, probes, `failure_if`, `slow_after`, events and stats, `force_open`, `force_closed`, `reset`. `bulkhead` (concurrency limit, optional wait). `timeout_guard`
 (blocking work with a time limit: the worker is interrupted, not killed). `hedge` (second try after a delay, first value wins).

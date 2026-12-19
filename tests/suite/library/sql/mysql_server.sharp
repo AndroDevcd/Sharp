@@ -294,7 +294,7 @@ tests "suite.library.sql.mysql_server" {
             expect(columns[3].kind).should_be(db_value.DATE);
             rows := new db_rows(cursor, null).list();
             expect(rows.size()).should_be(2);
-            expect(rows.at(0).whole("id")).should_be(1);
+            expect(rows.at(0).integer("id")).should_be(1);
             expect(rows.at(0).text("name")).should_be("lamp");
             expect(rows.at(1).text("price")).should_be("40.00");
             c.close();
@@ -309,7 +309,7 @@ tests "suite.library.sql.mysql_server" {
             expect_true(row.is_null("a"));
             expect_true(row.is_null("b"));
             expect_throws<db_error>() { row.text("a"); };
-            expect(row.whole_or("b", 5)).should_be(5);
+            expect(row.integer_or("b", 5)).should_be(5);
             c.close();
             server.stop();
         }
@@ -414,7 +414,7 @@ tests "suite.library.sql.mysql_server" {
             rows := new db_rows(c.query("select many", no_args()), null);
             expect_true(rows.next());
             expect_true(rows.next());
-            expect(rows.row().whole("n")).should_be(1);
+            expect(rows.row().integer("n")).should_be(1);
             rows.close();
             expect(rows_as_text(c, "select 7", no_args())).should_be("7");
             c.close();
@@ -492,11 +492,11 @@ tests "suite.library.sql.mysql_server" {
                 .row(many("-5", "-300", "70000", "9007199254740993", "2.5", "héllo", "12.345", "2024-01-31", "2024-01-31 10:30:00.5", "-26:03:04.25", "00ff10", "18446744073709551615", "2024")));
             c := my_connected(server);
             row := all_rows(c, "select * from kinds where k = ?", one_whole(1)).at(0);
-            expect(row.whole("a")).should_be(0 - 5);
-            expect(row.whole("b")).should_be(0 - 300);
-            expect(row.whole("c")).should_be(70000);
-            expect_true(row.whole("d") == 9007199254740993);
-            expect(row.number("e")).should_be(2.5);
+            expect(row.integer("a")).should_be(0 - 5);
+            expect(row.integer("b")).should_be(0 - 300);
+            expect(row.integer("c")).should_be(70000);
+            expect_true(row.integer("d") == 9007199254740993);
+            expect(row.float("e")).should_be(2.5);
             expect(row.text("f")).should_be("héllo");
             expect(row.text("g")).should_be("12.345");
             expect(row.text("h")).should_be("2024-01-31");
@@ -506,7 +506,7 @@ tests "suite.library.sql.mysql_server" {
             expect(hex.encode_bytes(row.bytes("k"))).should_be("00ff10");
             expect(row.text("l")).should_be("18446744073709551615");
             expect(row.value("l").kind).should_be(db_value.EXACT);
-            expect(row.whole("m")).should_be(2024);
+            expect(row.integer("m")).should_be(2024);
             c.close();
             server.stop();
         }

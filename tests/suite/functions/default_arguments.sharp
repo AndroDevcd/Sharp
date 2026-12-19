@@ -1,0 +1,163 @@
+mod suite.functions.default_arguments;
+
+import ( std.testing )
+
+/**
+ * Parameters with a default value, and arguments given by the name of their
+ * parameter:
+ *
+ *      def pad(text: string, width: long = 8, with: char = '.') : string
+ *      pad("a")                    width and with are left to their defaults
+ *      pad("a", with: '*')         by position, then by name
+ *
+ * A default is an expression worked out when the call runs, each time the
+ * call leaves the parameter out.
+ */
+
+made : long = 0;
+
+def next_number() : long { made = made + 1; return made; }
+
+def pad(text: string, width: long = 8, with: char = '.') : string {
+    out := text;
+    while(out.length() < width) { out = out + with; }
+    return out;
+}
+
+def stamped(id: long = next_number()) : long { return id; }
+
+def fresh(into: list<string> = new list<string>()) : list<string> { into.add("x"); return into; }
+
+def repeat(times: long = 1, work: ()()) { for(i : long = 0; i < times; i++) { work(); } }
+
+def apply(n: long, change: (long)(long) = { x -> x * 2 }) : long { return change(n); }
+
+def pick(a: long) : string { return "as given"; }
+def pick(a: long, b: long = 0) : string { return "with a default"; }
+
+def kind_of(n: long, mark: string = "") : string { return "long" + mark; }
+def kind_of(n: double, mark: string = "") : string { return "double" + mark; }
+
+def first_of<T>(items: list<T>, fallback: T, from: long = 0) : T {
+    if(items.size() > from) { return items.at(from); }
+    return fallback;
+}
+
+trail : string = "";
+
+def note(what: string, value: long) : long { trail = trail + what; return value; }
+
+def three(a: long, b: long = note("B", 2), c: long = 3) : long { return a * 100 + b * 10 + c; }
+
+interface shape {
+    def describe(prefix: string = "a ", times: long = 1) : string;
+}
+
+class circle : shape {
+    override def describe(prefix: string, times: long) : string {
+        out := "";
+        for(i : long = 0; i < times; i++) { out = out + prefix + "circle "; }
+        return out;
+    }
+}
+
+class box {
+    private static const usual : long = 2;
+    width : long = 0;
+    height : long = 0;
+    label : string = "";
+
+    box(width: long, height: long = usual, label: string = "box") {
+        self->width = width;
+        self->height = height;
+        self->label = label;
+    }
+
+    def area(scale: long = 1) : long { return width * height * scale; }
+    static def square(side: long = 1) : box { return new box(side, side); }
+}
+
+class crate base box {
+    crate(side: long) -> base(side, label: "crate") { }
+}
+
+tests "suite.functions.default_arguments" {
+
+    test "a parameter the call leaves out has its default" {
+        expect(pad("a")).named("both left out").should_be("a.......");
+        expect(pad("a", 3)).named("the last left out").should_be("a..");
+        expect(pad("a", 3, '-')).named("all given").should_be("a--");
+    }
+
+    test "an argument given by name" {
+        expect(pad("a", with: '*')).named("a name skips the default before it").should_be("a*******");
+        expect(pad("a", with: '+', width: 4)).named("names in another order").should_be("a+++");
+        expect(pad(text: "b", width: 2)).named("every value named").should_be("b.");
+    }
+
+    test "a default is worked out for each call that leaves the parameter out" {
+        made = 0;
+        expect(stamped()).named("the first call").should_be(1);
+        expect(stamped()).named("the second call").should_be(2);
+        expect(stamped(40)).named("given: the default does not run").should_be(40);
+        expect(made).named("it ran twice").should_be(2);
+        expect(fresh().size()).named("a new object each time: one").should_be(1);
+        expect(fresh().size()).named("a new object each time: one again").should_be(1);
+    }
+
+    test "the values of a call are worked out in the order they are written" {
+        trail = "";
+        expect(three(c: note("c", 7), a: note("a", 1), b: note("b", 5))).named("each value lands on its parameter").should_be(157);
+        expect(trail).named("written order, not the parameters' order").should_be("cab");
+        trail = "";
+        expect(three(c: note("c", 7), a: note("a", 1))).named("a parameter between them left out").should_be(127);
+        expect(trail).named("the written values, then the default").should_be("caB");
+        n : long = 1;
+        expect(three(c: n, a: n = 5)).named("a local is read before a later value changes it").should_be(521);
+    }
+
+    test "the block behind a call is the value of the last parameter" {
+        runs : long = 0;
+        repeat { runs = runs + 1; };
+        repeat(2) { runs = runs + 10; };
+        repeat(times: 3) { runs = runs + 100; };
+        expect(runs).should_be(321);
+    }
+
+    test "a lambda as a default" {
+        expect(apply(4)).named("the default lambda").should_be(8);
+        expect(apply(4) { it + 1 }).named("a block instead").should_be(5);
+    }
+
+    test "choosing among overloads" {
+        expect(pick(1)).named("the function that takes the arguments as given wins").should_be("as given");
+        expect(pick(1, 2)).named("the longer one when all are given").should_be("with a default");
+        expect(kind_of(1)).named("the argument's type still chooses: long").should_be("long");
+        expect(kind_of(2.5, mark: "!")).named("... and with a named value: double").should_be("double!");
+    }
+
+    test "a generic function" {
+        names := new list<string>();
+        names.add("x");
+        names.add("y");
+        expect(first_of(names, "none")).named("the default position").should_be("x");
+        expect(first_of(names, "none", 1)).named("given by position").should_be("y");
+        expect(first_of(names, "none", from: 5)).named("given by name").should_be("none");
+    }
+
+    test "an override has the defaults of the function it implements" {
+        through_interface : shape = new circle();
+        expect(through_interface.describe()).named("called through the interface").should_be("a circle ");
+        expect(new circle().describe()).named("called on the class").should_be("a circle ");
+        expect(new circle().describe(times: 2)).named("one named, one default").should_be("a circle a circle ");
+    }
+
+    test "constructors, member and static functions" {
+        expect(new box(3).area()).named("constructor defaults, member default").should_be(6);
+        expect(new box(3, label: "big", height: 4).area(scale: 10)).named("constructor by name").should_be(120);
+        expect(new box(3).label).named("a text default").should_be("box");
+        expect(box.square().area()).named("a static function").should_be(1);
+        expect(new crate(5).label).named("-> base(...) by name").should_be("crate");
+        expect(new crate(5).area()).named("-> base(...) leaves one out: a private constant of the base class").should_be(10);
+    }
+}

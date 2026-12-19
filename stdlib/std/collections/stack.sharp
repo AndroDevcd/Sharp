@@ -24,36 +24,36 @@ mod std.collections;
 class stack<T> : loopable<T>, iterable<T> {
     /** the elements, bottom of the stack at index 0 */
     private items : T[]?;
-    /** number of elements; the top is items[count - 1] */
-    private count : long;
+    /** number of elements; the top is items[item_count - 1] */
+    private item_count : long;
 
     private static const default_capacity : long = 16;
 
     /** Create an empty stack. */
     stack() {
         items = new T[default_capacity];
-        count = 0;
+        item_count = 0;
     }
 
     /** Number of elements on the stack. O(1). */
     def size() : long {
-        return count;
+        return item_count;
     }
 
     /** true when the stack has no elements. O(1). */
     def is_empty() : bool {
-        return count == 0;
+        return item_count == 0;
     }
 
     /** Put an element on top of the stack. O(1) on average. */
     def push(element: T) {
-        if(count == sizeof(items)) {
-            bigger := new T[count * 2];
-            for(i : long = 0; i < count; i++)
+        if(item_count == sizeof(items)) {
+            bigger := new T[item_count * 2];
+            for(i : long = 0; i < item_count; i++)
                 bigger[i] = items[i];
             items = bigger;
         }
-        items[count++] = element;
+        items[item_count++] = element;
     }
 
     /**
@@ -62,18 +62,18 @@ class stack<T> : loopable<T>, iterable<T> {
      * @throws no_such_element_exception when the stack is empty
      */
     def pop() : T {
-        if(count == 0)
+        if(item_count == 0)
             throw new no_such_element_exception("stack: pop called on an empty stack");
-        count--;
-        element := items[count];
+        item_count--;
+        element := items[item_count];
         excuse nothing : T;
-        items[count] = nothing;     // drop the reference so the element can be collected
+        items[item_count] = nothing;     // drop the reference so the element can be collected
         return element;
     }
 
     /** Take the top element off and return it, or return null when the stack is empty. O(1). */
     def pop_or_null() : T? {
-        if(count == 0) return null;
+        if(item_count == 0) return null;
         return pop();
     }
 
@@ -83,15 +83,15 @@ class stack<T> : loopable<T>, iterable<T> {
      * @throws no_such_element_exception when the stack is empty
      */
     def peek() : T {
-        if(count == 0)
+        if(item_count == 0)
             throw new no_such_element_exception("stack: peek called on an empty stack");
-        return items[count - 1];
+        return items[item_count - 1];
     }
 
     /** The top element, or null when the stack is empty. O(1). */
     def peek_or_null() : T? {
-        if(count == 0) return null;
-        return items[count - 1];
+        if(item_count == 0) return null;
+        return items[item_count - 1];
     }
 
     /**
@@ -101,8 +101,8 @@ class stack<T> : loopable<T>, iterable<T> {
      * counts. O(n).
      */
     def search(element: T) : long {
-        for(i : long = count - 1; i >= 0; i--) {
-            if(items[i] == element) return count - 1 - i;
+        for(i : long = item_count - 1; i >= 0; i--) {
+            if(items[i] == element) return item_count - 1 - i;
         }
         return -1;
     }
@@ -115,21 +115,21 @@ class stack<T> : loopable<T>, iterable<T> {
     /** Remove every element. O(1). */
     def clear() {
         items = new T[default_capacity];
-        count = 0;
+        item_count = 0;
     }
 
     /** A new array with the elements from the top down (length 0 when empty). O(n). */
     def to_array() : T[] {
-        result := new T[count];
-        for(i : long = 0; i < count; i++)
-            result[i] = items[count - 1 - i];
+        result := new T[item_count];
+        for(i : long = 0; i < item_count; i++)
+            result[i] = items[item_count - 1 - i];
         return result;
     }
 
     /** A new `list` with the elements from the top down. O(n). */
     def to_list() : list<T> {
         result := new list<T>();
-        for(i : long = count - 1; i >= 0; i--)
+        for(i : long = item_count - 1; i >= 0; i--)
             result.add(items[i]);
         return result;
     }
@@ -144,7 +144,7 @@ class stack<T> : loopable<T>, iterable<T> {
      * is what `foreach` uses. O(n).
      */
     override def get_elements() : T[]? {
-        if(count == 0) return null;
+        if(item_count == 0) return null;
         return to_array();
     }
 

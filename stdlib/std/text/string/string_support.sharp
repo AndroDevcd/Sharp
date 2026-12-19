@@ -26,38 +26,38 @@ class string_support {
      * The characters from `from` up to (not including) `to` of `data` as a new
      * string. The caller guarantees 0 <= from, to <= length. from >= to gives "".
      */
-    static def slice(data: char[]?, from: double, to: double): string {
+    static def slice(data: char[]?, from: long, to: long): string {
         if(to <= from) return new string();
         return new string(data!!, from, to);
     }
 
     /** A string of the first `len` characters of `buffer`; len <= 0 gives "". */
-    static def of_buffer(buffer: char[]?, len: double): string {
+    static def of_buffer(buffer: char[]?, len: long): string {
         if(len <= 0) return new string();
         return new string(buffer!!, 0, len);
     }
 
     /** true if `c` is whitespace: space, tab, \n, vertical tab (11), form feed (12), \r. */
-    static def is_space(c: double): bool {
+    static def is_space(c: long): bool {
         return c == ' ' || (c >= 9 && c <= 13);
     }
 
     /** `c` in lower case if it is an ASCII capital letter, otherwise `c`. */
-    static def lower_of(c: double): double {
-        if(c >= 'A' && c <= 'Z') return c + 32;
+    static def lower_of(c: char): char {
+        if(c >= 'A' && c <= 'Z') return (c + 32) as char;
         return c;
     }
 
     /** `c` in upper case if it is an ASCII small letter, otherwise `c`. */
-    static def upper_of(c: double): double {
-        if(c >= 'a' && c <= 'z') return c - 32;
+    static def upper_of(c: char): char {
+        if(c >= 'a' && c <= 'z') return (c - 32) as char;
         return c;
     }
 
     /** true if the character `c` is one of the characters in `chars`. */
-    static def in_set(c: double, chars: char[]?): bool {
-        m : double = sizeof(chars);
-        for(j : double = 0; j < m; j++) {
+    static def in_set(c: long, chars: char[]?): bool {
+        m : long = sizeof(chars);
+        for(j : long = 0; j < m; j++) {
             if(chars[j] == c) return true;
         }
         return false;
@@ -68,20 +68,20 @@ class string_support {
      * outside of `data`: a needle that does not fit gives 0. An empty needle
      * fits everywhere from 0 to the length.
      */
-    static def region_equals(data: char[]?, at: double, needle: char[]?): bool {
-        m : double = sizeof(needle);
+    static def region_equals(data: char[]?, at: long, needle: char[]?): bool {
+        m : long = sizeof(needle);
         if(at < 0 || at + m > sizeof(data)) return false;
-        for(j : double = 0; j < m; j++) {
+        for(j : long = 0; j < m; j++) {
             if(data[at + j] != needle[j]) return false;
         }
         return true;
     }
 
     /** region_equals that treats ASCII capital and small letters as equal. */
-    static def region_equals_ignore_case(data: char[]?, at: double, needle: char[]?): bool {
-        m : double = sizeof(needle);
+    static def region_equals_ignore_case(data: char[]?, at: long, needle: char[]?): bool {
+        m : long = sizeof(needle);
         if(at < 0 || at + m > sizeof(data)) return false;
-        for(j : double = 0; j < m; j++) {
+        for(j : long = 0; j < m; j++) {
             if(lower_of(data[at + j]) != lower_of(needle[j])) return false;
         }
         return true;
@@ -92,21 +92,21 @@ class string_support {
      * `from` or later, -1 if there is none. `from` below 0 counts as 0.
      * An empty needle is found at `from` (or at the length if from is beyond it).
      */
-    static def find_forward(data: char[]?, needle: char[]?, from: double): double {
-        n : double = sizeof(data);
-        m : double = sizeof(needle);
+    static def find_forward(data: char[]?, needle: char[]?, from: long): long {
+        n : long = sizeof(data);
+        m : long = sizeof(needle);
         if(from < 0) from = 0;
         if(m == 0) {
             if(from > n) return n;
             return from;
         }
 
-        last_start : double = n - m;
-        first_char : double = needle[0];
-        for(i : double = from; i <= last_start; i++) {
+        last_start : long = n - m;
+        first_char : long = needle[0];
+        for(i : long = from; i <= last_start; i++) {
             // only look closer where the first character already fits
             if(data[i] == first_char) {
-                j : double = 1;
+                j : long = 1;
                 while(j < m && data[i + j] == needle[j]) {
                     j++;
                 }
@@ -121,17 +121,17 @@ class string_support {
      * `from` or earlier, -1 if there is none. `from` beyond the last possible
      * start counts as that start.
      */
-    static def find_backward(data: char[]?, needle: char[]?, from: double): double {
-        n : double = sizeof(data);
-        m : double = sizeof(needle);
+    static def find_backward(data: char[]?, needle: char[]?, from: long): long {
+        n : long = sizeof(data);
+        m : long = sizeof(needle);
         if(from > n - m) from = n - m;
         if(from < 0) return -1;
         if(m == 0) return from;
 
-        first_char : double = needle[0];
-        for(i : double = from; i >= 0; i--) {
+        first_char : long = needle[0];
+        for(i : long = from; i >= 0; i--) {
             if(data[i] == first_char) {
-                j : double = 1;
+                j : long = 1;
                 while(j < m && data[i + j] == needle[j]) {
                     j++;
                 }
@@ -142,12 +142,12 @@ class string_support {
     }
 
     /** How many times `needle` occurs in `data`, not counting overlaps; 0 for an empty needle. */
-    static def count(data: char[]?, needle: char[]?): double {
-        m : double = sizeof(needle);
+    static def count(data: char[]?, needle: char[]?): long {
+        m : long = sizeof(needle);
         if(m == 0) return 0;
 
-        total : double = 0;
-        at : double = find_forward(data, needle, 0);
+        total : long = 0;
+        at : long = find_forward(data, needle, 0);
         while(at >= 0) {
             total++;
             at = find_forward(data, needle, at + m);

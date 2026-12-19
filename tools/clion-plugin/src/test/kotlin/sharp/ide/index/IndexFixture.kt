@@ -83,6 +83,25 @@ class IndexFixture(val name: String) {
         /** A view of the sample whose current text is `text` (the compiler saw `fixture.savedText`). */
         fun view(text: String = fixture.savedText) = FileView(index, file, fixture.savedText, text)
 
+        /**
+         * The sample as the compiler would have read it had each `old` been written as `new`. The piece keeps
+         * its length (spaces at its end), so every offset of the index stays true. For what the index does
+         * not say and the plugin reads from the source: a parameter's default, its `...`, an argument's name.
+         */
+        fun rewritten(vararg changes: Pair<String, String>): String {
+            var text = fixture.savedText
+            for ((old, new) in changes) {
+                val at = text.indexOf(old)
+                require(at >= 0) { "no `$old` in the sample" }
+                require(new.length <= old.length) { "`$new` is longer than `$old`" }
+                text = text.substring(0, at) + new.padEnd(old.length) + text.substring(at + old.length)
+            }
+            return text
+        }
+
+        /** A view of the sample when the compiler read `snapshot` (see [rewritten]) and the text now is `text`. */
+        fun viewOf(snapshot: String, text: String = snapshot) = FileView(index, file, snapshot, text)
+
         /** The sample's saved text with `insert` put in front of the first occurrence of `before`. */
         fun withInsertBefore(before: String, insert: String): String {
             val at = fixture.savedText.indexOf(before)

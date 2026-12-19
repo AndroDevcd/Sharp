@@ -135,12 +135,12 @@ tests "suite.library.text.string_split" {
     test "join with \"\"" { expect(string.join("", { "a", "b", "c" })).should_be("abc"); }
     test "join keeps empty parts" { expect(string.join("-", { "", "a", "", "" })).should_be("-a--"); }
     test "join undoes split" { expect(string.join(",", gaps.split(","))).should_be(",a,,b,"); }
-    test "join_list of an empty list" { expect(string.join_list("+", new list<string>())).should_be(""); }
+    test "join of an empty list" { expect(new list<string>().join("+")).should_be(""); }
     test "join_list" {
         names := new list<string>();
         names.add("x");
         names.add("y");
-        expect(string.join_list("+", names)).should_be("x+y");
+        expect(names.join("+")).should_be("x+y");
     }
 
     // ---- case

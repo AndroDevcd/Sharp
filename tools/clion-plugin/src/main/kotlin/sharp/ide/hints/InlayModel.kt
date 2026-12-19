@@ -13,6 +13,10 @@
  *     parameterHints   the name of the parameter in front of an argument that is a bare value (a
  *                      number, a text, `true`, `null`): the arguments nobody can read without
  *                      opening the function. Calls with one parameter are left alone (`println("x")`).
+ *                      An argument written with its name says it already (`pad("a", with: '*')`: a
+ *                      hint for "a" only), and every argument behind it has one too. The values a
+ *                      `...` parameter takes get ONE hint, in front of the first: `joined("-", "a", "b")`
+ *                      is shown as `joined(between: "-", ...parts: "a", "b")`.
  *                      The values of an annotation written by position get theirs the same way:
  *                      `@route("/users", "POST")` is shown as `@route(path: "/users", method: "POST")`.
  *
@@ -76,11 +80,15 @@ object InlayModel {
             val function = view.index.declarations[use.file to use.node] as? FunctionInfo ?: continue
             if (function.isOperator || function.parameters.size < 2) continue
             val arguments = Arguments.after(old, use.to) ?: continue
+            // (the index knows a `...` parameter only when the compiler says so: else the declaration is read, once it matters)
+            val rest = if (arguments.size >= function.parameters.size) view.shapes.of(function).indexOfFirst { it.isRest } else -1
             for ((i, argument) in arguments.withIndex()) {
+                if (Arguments.isNamed(argument.text)) break                 // from here on the call names its parameters itself
+                if (rest in 0 until i) break                                // the further values of `...`
                 val parameter = function.parameters.getOrNull(i) ?: break
                 if (!Arguments.isBareValue(argument.text)) continue
                 val now = view.toCurrent(argument.from) ?: continue
-                hints.add(Hint(now, parameter.name + ":"))
+                hints.add(Hint(now, (if (i == rest) "..." else "") + parameter.name + ":"))
             }
         }
         return hints.sortedBy { it.offset }
@@ -114,7 +122,7 @@ object Arguments {
 
     private val named = Regex("[A-Za-z_][A-Za-z0-9_]*\\s*:(?!=).*", RegexOption.DOT_MATCHES_ALL)
 
-    /** `path: "/users"`: a value of an annotation written with its name. */
+    /** `path: "/users"`: a value of an annotation, or an argument of a call, written with its name. */
     fun isNamed(text: String): Boolean = named.matches(text)
 
     /** The arguments of the call whose name ends at `nameEnd`; null when no `(` follows (type arguments in between are stepped over). */

@@ -238,7 +238,7 @@ tests "suite.library.io.binary" {
         }
         test "64 bit edges, and past the end" {
             edge := new byte_buffer();
-            edge.put_int64(0 - 1).put_int64(9007199254740992).put_int64(0 - 9007199254740992).put_int64(0).put_int64(0 - 4294967296).put_int64(2.9);
+            edge.put_int64(0 - 1).put_int64(9007199254740992).put_int64(0 - 9007199254740992).put_int64(0).put_int64(0 - 4294967296).put_int64(2.9 as long);
             expect(io_strings.slice(hex_of(edge), 0, 16)).named("int64 -1 layout").should_be("ffffffffffffffff");
             expect(io_strings.slice(hex_of(edge), 16, 32)).named("int64 2^53 layout").should_be("0020000000000000");
             expect(edge.get_int64()).named("int64 -1").should_be(0 - 1);
@@ -457,8 +457,6 @@ tests "suite.library.io.binary" {
             expect(vr.read_signed_varint()).named("signed -2^52").should_be(0 - 4503599627370496);
         }
         test "negative varint" { expect_throws<illegal_argument_exception>() { new binary_writer().write_varint(0 - 1); }; }
-        test "fractional varint is cut off" { expect(new binary_reader(new binary_writer().write_varint(1.5).to_array()).read_varint()).should_be(1); }
-        test "fractional signed varint is cut off" { expect(new binary_reader(new binary_writer().write_signed_varint(0 - 2.5).to_array()).read_signed_varint()).should_be(0 - 2); }
 
         // damaged data
         test "bad bool" {

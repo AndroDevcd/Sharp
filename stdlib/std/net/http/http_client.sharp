@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.io, std.data, std.compress )
+import ( std.io, std.data, std.compress, std.time )
 
 /**
  * THE HTTP CLIENT: sends requests over the network (HTTP/1.1, http and https)
@@ -10,6 +10,7 @@ import ( std.io, std.data, std.compress )
  *
  *      client := new http_client();
  *      client.wait = 5000;                 // milliseconds of silence before a request gives up (30000)
+ *      client.silence_timeout(duration.of_seconds(5));     // the same, as a std.time#duration
  *      client.most_redirects = 3;          // "go there instead" answers followed per request (10)
  *      client.agent = "my-app/1.0";        // the User-Agent header
  *      answer := client.send(new http_request("GET", "https://example.com/"));
@@ -99,6 +100,11 @@ class http_client : http_engine {
             where = next;
         }
         return new http_response(0, "");
+    }
+
+    /** `wait` as a std.time#duration: how long a server may be silent before a request gives up */
+    def silence_timeout(limit: duration) {
+        wait = limit.to_millis();
     }
 
     /** close the connections that are kept for later */

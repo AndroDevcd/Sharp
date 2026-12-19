@@ -73,7 +73,9 @@ tests "suite.library.text.numbers" {
     }
     test "parse_long" { expect(number_parser.parse_long("9007199254740991")).should_be(9007199254740991); }
     test "parse_long negative" { expect(number_parser.parse_long("-12345678901")).should_be(0 - big); }
-    test "is_long too large" { expect_false(number_parser.is_long("9007199254740992")); }
+    test "is_long too large" { expect_false(number_parser.is_long("9223372036854775808")); }
+    test "parse_long beyond what a double holds exactly" { expect(number_parser.parse_long("9007199254740993") == 9007199254740993); }
+    test "parse_long the lowest" { expect(number_parser.parse_long("-9223372036854775808") + 1 == 0 - 9223372036854775807); }
     test "parse_int_or_null of text" { expect_null(number_parser.parse_int_or_null("abc")); }
     test "parse_int_or_null of \"\"" { expect_null(number_parser.parse_int_or_null("")); }
     test "parse_int_or_null out of range" { expect_null(number_parser.parse_int_or_null("99999999999")); }
@@ -141,7 +143,7 @@ tests "suite.library.text.numbers" {
     test "parse_bool false" { expect_false(number_parser.parse_bool("false")); }
     test "parse_bool ignores case" { expect(number_parser.parse_bool("TRUE")); }
     test "parse_bool_or_null of yes" { expect_null(number_parser.parse_bool_or_null("yes")); }
-    test "parse_bool_or: bad text" { expect(number_parser.parse_bool_or("1", true)).should_be(1); }
+    test "parse_bool_or: bad text" { expect(number_parser.parse_bool_or("1", true)); }
     test "parse_bool of yes" { expect_throws<number_format_exception>() { number_parser.parse_bool("yes"); }; }
 
     // ---- the same through string
@@ -158,7 +160,7 @@ tests "suite.library.text.numbers" {
     test "to_double_or" { expect(bad.to_double_or(2.5)).should_be(2.5); }
     test "to_double_or_null" { expect_null(bad.to_double_or_null()); }
     test "to_bool" { expect(yes.to_bool()); }
-    test "to_bool_or" { expect(bad.to_bool_or(false)).should_be(0); }
+    test "to_bool_or" { expect_false(bad.to_bool_or(false)); }
     test "to_bool_or_null" { expect_null(bad.to_bool_or_null()); }
     test "is_number and is_integer" {
         expect(half.is_number(), "is_number");
@@ -272,8 +274,8 @@ tests "suite.library.text.numbers" {
         expect(string.of_int(42)).named("of_int").should_be("42");
         expect(string.of_number(2.5)).named("of_number").should_be("2.5");
         expect(string.of_char('x')).named("of_char").should_be("x");
-        expect(string.of_bool(1)).named("of_bool true").should_be("true");
-        expect(string.of_bool(0)).named("of_bool false").should_be("false");
+        expect(string.of_bool(true)).named("of_bool true").should_be("true");
+        expect(string.of_bool(false)).named("of_bool false").should_be("false");
         expect(string.of_chars(plain_text.chars())).named("of_chars").should_be("plain");
     }
 }

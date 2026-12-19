@@ -137,7 +137,7 @@ class zone_database {
      */
     static def rules_of(id: string) : zone_rules? {
         cached : zone_rules? = null;
-        position : long = index().at_or_default(id, 0 - 1);
+        position : long = index().get_or(id, 0 - 1);
         if(position < 0) {
             return null;
         }

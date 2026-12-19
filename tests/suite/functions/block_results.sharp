@@ -1,0 +1,82 @@
+mod suite.functions.block_results;
+
+import ( std.testing )
+
+/**
+ * What a block gives back says more than it used to:
+ *
+ *   - the type parameter of a function of a generic class that only the
+ *     block's result can tell: `people.map { it.name }` is a list<string>;
+ *   - which of several functions is meant, when they differ only in what
+ *     they want back from the block: `key_of(p) { it.age }` / `{ it.name }`.
+ */
+
+class person {
+    name : string = "";
+    age : long = 0;
+    city : string = "";
+    person(name: string, age: long, city: string) { self->name = name; self->age = age; self->city = city; }
+}
+
+class shelf<T> {
+    items := new list<T>();
+    def put(item: T) : self { items.add(item); return self; }
+    def turned<R>(change: (T)(R)) : list<R> {
+        made := new list<R>();
+        for(i : long = 0; i < items.size(); i++) { made.add(change(items.at(i))); }
+        return made;
+    }
+}
+
+def key_of(p: person, number: (person)(double)) : string { return "number " + number(p); }
+def key_of(p: person, text: (person)(string)) : string { return "text " + text(p); }
+
+def each(p: person, work: (person)()) : string { work(p); return "nothing back"; }
+def each(p: person, pick: (person)(long)) : string { return "a long"; }
+
+def measured(p: person, whole: (person)(long)) : string { return "whole"; }
+def measured(p: person, part: (person)(double)) : string { return "with a fraction"; }
+
+tests "suite.functions.block_results" {
+    people : list<person>;
+    ann : person;
+
+    before_each {
+        ann = new person("ann", 30, "oslo");
+        people = new list<person>();
+        people.add(ann);
+        people.add(new person("bob", 17, "rome"));
+        people.add(new person("cyd", 44, "oslo"));
+    }
+
+    test "the block's result is the type parameter of a function of a generic class" {
+        names := people.map { it.name };
+        ages := people.map { p -> p.age + 1 };
+        by_city := people.group_by { it.city };
+        expect(names.at(1)).named("map to text: a list<string>").should_be("bob");
+        expect(ages.at(0)).named("map to a number, a named parameter").should_be(31);
+        expect(by_city.size()).named("group_by: the keys are strings").should_be(2);
+        expect(by_city.at("oslo")!!.size()).named("... and a key finds its group").should_be(2);
+        expect(people.map { return it.city; }.at(2)).named("a body with a return statement").should_be("oslo");
+    }
+
+    test "... and of a class of the program's own" {
+        made := new shelf<person>().put(ann);
+        expect(made.turned { it.name }.at(0)).named("text").should_be("ann");
+        expect(made.turned { it.age * 2 }.at(0)).named("a number").should_be(60);
+    }
+
+    test "functions that differ only in what they want back: the block's result chooses" {
+        expect(key_of(ann) { it.age }).named("a number").should_be("number 30");
+        expect(key_of(ann) { it.name }).named("text").should_be("text ann");
+        expect(key_of(ann) { p -> p.name + "!" }).named("text, a named parameter").should_be("text ann!");
+        expect(key_of(ann) { 5 }).named("a literal").should_be("number 5");
+        expect(measured(ann) { it.age }).named("a long: the function that wants exactly that").should_be("whole");
+        expect(measured(ann) { it.age * 1.5 }).named("a double").should_be("with a fraction");
+    }
+
+    test "where the result does not say, the first function is the one meant" {
+        expect(key_of(ann) { return it.age; }).named("a body of statements").should_be("number 30");
+        expect(each(ann) { it.age; }).named("one of them wants nothing back").should_be("nothing back");
+    }
+}

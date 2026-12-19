@@ -29,8 +29,8 @@ mod std.time;
  *     date.parse("2000-01-01") < d // 1
  */
 class date {
-    static const min_year : double = 0 - 999999;
-    static const max_year : double = 999999;
+    static const min_year : long = 0 - 999999;
+    static const max_year : long = 999999;
 
     /** 1970-01-01, epoch day 0 */
     static const epoch : date = new date(1970, 1, 1);
@@ -58,13 +58,13 @@ class date {
      *         the month is not 1 .. 12, or the day does not exist in that
      *         month (31 April, 29 February in a year that is not a leap year)
      */
-    static def of(year: double, month_number: double, day: double): date {
+    static def of(year: long, month_number: long, day: long): date {
         time_math.check_range("year", year, min_year, max_year);
         time_math.check_range("month", month_number, 1, 12);
-        longest : double = days_in_month(year, month_number);
-        if(day < 1 || day > longest || !time_math.is_whole(day)) {
+        longest : long = days_in_month(year, month_number);
+        if(day < 1 || day > longest) {
             w := new time_text_writer();
-            w.put_text("day ").put_text(time_math.number_text(day)).put_text(" is not valid for ");
+            w.put_text("day ").put_number(day).put_text(" is not valid for ");
             write_year(w, year);
             w.put('-').put_padded(month_number, 2).put_text(" (1 to ").put_number(longest).put(41);
             throw new date_time_exception(w.text());
@@ -73,7 +73,7 @@ class date {
     }
 
     /** as of(year, number, day) with the month given as a `month` object: date.of_month(2024, month.february, 29) */
-    static def of_month(year: double, in_month: month, day: double): date {
+    static def of_month(year: long, in_month: month, day: long): date {
         return of(year, in_month.value(), day);
     }
 
@@ -99,7 +99,7 @@ class date {
      *
      * @throws date_time_exception when the result is outside the supported years
      */
-    static def of_epoch_day(epoch_day: double): date {
+    static def of_epoch_day(epoch_day: long): date {
         time_math.check_whole("epoch day", epoch_day);
         // whole numbers below 2^53; z may be negative, so era takes the floor division, and from doe
         // on everything is >= 0, where `/` on whole numbers is the division that drops the fraction
@@ -128,7 +128,7 @@ class date {
      *
      * @throws date_time_exception when the day is not 1 .. 365 (366 in a leap year)
      */
-    static def of_year_day(year: double, day_of_year: double): date {
+    static def of_year_day(year: long, day_of_year: long): date {
         time_math.check_range("year", year, min_year, max_year);
         time_math.check_range("day of year", day_of_year, 1, days_in_year(year));
         return of(year, 1, 1).plus_days(day_of_year - 1);
@@ -153,7 +153,7 @@ class date {
      * divisible by 4, except the century years, unless divisible by 400.
      * 2024 and 2000 are leap years; 2023, 1900 and 2100 are not.
      */
-    static def is_leap_year(year: double): bool {
+    static def is_leap_year(year: long): bool {
         if(time_math.floor_mod(year, 4) != 0) {
             return false;
         }
@@ -167,12 +167,12 @@ class date {
      * How many days month `month_number` (1-12) of `year` has: 28 .. 31.
      * @throws date_time_exception when the month is not 1 .. 12
      */
-    static def days_in_month(year: double, month_number: double): double {
+    static def days_in_month(year: long, month_number: long): long {
         return month.of(month_number).length(is_leap_year(year));
     }
 
     /** 366 for a leap year, otherwise 365 */
-    static def days_in_year(year: double): double {
+    static def days_in_year(year: long): long {
         if(is_leap_year(year)) {
             return 366;
         }
@@ -184,16 +184,16 @@ class date {
     // ------------------------------------------------------------------
 
     /** the year, e.g. 2024 (0 is 1 BC, negative years are earlier) */
-    def year(): double { return y; }
+    def year(): long { return y; }
 
     /** the month as a number: 1 (January) .. 12 (December) */
-    def month_value(): double { return m; }
+    def month_value(): long { return m; }
 
     /** the month as a `month` object (for its name, length ...) */
     def month_of_year(): month { return month.of(m); }
 
     /** the day of the month: 1 .. 31 */
-    def day(): double { return d; }
+    def day(): long { return d; }
 
     /**
      * The day of the week. 1970-01-01 (epoch day 0) was a Thursday, so the
@@ -204,12 +204,12 @@ class date {
     }
 
     /** the day of the year: 1 (1 January) .. 365, or 366 in a leap year */
-    def day_of_year(): double {
+    def day_of_year(): long {
         return month.of(m).first_day_of_year(is_leap_year(y)) + d - 1;
     }
 
     /** the quarter of the year: 1 (January-March) .. 4 (October-December) */
-    def quarter(): double {
+    def quarter(): long {
         return (m - 1) / 3 + 1;         // whole numbers, m - 1 >= 0
     }
 
@@ -217,10 +217,10 @@ class date {
     def is_leap_year(): bool { return is_leap_year(y); }
 
     /** how many days this date's month has: 28 .. 31 */
-    def length_of_month(): double { return days_in_month(y, m); }
+    def length_of_month(): long { return days_in_month(y, m); }
 
     /** how many days this date's year has: 365 or 366 */
-    def length_of_year(): double { return days_in_year(y); }
+    def length_of_year(): long { return days_in_year(y); }
 
     /**
      * The ISO-8601 week number: 1 .. 53.
@@ -238,7 +238,7 @@ class date {
      *
      *     2021-01-03 -> week 53 (of 2020)      2024-12-30 -> week 1 (of 2025)
      */
-    def iso_week(): double {
+    def iso_week(): long {
         week : long = time_math.floor_div(day_of_year() - day_of_week().value() + 10, 7);
         if(week < 1) {
             return iso_weeks_in_year(y - 1);
@@ -250,7 +250,7 @@ class date {
     }
 
     /** the year the ISO week of this date belongs to (see `iso_week`): the year, or one before/after it */
-    def iso_week_year(): double {
+    def iso_week_year(): long {
         week : long = time_math.floor_div(day_of_year() - day_of_week().value() + 10, 7);
         if(week < 1) {
             return y - 1;
@@ -265,7 +265,7 @@ class date {
      * How many ISO weeks `year` has: 53 when 1 January is a Thursday, or a
      * Wednesday in a leap year; otherwise 52.
      */
-    static def iso_weeks_in_year(year: double): double {
+    static def iso_weeks_in_year(year: long): long {
         first : long = new date(year, 1, 1).day_of_week().value();
         if(first == 4 || (first == 3 && is_leap_year(year))) {
             return 53;
@@ -292,7 +292,7 @@ class date {
      * (every division drops its fraction; 719468 is the number of days from
      * 0000-03-01 to 1970-01-01)
      */
-    def to_epoch_day(): double {
+    def to_epoch_day(): long {
         // yy may be negative, so era takes the floor division; yoe and mp are >= 0, where `/` on
         // whole numbers drops the fraction as the algorithm wants
         yy : long = y;
@@ -318,7 +318,7 @@ class date {
      * The date `days` days later (earlier when negative).
      * @throws date_time_exception when the result leaves the supported years
      */
-    def plus_days(days: double): date {
+    def plus_days(days: long): date {
         if(days == 0) {
             return self;
         }
@@ -327,7 +327,7 @@ class date {
     }
 
     /** the date `weeks` weeks (7 days each) later */
-    def plus_weeks(weeks: double): date {
+    def plus_weeks(weeks: long): date {
         time_math.check_whole("weeks", weeks);
         return plus_days(weeks * 7);
     }
@@ -339,7 +339,7 @@ class date {
      *
      * @throws date_time_exception when the result leaves the supported years
      */
-    def plus_months(months: double): date {
+    def plus_months(months: long): date {
         if(months == 0) {
             return self;
         }
@@ -357,7 +357,7 @@ class date {
      *
      * @throws date_time_exception when the result leaves the supported years
      */
-    def plus_years(years: double): date {
+    def plus_years(years: long): date {
         if(years == 0) {
             return self;
         }
@@ -365,10 +365,10 @@ class date {
         return clamped(y + years, m, d);
     }
 
-    def minus_days(days: double): date { return plus_days(0 - days); }
-    def minus_weeks(weeks: double): date { return plus_weeks(0 - weeks); }
-    def minus_months(months: double): date { return plus_months(0 - months); }
-    def minus_years(years: double): date { return plus_years(0 - years); }
+    def minus_days(days: long): date { return plus_days(0 - days); }
+    def minus_weeks(weeks: long): date { return plus_weeks(0 - weeks); }
+    def minus_months(months: long): date { return plus_months(0 - months); }
+    def minus_years(years: long): date { return plus_years(0 - years); }
 
     /**
      * This date plus a period: first the years and months are added together
@@ -384,9 +384,9 @@ class date {
     }
 
     /** year/month with the day clamped to the length of that month */
-    private static def clamped(year: double, month_number: double, day: double): date {
+    private static def clamped(year: long, month_number: long, day: long): date {
         time_math.check_range("year", year, min_year, max_year);
-        longest : double = days_in_month(year, month_number);
+        longest : long = days_in_month(year, month_number);
         if(day > longest) {
             day = longest;
         }
@@ -397,7 +397,7 @@ class date {
      * The number of days from this date to `other`: positive when `other` is
      * later. date.of(2024, 1, 1).days_until(date.of(2024, 3, 1)) is 60.
      */
-    def days_until(other: date): double {
+    def days_until(other: date): long {
         return other.to_epoch_day() - to_epoch_day();
     }
 
@@ -411,7 +411,7 @@ class date {
     // ------------------------------------------------------------------
 
     /** the same month and day in another year; 29 February is clamped to 28 when needed */
-    def with_year(year: double): date {
+    def with_year(year: long): date {
         return clamped(year, m, d);
     }
 
@@ -420,7 +420,7 @@ class date {
      * the length of that month.
      * @throws date_time_exception when the month is not 1 .. 12
      */
-    def with_month(month_number: double): date {
+    def with_month(month_number: long): date {
         time_math.check_range("month", month_number, 1, 12);
         return clamped(y, month_number, d);
     }
@@ -429,7 +429,7 @@ class date {
      * The same year and month with another day of the month.
      * @throws date_time_exception when that day does not exist in the month
      */
-    def with_day(day: double): date {
+    def with_day(day: long): date {
         return of(y, m, day);
     }
 
@@ -437,7 +437,7 @@ class date {
      * The same year with another day of the year (1 .. 365/366).
      * @throws date_time_exception when the day is out of range for the year
      */
-    def with_day_of_year(day_of_year: double): date {
+    def with_day_of_year(day_of_year: long): date {
         return of_year_day(y, day_of_year);
     }
 
@@ -494,7 +494,7 @@ class date {
      * This date at hour:minute:second.
      * @throws date_time_exception when a field is out of range
      */
-    def at_time(hour: double, minute: double, second: double): date_time {
+    def at_time(hour: long, minute: long, second: long): date_time {
         return date_time.of(self, time_of_day.of(hour, minute, second));
     }
 
@@ -508,7 +508,7 @@ class date {
     // ------------------------------------------------------------------
 
     /** -1 when this date is before `other`, 0 when it is the same day, 1 when after */
-    def compare_to(other: date): double {
+    def compare_to(other: date): long {
         if(y != other.y) { return time_math.compare(y, other.y); }
         if(m != other.m) { return time_math.compare(m, other.m); }
         return time_math.compare(d, other.d);
@@ -557,7 +557,7 @@ class date {
     }
 
     /** the year the ISO way: at least 4 digits, '+' when more, '-' when negative */
-    static def write_year(w: time_text_writer, year: double) {
+    static def write_year(w: time_text_writer, year: long) {
         if(year < 0) {
             w.put('-').put_padded(0 - year, 4);
         } else {
@@ -581,6 +581,28 @@ class date {
         result : date = read_from(r);
         r.expect_end();
         return result;
+    }
+
+    /**
+     * The text of this date in `pattern`, the letters of date_time_formatter:
+     * `day.format("dd/MM/yyyy")` gives "29/02/2024". For a pattern used many times keep a
+     * date_time_formatter.of_pattern(pattern) instead.
+     *
+     * @throws date_time_exception when the pattern is not valid or asks for a time or an offset, which a date does not have
+     */
+    def format(pattern: string): string {
+        return date_time_formatter.of_pattern(pattern).format(self);
+    }
+
+    /**
+     * Reads `text` in the shape of `pattern` (the letters of
+     * date_time_formatter), the opposite of `format(pattern)`.
+     *
+     * @throws date_time_exception when the pattern is not valid, the text
+     *         does not match it, or it does not hold a whole date that exists
+     */
+    static def parse(text: string, pattern: string): date {
+        return date_time_formatter.of_pattern(pattern).parse_date(text);
     }
 
     /** reads `YYYY-MM-DD` at the cursor of `r` and leaves the cursor after it (shared with date_time) */

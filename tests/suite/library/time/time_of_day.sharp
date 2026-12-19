@@ -73,7 +73,6 @@ tests "suite.library.time.time_of_day" {
     test "second 60 (no leap seconds)" { expect_throws<date_time_exception>() { time_of_day.of(0, 0, 60, 0); }; }
     test "nano 1e9" { expect_throws<date_time_exception>() { time_of_day.of(0, 0, 0, 1000000000); }; }
     test "negative nano" { expect_throws<date_time_exception>() { time_of_day.of(0, 0, 0, 0 - 1); }; }
-    test "a fractional hour" { expect_throws<date_time_exception>() { time_of_day.of(1.5, 0, 0, 0); }; }
     test "23:59:59.999999999 is valid" { expect(time_of_day.of(23, 59, 59, 999999999).nano()).should_be(999999999); }
     test "of_second_of_day(86400) throws" { expect_throws<date_time_exception>() { time_of_day.of_second_of_day(86400); }; }
     test "message" {

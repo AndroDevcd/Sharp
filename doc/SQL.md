@@ -21,7 +21,7 @@ pool.sql("insert into items (name, price) values (?, ?)").with("lamp").with(19.5
 class item { id : long = 0; name : string = ""; price : double = 0; in_stock : bool = false; }
 cheap := pool.sql("select * from items where price < ?").with(20).all<item>();          // list<item>
 one   := pool.sql("select * from items where id = ?").with(7).first<item>();            // item? (null: no such row)
-count := pool.sql("select count(*) from items").whole();                                // long
+count := pool.sql("select count(*) from items").integer();                                // long
 
 pool.transaction { tx ->                                    // all of it, or - when the block throws - none of it
     tx.sql("update accounts set balance = balance - ? where id = ?").with(50).with(1).run();
@@ -47,7 +47,7 @@ dollar quotes and `??` alone). Never paste a value into the statement text.
 | `databases` | the way in: `open(url)`, `open(settings)`, `connect(url)`, `register(driver)`; the driver registry |
 | `db_settings` | host, port, user, password, database, TLS mode, timeouts, options; `parse(url)` |
 | `db_pool` / `db_pool_settings` / `db_pool_stats` | the connection pool, its limits, its numbers |
-| `db_query` | one statement with its values: `with(...)`, then `run / execute / rows / list / first_row / each / all<t> / first<t> / whole / number / text / exists`, `timeout(ms)` |
+| `db_query` | one statement with its values: `with(...)`, then `run / execute / rows / list / first_row / each / all<t> / first<t> / integer / float / text / exists`, `timeout(ms)` |
 | `db_lease` | a connection held for a while (`pool.with_connection`); `sql`, `begin_transaction`, `transaction` |
 | `db_transaction` | `sql`, `commit`, `rollback`, `savepoint { }` |
 | `db_rows` / `db_row` / `db_value` / `db_column` / `db_outcome` | results: streaming rows, a row, a value, a column, what a statement without rows did |
@@ -99,11 +99,11 @@ text that `std.time` reads (`row.date_value("born")`, `date_time_value`, `offset
 | arrays of the above (any depth, NULL items) | | | ARRAY (nested) |
 | anything else | | | TEXT |
 
-**Typed reads do not guess.** `text()`, `whole()`, `number()`, `flag()`, `bytes()` ... throw `db_error` when the column is NULL or
+**Typed reads do not guess.** `text()`, `integer()` (a whole number, a `long`), `float()` (a number with a fraction, a `double`), `flag()`, `bytes()` ... throw `db_error` when the column is NULL or
 cannot be read as that (a text that is not a number, 2.5 as a whole number). For columns that may be NULL: `is_null(name)`,
-`maybe_text(name)` (a `string?`), `text_or(name, otherwise)` and the same for whole, number, flag. Conversions that do hold: a
+`maybe_text(name)` (a `string?`), `text_or(name, otherwise)` and the same for integer, float, flag (`maybe_integer`, `float_or` ...). `row["name"]` and `row[0]` give the value as text, "" for NULL. Conversions that do hold: a
 whole number as text, a text as a number when it is one, a real without a fraction as a whole number, a flag as 0 and 1, bytes
-as their UTF-8 text. The scalar helpers on a query (`whole()`, `number()`, `text()`) give 0 / "" when there is no row or the
+as their UTF-8 text. The scalar helpers on a query (`integer()`, `float()`, `text()`) give 0 / "" when there is no row or the
 value is NULL (`select max(x)` on an empty table).
 
 Mapping to classes: `all<t>()`, `first<t>()`, `row.to_object<t>()` fill an object of a class of yours: a column fills the field

@@ -13,7 +13,7 @@ mod std.time;
  *
  * Precision: the date and the time are kept as a `date` and a `time_of_day`,
  * so everything is exact to the nanosecond; nothing is ever stored as one
- * big nanosecond count (which a `double` could not hold - see `instant`).
+ * big nanosecond count (see `instant`).
  *
  * Values are immutable.
  *
@@ -45,17 +45,17 @@ class date_time {
      * @throws date_time_exception when a field is out of range or the day
      *         does not exist in the month (see date.of and time_of_day.of)
      */
-    static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double, nano: double): date_time {
+    static def of(year: long, month_number: long, day: long, hour: long, minute: long, second: long, nano: long): date_time {
         return new date_time(date.of(year, month_number, day), time_of_day.of(hour, minute, second, nano));
     }
 
     /** year-month-day hour:minute:second (ranges as above) */
-    static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double): date_time {
+    static def of(year: long, month_number: long, day: long, hour: long, minute: long, second: long): date_time {
         return of(year, month_number, day, hour, minute, second, 0);
     }
 
     /** year-month-day hour:minute:00 (ranges as above) */
-    static def of(year: double, month_number: double, day: double, hour: double, minute: double): date_time {
+    static def of(year: long, month_number: long, day: long, hour: long, minute: long): date_time {
         return of(year, month_number, day, hour, minute, 0, 0);
     }
 
@@ -70,12 +70,12 @@ class date_time {
      * @throws date_time_exception when `nano` is out of range or the date
      *         leaves the supported years
      */
-    static def of_epoch_second(epoch_second: double, nano: double, offset: zone_offset): date_time {
+    static def of_epoch_second(epoch_second: long, nano: long, offset: zone_offset): date_time {
         time_math.check_whole("epoch second", epoch_second);
         time_math.check_range("nanosecond", nano, 0, 999999999);
-        local_secs : double = epoch_second + offset.total_seconds();
-        days : double = time_math.floor_div(local_secs, 86400);
-        second_of_day : double = time_math.floor_mod(local_secs, 86400);
+        local_secs : long = epoch_second + offset.total_seconds();
+        days : long = time_math.floor_div(local_secs, 86400);
+        second_of_day : long = time_math.floor_mod(local_secs, 86400);
         return new date_time(date.of_epoch_day(days), time_of_day.of_second_of_day(second_of_day).with_nano(nano));
     }
 
@@ -93,12 +93,12 @@ class date_time {
      * In UTC, like now(). For the time on this machine's clock face give the
      * offset: of_epoch_milli(n, zone_offset.system_default()).
      */
-    static def of_epoch_milli(epoch_milli: double): date_time {
+    static def of_epoch_milli(epoch_milli: long): date_time {
         return of_instant(instant.of_epoch_milli(epoch_milli), zone_offset.utc);
     }
 
     /** the local date and time at `offset` when it is `epoch_milli` milliseconds after 1970-01-01T00:00:00Z */
-    static def of_epoch_milli(epoch_milli: double, offset: zone_offset): date_time {
+    static def of_epoch_milli(epoch_milli: long, offset: zone_offset): date_time {
         return of_instant(instant.of_epoch_milli(epoch_milli), offset);
     }
 
@@ -121,20 +121,20 @@ class date_time {
     /** the time-of-day part */
     def to_time(): time_of_day { return time_part; }
 
-    def year(): double { return date_part.year(); }
+    def year(): long { return date_part.year(); }
     /** the month as a number 1 .. 12 */
-    def month_value(): double { return date_part.month_value(); }
+    def month_value(): long { return date_part.month_value(); }
     /** the month as a `month` object */
     def month_of_year(): month { return date_part.month_of_year(); }
     /** the day of the month 1 .. 31 */
-    def day(): double { return date_part.day(); }
+    def day(): long { return date_part.day(); }
     def day_of_week(): day_of_week { return date_part.day_of_week(); }
-    def day_of_year(): double { return date_part.day_of_year(); }
-    def hour(): double { return time_part.hour(); }
-    def minute(): double { return time_part.minute(); }
-    def second(): double { return time_part.second(); }
+    def day_of_year(): long { return date_part.day_of_year(); }
+    def hour(): long { return time_part.hour(); }
+    def minute(): long { return time_part.minute(); }
+    def second(): long { return time_part.second(); }
     /** the fraction of the second in nanoseconds: 0 .. 999,999,999 */
-    def nano(): double { return time_part.nano(); }
+    def nano(): long { return time_part.nano(); }
 
     // ------------------------------------------------------------------
     //  converting to the time line
@@ -146,7 +146,7 @@ class date_time {
      * Negative before 1970. The fraction of the second is not included
      * (it is `nano()`).
      */
-    def to_epoch_second(offset: zone_offset): double {
+    def to_epoch_second(offset: zone_offset): long {
         return date_part.to_epoch_day() * 86400 + time_part.to_second_of_day() - offset.total_seconds();
     }
 
@@ -173,45 +173,45 @@ class date_time {
     // ------------------------------------------------------------------
 
     /** calendar days later; the time of day is kept */
-    def plus_days(days: double): date_time { return new date_time(date_part.plus_days(days), time_part); }
-    def plus_weeks(weeks: double): date_time { return new date_time(date_part.plus_weeks(weeks), time_part); }
+    def plus_days(days: long): date_time { return new date_time(date_part.plus_days(days), time_part); }
+    def plus_weeks(weeks: long): date_time { return new date_time(date_part.plus_weeks(weeks), time_part); }
     /** months later with end-of-month clamping (see date.plus_months); the time of day is kept */
-    def plus_months(months: double): date_time { return new date_time(date_part.plus_months(months), time_part); }
+    def plus_months(months: long): date_time { return new date_time(date_part.plus_months(months), time_part); }
     /** years later, 29 February clamped to 28 when needed; the time of day is kept */
-    def plus_years(years: double): date_time { return new date_time(date_part.plus_years(years), time_part); }
+    def plus_years(years: long): date_time { return new date_time(date_part.plus_years(years), time_part); }
 
     /** `hours` hours later (earlier when negative), carrying into the date */
-    def plus_hours(hours: double): date_time {
+    def plus_hours(hours: long): date_time {
         time_math.check_whole("hours", hours);
         return plus_seconds_and_nanos(hours * 3600, 0);
     }
 
     /** `minutes` minutes later (earlier when negative), carrying into the date */
-    def plus_minutes(minutes: double): date_time {
+    def plus_minutes(minutes: long): date_time {
         time_math.check_whole("minutes", minutes);
         return plus_seconds_and_nanos(minutes * 60, 0);
     }
 
     /** `seconds` seconds later (earlier when negative), carrying into the date */
-    def plus_seconds(seconds: double): date_time {
+    def plus_seconds(seconds: long): date_time {
         time_math.check_whole("seconds", seconds);
         return plus_seconds_and_nanos(seconds, 0);
     }
 
     /** `nanos` nanoseconds later (earlier when negative), carrying into seconds and the date */
-    def plus_nanos(nanos: double): date_time {
+    def plus_nanos(nanos: long): date_time {
         time_math.check_whole("nanoseconds", nanos);
         return plus_seconds_and_nanos(0, nanos);
     }
 
-    def minus_days(days: double): date_time { return plus_days(0 - days); }
-    def minus_weeks(weeks: double): date_time { return plus_weeks(0 - weeks); }
-    def minus_months(months: double): date_time { return plus_months(0 - months); }
-    def minus_years(years: double): date_time { return plus_years(0 - years); }
-    def minus_hours(hours: double): date_time { return plus_hours(0 - hours); }
-    def minus_minutes(minutes: double): date_time { return plus_minutes(0 - minutes); }
-    def minus_seconds(seconds: double): date_time { return plus_seconds(0 - seconds); }
-    def minus_nanos(nanos: double): date_time { return plus_nanos(0 - nanos); }
+    def minus_days(days: long): date_time { return plus_days(0 - days); }
+    def minus_weeks(weeks: long): date_time { return plus_weeks(0 - weeks); }
+    def minus_months(months: long): date_time { return plus_months(0 - months); }
+    def minus_years(years: long): date_time { return plus_years(0 - years); }
+    def minus_hours(hours: long): date_time { return plus_hours(0 - hours); }
+    def minus_minutes(minutes: long): date_time { return plus_minutes(0 - minutes); }
+    def minus_seconds(seconds: long): date_time { return plus_seconds(0 - seconds); }
+    def minus_nanos(nanos: long): date_time { return plus_nanos(0 - nanos); }
 
     /** this date and time plus an exact amount of time, carrying into the date */
     def plus(amount: duration): date_time {
@@ -237,18 +237,18 @@ class date_time {
     /**
      * The one place where time-of-day arithmetic overflows into the date.
      * Seconds and nanoseconds are handled separately so no intermediate
-     * value leaves the exact range of a `double`:
+     * value leaves a `long`:
      *     nanos        = nano of second + `nanos`,  carry = floor(nanos / 1e9)
      *     seconds      = second of day + `seconds` + carry
      *     days to add  = floor(seconds / 86400), new second of day = the remainder
      */
-    private def plus_seconds_and_nanos(seconds: double, nanos: double): date_time {
-        nano_total : double = time_part.nano() + nanos;
-        carry : double = time_math.floor_div(nano_total, 1000000000);
-        new_nano : double = time_math.floor_mod(nano_total, 1000000000);
-        second_total : double = time_part.to_second_of_day() + seconds + carry;
-        days : double = time_math.floor_div(second_total, 86400);
-        new_second : double = time_math.floor_mod(second_total, 86400);
+    private def plus_seconds_and_nanos(seconds: long, nanos: long): date_time {
+        nano_total : long = time_part.nano() + nanos;
+        carry : long = time_math.floor_div(nano_total, 1000000000);
+        new_nano : long = time_math.floor_mod(nano_total, 1000000000);
+        second_total : long = time_part.to_second_of_day() + seconds + carry;
+        days : long = time_math.floor_div(second_total, 86400);
+        new_second : long = time_math.floor_mod(second_total, 86400);
         return new date_time(date_part.plus_days(days), time_of_day.of_second_of_day(new_second).with_nano(new_nano));
     }
 
@@ -283,8 +283,8 @@ class date_time {
     // ------------------------------------------------------------------
 
     /** -1 when this date-time is before `other`, 0 when equal, 1 when after */
-    def compare_to(other: date_time): double {
-        by_date : double = date_part.compare_to(other.date_part);
+    def compare_to(other: date_time): long {
+        by_date : long = date_part.compare_to(other.date_part);
         if(by_date != 0) {
             return by_date;
         }
@@ -305,6 +305,8 @@ class date_time {
     def operator+(amount: duration): date_time { return plus(amount); }
     /** date_time - duration, as `minus` */
     def operator-(amount: duration): date_time { return minus(amount); }
+    /** later - earlier: the time between the two, as `earlier.until(later)` (negative when `other` is the later one) */
+    def operator-(other: date_time): duration { return other.until(self); }
 
     /** a hash that is the same for equal values */
     override def hash_code() : long {
@@ -343,6 +345,28 @@ class date_time {
         result : date_time = read_from(r);
         r.expect_end();
         return result;
+    }
+
+    /**
+     * The text of this date-time in `pattern`, the letters of date_time_formatter:
+     * `at.format("d MMM yyyy HH:mm")` gives "29 Feb 2024 13:45". For a pattern used many times keep a
+     * date_time_formatter.of_pattern(pattern) instead.
+     *
+     * @throws date_time_exception when the pattern is not valid or asks for an offset, which a date_time does not have
+     */
+    def format(pattern: string): string {
+        return date_time_formatter.of_pattern(pattern).format(self);
+    }
+
+    /**
+     * Reads `text` in the shape of `pattern` (the letters of
+     * date_time_formatter), the opposite of `format(pattern)`.
+     *
+     * @throws date_time_exception when the pattern is not valid, the text
+     *         does not match it, or it does not hold a whole date (a pattern without time letters gives 00:00:00)
+     */
+    static def parse(text: string, pattern: string): date_time {
+        return date_time_formatter.of_pattern(pattern).parse_date_time(text);
     }
 
     /** reads a date-time at the cursor of `r` and leaves the cursor after it */

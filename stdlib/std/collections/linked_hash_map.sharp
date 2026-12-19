@@ -10,7 +10,9 @@ mod std.collections;
  *     ages := new linked_hash_map<string, int>();
  *     ages.put("tom", 31);
  *     ages.put("ann", 27);
- *     ages.put("tom", 32);                  // replaces the value, keeps the position
+ *     ages["tom"] = 32;                     // (the same as put) replaces the value, keeps the position
+ *     ages["tom"];                          // 32; no such key: no_such_element_exception
+ *     ages.at("bob");                       // null: no such key;  ages.get_or("bob", 0) is 0
  *     foreach(entry in ages)
  *         println(entry.key + " " + entry.value);       // tom 32, ann 27
  *
@@ -141,8 +143,24 @@ class linked_hash_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, 
         return node!!.value;
     }
 
+    /**
+     * `map[key]`: the value stored for a key, as it is (a plain number stays a plain
+     * number). Throws no_such_element_exception when the map does not have the key;
+     * at() gives null then and get_or() a value of your choice. O(1) on average.
+     *
+     * `map[key] = value` is put(key, value), and `map[key] += 1` reads here and
+     * stores with put - so it throws for a key that is not there yet.
+     */
+    def operator[](key: K) : V {
+        node := find_node(key, hash_of(key));
+        if(node == null) {
+            throw new no_such_element_exception("the map has no key `" + key + "`");
+        }
+        return node!!.value;
+    }
+
     /** The value stored for a key, or `fallback` when the map does not have the key. O(1) on average. */
-    def at_or_default(key: K, fallback: V) : V {
+    def get_or(key: K, fallback: V) : V {
         node := find_node(key, hash_of(key));
         if(node == null) return fallback;
         return node!!.value;

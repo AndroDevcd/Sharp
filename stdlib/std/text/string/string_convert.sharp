@@ -22,7 +22,7 @@ mutate string {
      * Throws number_format_exception if the string is not an optional sign
      * followed by digits, or is outside of -2147483648 .. 2147483647.
      */
-    def to_int(): double {
+    def to_int(): int {
         return number_parser.parse_int(self);
     }
 
@@ -31,7 +31,7 @@ mutate string {
      * ("ff".to_int(16) is 255).
      * Throws number_format_exception, or illegal_argument_exception for a bad radix.
      */
-    def to_int(radix: int): double {
+    def to_int(radix: int): int {
         return number_parser.parse_int(self, radix);
     }
 
@@ -41,15 +41,15 @@ mutate string {
     }
 
     /** to_int() that returns `fallback` instead of throwing. */
-    def to_int_or(fallback: int): double {
+    def to_int_or(fallback: int): int {
         return number_parser.parse_int_or(self, fallback);
     }
 
     /**
-     * Like to_int(), with the larger range -9007199254740991 .. 9007199254740991.
+     * Like to_int(), with the range of a `long`: -9223372036854775808 .. 9223372036854775807.
      * Throws number_format_exception if the string is not such a number.
      */
-    def to_long(): double {
+    def to_long(): long {
         return number_parser.parse_long(self);
     }
 
@@ -59,7 +59,7 @@ mutate string {
     }
 
     /** to_long() that returns `fallback` instead of throwing. */
-    def to_long_or(fallback: long): double {
+    def to_long_or(fallback: long): long {
         return number_parser.parse_long_or(self, fallback);
     }
 
@@ -95,7 +95,7 @@ mutate string {
     }
 
     /** to_bool() that returns `fallback` instead of throwing. */
-    def to_bool_or(fallback: bool): double {
+    def to_bool_or(fallback: bool): bool {
         return number_parser.parse_bool_or(self, fallback);
     }
 
