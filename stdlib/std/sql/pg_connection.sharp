@@ -15,8 +15,8 @@ import ( std.io, std.data, std.crypto, std.net )
  * WHAT IT SPEAKS
  *   - Startup, TLS (SSLRequest; sslmode disable / prefer / require / verify in db_settings), the logins cleartext,
  *     md5 and SCRAM-SHA-256 (SCRAM-SHA-256-PLUS and GSS / SSPI / Kerberos are not).
- *   - The simple query protocol for statements without values (several statements may be in one text; results are
- *     in the text format) and the extended protocol (Parse / Bind / Execute / Sync) for statements with values:
+ *   - The simple query protocol for statements without values that neither read nor change rows, and for a text with a `;` (several statements may be in one text; results are
+ *     in the text format) and the extended protocol (Parse / Bind / Execute / Sync) for statements with values, and for a select, with, insert, update, delete or values without any:
  *     parameters travel as text (bytea as raw bytes), results in the BINARY format for every type pg_types reads
  *     in it and in text for the rest. A statement is parsed once and kept by name (an LRU cache of 64, option
  *     `statement_cache`; 0 turns it off): the second run of the same text is one round trip.
@@ -72,6 +72,8 @@ class pg_connection : db_connection {
     private secret_bytes : char[]? = null;
     private status : long = 'I';
     private closed : bool = false;
+    /** the server said yes to TLS and it could then not be started (its certificate was not accepted, say) */
+    private tls_not_started : bool = false;
     private active : pg_cursor? = null;
     private statements := new hash_map<string, pg_statement>();
     private order := new list<string>();
@@ -108,7 +110,23 @@ class pg_connection : db_connection {
         }
         made := new pg_connection(new db_stream(wire!!), settings);
         try {
-            if(settings.tls != db_settings.TLS_DISABLE) { made.negotiate_tls(wire!!); }
+            if(settings.tls != db_settings.TLS_DISABLE) {
+                try {
+                    made.negotiate_tls(wire!!);
+                } catch(no_tls: db_connection_lost) {
+                    // `prefer` is "TLS when it can be had": a server that offers it with a certificate that is not
+                    // accepted (its own, or one for another name - a database on this machine) is talked to without,
+                    // as one that offers none is. `require` and `verify` fail here.
+                    if(settings.tls != db_settings.TLS_PREFER || !made.tls_not_started) { throw no_tls; }
+                    made.stream.close();
+                    try {
+                        wire = tcp_socket.connect(settings.host, port);
+                    } catch(problem: socket_exception) {
+                        throw new db_connection_lost("could not connect to " + settings.host + ":" + port + ": " + problem.get_message());
+                    }
+                    made = new pg_connection(new db_stream(wire!!), settings);
+                }
+            }
             made.startup();
         } catch(problem: throwable) {
             made.stream.close();
@@ -139,6 +157,7 @@ class pg_connection : db_connection {
             try {
                 stream.use_wire(tls_socket.over(wire, settings.host));
             } catch(problem: socket_exception) {
+                tls_not_started = true;
                 throw new db_connection_lost("TLS could not be started: " + problem.get_message());
             }
         } else if(answer == 'N') {
@@ -527,6 +546,23 @@ class pg_connection : db_connection {
         }
     }
 
+    /**
+     * Is a statement without values one to keep on the server? One that reads or changes rows (select, with, insert,
+     * update, delete, values) is. Not: a text that may hold several statements (a `;` in it - only the simple way
+     * takes several), what there is nothing to plan for (begin, commit, set, listen ...), and nothing when the
+     * cache is turned off.
+     */
+    private def worth_keeping(text: string) : bool {
+        if(cache_limit <= 0 || io_strings.contains(text, ";")) { return false; }
+        from : long = 0;
+        count : long = text.size();
+        while(from < count && (text.at(from) == ' ' || text.at(from) == '\n' || text.at(from) == '\t' || text.at(from) == '\r')) { from++; }
+        until : long = from;
+        while(until < count && until - from < 8 && character.is_letter(text.at(until))) { until++; }
+        word : string = io_strings.to_lower(text.substring(from, until));
+        return word == "select" || word == "with" || word == "insert" || word == "update" || word == "delete" || word == "values";
+    }
+
     private def forget(numbered: string) {
         gone : pg_statement? = statements.at(numbered);
         if(gone == null) { return; }
@@ -538,7 +574,9 @@ class pg_connection : db_connection {
     override def query(text: string, args: db_value[]) : db_cursor {
         usable();
         try {
-            if(sizeof(args) == 0) { return simple_cursor(text); }
+            // A statement without values that reads or changes rows is kept by the server like one with values:
+            // the second run of `select name from tags order by name` is not read and planned again.
+            if(sizeof(args) == 0 && !worth_keeping(text)) { return simple_cursor(text); }
             return extended_cursor(text, args);
         } catch(problem: db_error) {
             if(problem.statement.size() == 0 && problem.sqlstate.size() > 0) { problem.in_statement(text); }

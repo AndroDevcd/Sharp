@@ -240,6 +240,23 @@ class tcp_socket : connection {
         return self;
     }
 
+    /** set_timeout() for the reads alone (a connection of the system's; any other kind has one time for both) */
+    def set_read_timeout(milliseconds: long) : tcp_socket {
+        usable();
+        if(milliseconds < 0) { milliseconds = 0; }
+        if(wire is socket_hal) { (wire as socket_hal).set_read_timeout(milliseconds); }
+        else { wire.set_timeout(milliseconds); }
+        return self;
+    }
+
+    /** set_timeout() for the writes alone (a connection of the system's; for any other kind it changes nothing) */
+    def set_write_timeout(milliseconds: long) : tcp_socket {
+        usable();
+        if(milliseconds < 0) { milliseconds = 0; }
+        if(wire is socket_hal) { (wire as socket_hal).set_write_timeout(milliseconds); }
+        return self;
+    }
+
     /**
      * Send all of `data`. Returns how many bytes that was.
      * Throws socket_exception when the connection is broken, socket_timeout
@@ -373,7 +390,9 @@ interface open_socket {
 class socket_hal : open_socket {
     private handle : long = 0 - 1;
     private chunk := new char[8192];
-    private timeout : long = 0 - 1;       // what set_timeout() told the system last; -1: nothing yet
+    // what the system was told last, for reading and for writing (-1: nothing yet): it is told only what changes
+    private read_timeout : long = 0 - 1;
+    private write_timeout : long = 0 - 1;
 
     socket_hal(handle: long) {
         self->handle = handle;
@@ -407,21 +426,39 @@ class socket_hal : open_socket {
     }
 
     override def set_timeout(milliseconds: long) {
-        // (a server sets it before every request, to the same time: the system is told once)
-        if(milliseconds == timeout) { return; }
-        timeout = milliseconds;
+        set_read_timeout(milliseconds);
+        set_write_timeout(milliseconds);
+    }
+
+    /**
+     * The longest a read may wait. (A server gives a connection one time for its reads and another for its writes,
+     * the same for every request: each is told to the system once, not before and after every answer.)
+     */
+    def set_read_timeout(milliseconds: long) {
+        if(milliseconds == read_timeout) { return; }
+        read_timeout = milliseconds;
+        tell(milliseconds, 0x1006, 20);
+    }
+
+    /** the longest a write may wait */
+    def set_write_timeout(milliseconds: long) {
+        if(milliseconds == write_timeout) { return; }
+        write_timeout = milliseconds;
+        tell(milliseconds, 0x1005, 21);
+    }
+
+    /** one of the socket's two timeouts, by its number on Windows and on the other systems */
+    private def tell(milliseconds: long, on_windows: long, elsewhere: long) {
         if(socket_system.is_windows()) {
             value := new int[1];
             value[0] = milliseconds as int;
-            windows_sockets.setsockopt(handle, 0xFFFF, 0x1006, value, 4);       // receiving
-            windows_sockets.setsockopt(handle, 0xFFFF, 0x1005, value, 4);       // sending
+            windows_sockets.setsockopt(handle, 0xFFFF, on_windows as int, value, 4);
         } else {
             time := new socket_time();
             time.seconds = milliseconds / 1000;
             time.microseconds = (milliseconds % 1000) * 1000;
             length : long = 2 * c_memory.pointer_size();
-            posix_sockets.setsockopt(handle as int, 1, 20, time, length as uint);
-            posix_sockets.setsockopt(handle as int, 1, 21, time, length as uint);
+            posix_sockets.setsockopt(handle as int, 1, elsewhere as int, time, length as uint);
         }
     }
 

@@ -27,6 +27,35 @@ not know the language: what can be done now, or what behaves differently.
           `thread.sleep(duration.of_micros(250))` or `thread.sleep(0.25)`.
         * `thread.sleep(duration)` sleeps the part below a millisecond too (it was dropped: a duration of 500
           microseconds did not sleep at all).
+        * `http_server` on Linux: the system watches the open connections (epoll) and whichever worker is free answers
+          the one that speaks. A connection that is silent costs nothing, and a handler that waits holds its own
+          worker and nothing else. Before, each worker owned connections and asked about all of them at every turn,
+          and under many connections coming and going some were not answered for seconds. Windows is as it was.
+        * `socket_watch` (std.net): many sockets watched by the system for many threads - each told to it once, and it
+          says which have spoken (Linux; `socket_watch.available()` says whether).
+        * `db_pool`: a caller that has to wait for a connection sleeps, and is handed the connection that comes back -
+          the one who has waited longest first. Before, the callers looked again every millisecond in the order of
+          their tickets, and a pool with a queue gave out about one connection a millisecond whatever its size.
+        * PostgreSQL: with no `sslmode` given (prefer), a server whose certificate is not accepted - any database on
+          127.0.0.1 - is talked to without TLS, as one that offers none is. It failed to connect. `require` and
+          `verify` fail as before.
+        * PostgreSQL: a statement without values that reads or changes rows (select, with, insert, update, delete,
+          values) is kept by the server like one with values, and is not read and planned again at every run. A text
+          with a `;` in it (several statements) and the other kinds (begin, set, listen ...) go as before.
+        * A socket has a time for its reads and one for its writes (`tcp_socket.set_read_timeout`,
+          `set_write_timeout`; `set_timeout` sets both). `http_server` tells the system each once for a connection,
+          not twice around every answer.
+    # Virtual machine
+        * `sharp -youngmem <size>`: how much new memory the program makes between two garbage collections (8M unless
+          said). More is fewer collections, each a little longer - for a program of many threads, a server above all.
+          The memory limit is always the young memory and a quarter more at least: with no `-mem` it is raised to
+          that, and a `-mem` that is smaller is an error that says what it has to be.
+        * bcrypt, scrypt, Argon2 and PBKDF2 no longer hold up the garbage collector: a collection used to wait until
+          the hash was done (tens of milliseconds), and with it every thread of the program.
+        * A thread that had nothing to run for long the last time goes to sleep at once the next time, and does not
+          look for work for a moment first. The look is for coroutines that hand work to each other; a thread that
+          waits for a database connection only spent processor time on it.
+        * `-gclog` says for every collection how long it took to bring the other threads to a stop.
     # Debugger (sdb)
         * The full-screen view (the boxes: output, sdb, source, locals, calls) is there on Windows too, in Windows
           Terminal and the console window. Until now sdb on Windows was always text that scrolls.
