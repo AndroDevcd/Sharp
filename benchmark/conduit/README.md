@@ -20,6 +20,8 @@ bash build.sh
 DATABASE_URL=postgres://conduit:conduit@127.0.0.1:5432/conduit JWT_SECRET=... HOST=0.0.0.0 PORT=3000 bash start.sh
 ```
 
+It needs a Sharp with `pool.batch()` (after 0.8.1): the lists send their page and their count together.
+
 `build.sh` and `start.sh` use the Sharp that is in use (`hone sharp use <version>`), or the one `SHARP_VERSION` names:
 the same source is built with a released Sharp and with the one being worked on, to see what the library's changes do.
 

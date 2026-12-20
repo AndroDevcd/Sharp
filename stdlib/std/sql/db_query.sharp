@@ -89,6 +89,9 @@ class db_query {
         return made;
     }
 
+    /** (for a batch) the statement as the driver gets it */
+    def as_statement() : db_statement { return new db_statement(statement_text, args()); }
+
     def execute() : db_outcome { return runner.run_execute(statement_text, args(), limit_ms); }
     def run() : long { return execute().rows_affected; }
     def rows() : db_rows { return runner.run_query(statement_text, args(), limit_ms); }
@@ -131,6 +134,75 @@ class db_query {
  * A CONNECTION HELD: what pool.with_connection { c -> } gives. Statements run on this one connection, one at a time;
  * a transaction can be begun on it. It goes back to the pool when the block ends (never keep it past that).
  */
+/** what a statement of a batch has for a runner: it is run by its batch, not by itself */
+class db_batch_runner : db_runner {
+    private static def refuse() : db_error {
+        return new db_error("a statement of a batch is run by the batch: give it its values and call batch.run()");
+    }
+    override def run_execute(text: string, args: db_value[], timeout_ms: long) : db_outcome { throw refuse(); }
+    override def run_query(text: string, args: db_value[], timeout_ms: long) : db_rows { throw refuse(); }
+}
+
+/**
+ * SEVERAL STATEMENTS IN ONE ROUND TRIP (pool.batch(), or the batch() of a connection held with with_connection)
+ *
+ *      batch := pool.batch();
+ *      batch.sql("select * from articles order by id desc limit ? offset ?").with(10).with(0);
+ *      batch.sql("select count(*) from articles");
+ *      answers := batch.run();                 // one result for each statement, in the order they were added
+ *      page := answers[0].list();
+ *      total := answers[1].first_row()!!.integer_at(0);
+ *
+ * A statement waits for the server's answer, and that wait - there and back, the server woken twice - is most of
+ * what a small statement costs. A batch sends all its statements together and reads all the answers together:
+ * PostgreSQL gets them as one pipeline. Two statements a request needs anyway cost one wait and not two.
+ *
+ * ALL OR NOTHING. The statements of a batch are one transaction (unless the connection is in one already, whose
+ * part they then are): when one fails, the ones after it are not run, nothing the batch changed stays, and run()
+ * throws that statement's db_error. So a batch is also the way to make several changes with one wait for the disk.
+ *
+ * The results are read whole before run() returns: a batch is for statements with small answers. A driver that
+ * cannot send statements together (SQLite, MySQL here) runs them one after the other, in a transaction: the same
+ * meaning, without the gain.
+ */
+class db_batch {
+    private pool : db_pool?;
+    private lease : db_lease?;
+    private queries := new list<db_query>();
+    private nobody := new db_batch_runner();
+
+    db_batch(pool: db_pool?, lease: db_lease?) {
+        self->pool = pool;
+        self->lease = lease;
+    }
+
+    /** one more statement: give it its values with with(...) as any other; it is run by run() */
+    def sql(text: string) : db_query {
+        made := new db_query(nobody as db_runner, text);
+        queries.add(made);
+        return made;
+    }
+
+    /** how many statements were added */
+    @suppress("W1001")
+    def size() : long { return queries.size(); }
+
+    /** run them all; the result of each, in the order they were added (an empty list for an empty batch) */
+    def run() : list<db_rows> {
+        statements := new db_statement[queries.size()];
+        for(i : long = 0; i < queries.size(); i++) { statements[i] = queries.at(i).as_statement(); }
+        queries.clear();
+        if(sizeof(statements) == 0) { return new list<db_rows>(); }
+        if(lease != null) { return lease!!.run_batch(statements); }
+        held : db_lease = pool!!.acquire();
+        try {
+            return held.run_batch(statements);
+        } finally {
+            pool!!.release(held);
+        }
+    }
+}
+
 class db_lease : db_runner {
     private entry : db_pooled;
     private busy : bool = false;
@@ -224,6 +296,57 @@ class db_lease : db_runner {
             if(problem.statement.size() == 0) { problem.in_statement(text); }
             throw problem;
         }
+    }
+
+    /** several statements in one round trip on this connection (db_batch) */
+    def batch() : db_batch { return new db_batch(null, self); }
+
+    /** (for db_batch) run the statements together where the driver can, else one after the other in a transaction */
+    def run_batch(statements: db_statement[]) : list<db_rows> {
+        check_free();
+        entry.connection.set_timeout(default_timeout_ms);
+        entry.used();
+        made := new list<db_rows>();
+        try {
+            cursors : db_cursor[] = new db_cursor[0];
+            if(entry.connection is db_batching) { cursors = (entry.connection as db_batching).run_batch(statements); }
+            else { cursors = one_by_one(statements); }
+            for(i : long = 0; i < sizeof(cursors); i++) { made.add(new db_rows(cursors[i], null)); }
+        } catch(problem: db_error) {
+            noted(problem);
+            throw problem;
+        }
+        return made;
+    }
+
+    /** the statements of a batch for a driver that takes one at a time: each read whole, all in one transaction */
+    private def one_by_one(statements: db_statement[]) : db_cursor[] {
+        own : bool = !in_transaction;
+        if(own) { entry.connection.begin(db_isolation.DEFAULT, false); }
+        cursors := new db_cursor[sizeof(statements)];
+        try {
+            for(i : long = 0; i < sizeof(statements); i++) {
+                cursor : db_cursor = entry.connection.query(statements[i].text, statements[i].values);
+                rows := new list<db_held_row>();
+                try {
+                    while(true) {
+                        row : db_value[]? = cursor.fetch();
+                        if(row == null) { break; }
+                        rows.add(new db_held_row(row!!));
+                    }
+                } catch(problem: db_error) {
+                    if(problem.statement.size() == 0) { problem.in_statement(statements[i].text); }
+                    throw problem;
+                }
+                cursor.close();
+                cursors[i] = new db_held_cursor(cursor.columns(), rows, cursor.outcome());
+            }
+            if(own) { entry.connection.commit(); }
+        } catch(problem: db_error) {
+            if(own) { try { entry.connection.rollback(); } catch(again: throwable) { } }
+            throw problem;
+        }
+        return cursors;
     }
 
     // ================================================================ transactions

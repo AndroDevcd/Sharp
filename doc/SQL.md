@@ -135,6 +135,25 @@ A transaction left open when a connection goes back to the pool is rolled back; 
 connection is thrown away. In PostgreSQL a failed statement fails the transaction (25P02 until rollback) and `COMMIT` of a failed
 transaction does not commit: the driver throws instead of reporting success.
 
+## Several statements in one round trip
+
+```
+batch := pool.batch();
+batch.sql("select * from articles order by id desc limit ? offset ?").with(10).with(0);
+batch.sql("select count(*) from articles");
+answers := batch.run();                         // one result for each statement, in the order they were added
+page := answers[0].list();
+total := answers[1].first_row()!!.integer_at(0);
+```
+
+Most of what a small statement costs is the wait for the server's answer. A batch sends its statements together and reads
+the answers together (PostgreSQL: one pipeline), so statements a piece of work needs anyway cost one wait. The statements
+are **one transaction** (or part of the one the connection is in): when one fails the ones after it are not run, nothing
+the batch changed stays, and `run()` throws that statement's `db_error`. The results are read whole before `run()` returns,
+so a batch is for small answers. `lease.batch()` does the same on a connection held with `with_connection`. SQLite and
+MySQL run the statements one after the other in a transaction: the same meaning, without the gain. A text of several
+statements (a `;`) cannot be one statement of a batch.
+
 ## Errors
 
 Every failure is a `db_error` (an `io_exception`): `sqlstate` (five characters; PostgreSQL and MySQL send it, SQLite's is worked

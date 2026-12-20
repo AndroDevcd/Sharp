@@ -188,6 +188,9 @@ class sqlite_connection : db_connection {
         return new sqlite_cursor(self, statement, text);
     }
 
+    /** (for the cursor) the rows the statement that has just ended changed */
+    def changed_by_last() : long { return sqlite_library.sqlite3_changes(handle); }
+
     override def prepare(text: string) : db_prepared {
         usable();
         // parse once now, so that a mistake in the SQL is reported here
@@ -283,6 +286,7 @@ class sqlite_cursor : db_cursor {
     private finished : bool = false;
     private reusable : bool = false;
     private rows_seen : long = 0;
+    private changed : long = 0;
 
     sqlite_cursor(owner: sqlite_connection, statement: pointer, text: string) {
         self->owner = owner;
@@ -314,6 +318,8 @@ class sqlite_cursor : db_cursor {
             return cells;
         }
         if(status == 101) {
+            // (a statement that gives no rows was run for what it changes: how many, said now, before another runs)
+            if(sizeof(names) == 0) { changed = owner.changed_by_last(); }
             release();
             return null;
         }
@@ -353,7 +359,8 @@ class sqlite_cursor : db_cursor {
     override def close() { release(); }
 
     override def outcome() : db_outcome {
-        return db_outcome.of(rows_seen, owner.last_row_id());
+        // the rows read - or, of a statement without columns (an insert run for its rows all the same), the rows it changed
+        return db_outcome.of(sizeof(names) == 0 ? changed : rows_seen, owner.last_row_id());
     }
 }
 

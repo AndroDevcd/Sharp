@@ -155,15 +155,18 @@ class app {
         offset := tools.offset_of(it);
         if(limit < 0 || offset < 0) { tools.fail(it, 422, "limit must be 1-100 and offset >= 0"); return; }
 
-        page := db().sql(list).with(viewer).with(limit).with(offset);
+        // the page and the count travel to the database together: one wait for both
+        both := db().batch();
+        page := both.sql(list).with(viewer).with(limit).with(offset);
         if(filter != null) { page.with(filter!!); }
-        articles := json_value.new_array();
-        foreach(row in page.list()) { articles.add(tools.article_json(row, false)); }
+        counted := both.sql(count);
+        if(filter != null) { counted.with(filter!!); }
+        else if(count_by_viewer) { counted.with(viewer); }
+        answers := both.run();
 
-        total : long = 0;
-        if(filter != null) { total = db().sql(count).with(filter!!).integer(); }
-        else if(count_by_viewer) { total = db().sql(count).with(viewer).integer(); }
-        else { total = db().sql(count).integer(); }
+        articles := json_value.new_array();
+        foreach(row in answers[0].list()) { articles.add(tools.article_json(row, false)); }
+        total : long = answers[1].first_row()!!.integer_at(0);
 
         top := json_value.new_object();
         top.put("articles", articles);

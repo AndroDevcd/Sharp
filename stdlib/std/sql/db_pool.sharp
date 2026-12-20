@@ -394,6 +394,8 @@ class db_pool : db_runner {
     // ================================================================ running statements
 
     def sql(text: string) : db_query { return new db_query(self as db_runner, text); }
+    /** several statements in one round trip, on one connection of the pool (db_batch) */
+    def batch() : db_batch { return new db_batch(self, null); }
     def run(text: string) : long { return sql(text).run(); }
 
     /** is the server there? (a connection is taken, pinged and given back; false when it cannot be had) */

@@ -42,6 +42,11 @@ not know the language: what can be done now, or what behaves differently.
         * PostgreSQL: a statement without values that reads or changes rows (select, with, insert, update, delete,
           values) is kept by the server like one with values, and is not read and planned again at every run. A text
           with a `;` in it (several statements) and the other kinds (begin, set, listen ...) go as before.
+        * `pool.batch()` (and the `batch()` of a connection held with `with_connection`): several statements in one
+          round trip. `batch.sql(...)` adds one, with its values as always; `batch.run()` sends them all and gives a
+          result for each. PostgreSQL gets them as one pipeline; they are one transaction, so a statement that fails
+          ends the batch and nothing of it stays. SQLite and MySQL run them one after the other, in a transaction.
+        * SQLite: a statement that changes rows and is run for its rows says how many it changed (it said 0).
         * A socket has a time for its reads and one for its writes (`tcp_socket.set_read_timeout`,
           `set_write_timeout`; `set_timeout` sets both). `http_server` tells the system each once for a connection,
           not twice around every answer.

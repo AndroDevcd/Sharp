@@ -63,7 +63,7 @@ class pg_notification {
     payload : string = "";
 }
 
-class pg_connection : db_connection {
+class pg_connection : db_connection, db_batching {
     private stream : db_stream;
     private settings : db_settings;
     private server_params := new hash_map<string, string>();
@@ -466,6 +466,21 @@ class pg_connection : db_connection {
         }
         out := new byte_buffer();
         put_closes(out);
+        put_bind_and_execute(out, statement, args, text);
+        start : long = pg_protocol.begin_message(out, 'S');
+        pg_protocol.end_message(out, start);
+        send(out);
+        made := new pg_cursor(self, statement.fields, text);
+        active = made;
+        made.prime();
+        return made;
+    }
+
+    /** Bind and Execute for one run of a statement the server has (no Sync: the caller ends the round) */
+    private def put_bind_and_execute(out: byte_buffer, statement: pg_statement, args: db_value[], text: string) {
+        if(sizeof(args) != sizeof(statement.parameters)) {
+            throw new db_error("the statement takes " + sizeof(statement.parameters) + " value(s) and was given " + sizeof(args)).in_statement(text);
+        }
         start : long = pg_protocol.begin_message(out, 'B');
         pg_protocol.put_cstring(out, "");
         pg_protocol.put_cstring(out, statement.name);
@@ -511,12 +526,85 @@ class pg_connection : db_connection {
         pg_protocol.put_cstring(out, "");
         out.put_int32(0);
         pg_protocol.end_message(out, start);
-        start = pg_protocol.begin_message(out, 'S');
+    }
+
+    /** the statement of this text as the server has it: from the cache, or parsed now (a round trip of its own, once) */
+    private def statement_of(text: string) : pg_statement {
+        numbered : string = pg_protocol.numbered(text);
+        statement : pg_statement? = statements.at(numbered);
+        if(statement == null) {
+            counter++;
+            statement = describe(numbered, "sharp_s" + counter);
+            remember(statement!!);
+        }
+        return statement!!;
+    }
+
+    /**
+     * SEVERAL STATEMENTS AS ONE PIPELINE (db_batching): a Bind and an Execute for each and ONE Sync after the last,
+     * all in one write - and then all the answers read. The server runs what is between two Syncs as one
+     * transaction when none is open, and after an error passes over everything up to the Sync: so a statement that
+     * fails ends the batch, and nothing of it stays. A statement the server has not parsed yet is parsed first
+     * (once, a round trip of its own); a text of several statements (a `;`) cannot be one of a batch.
+     */
+    override def run_batch(batch: db_statement[]) : db_cursor[] {
+        usable();
+        if(active != null) { throw new db_error("a result of this connection is still being read"); }
+        parsed := new pg_statement[sizeof(batch)];
+        for(i : long = 0; i < sizeof(batch); i++) {
+            if(sizeof(batch[i].values) > 65535) { throw new db_error("a statement takes at most 65535 values, not " + sizeof(batch[i].values)).in_statement(batch[i].text); }
+            try {
+                parsed[i] = statement_of(batch[i].text);
+            } catch(problem: db_error) {
+                if(problem.statement.size() == 0 && problem.sqlstate.size() > 0) { problem.in_statement(batch[i].text); }
+                throw problem;
+            }
+        }
+        out := new byte_buffer();
+        put_closes(out);
+        for(i : long = 0; i < sizeof(batch); i++) { put_bind_and_execute(out, parsed[i], batch[i].values, batch[i].text); }
+        start : long = pg_protocol.begin_message(out, 'S');
         pg_protocol.end_message(out, start);
         send(out);
-        made := new pg_cursor(self, statement.fields, text);
-        active = made;
-        made.prime();
+
+        made := new db_cursor[sizeof(batch)];
+        at : long = 0;
+        rows := new list<db_held_row>();
+        reader := new pg_cursor(self, parsed[0].fields, batch[0].text);
+        failed : db_error? = null;
+        while(true) {
+            m : pg_message = next_message();
+            if(m.kind == 'Z') {
+                ready(sizeof(m.body) > 0 ? m.body[0] & 0xFF : 'I');
+                break;
+            }
+            if(m.kind == 'E') {
+                problem : db_error = fail_from(m);
+                if(failed == null) { failed = problem.in_statement(at < sizeof(batch) ? batch[at].text : ""); }
+                if(closed) { throw failed!!; }
+                continue;
+            }
+            // (after an error the server sends nothing more of the batch; and nothing follows its last statement)
+            if(failed != null || at >= sizeof(batch)) { continue; }
+            if(m.kind == 'D') {
+                rows.add(new db_held_row(reader.decode_row(m)));
+            } else if(m.kind == 'C' || m.kind == 'I') {
+                tag : string = m.kind == 'C' ? new pg_reader(m.body).cstring() : "";
+                outcome := db_outcome.of(pg_protocol.rows_of_tag(tag), 0 - 1);
+                outcome.command = tag;
+                if(tag.size() == 0) { outcome.rows_affected = 0; }
+                made[at] = new db_held_cursor(reader.columns(), rows, outcome);
+                at++;
+                rows = new list<db_held_row>();
+                if(at < sizeof(batch)) { reader = new pg_cursor(self, parsed[at].fields, batch[at].text); }
+            } else if(m.kind == '1' || m.kind == '2' || m.kind == '3' || m.kind == 'n' || m.kind == 't' || m.kind == 's') {
+                continue;
+            } else {
+                throw bad("a message of the type `" + m.type_text() + "` answering a batch");
+            }
+        }
+        if(failed != null) { throw failed!!; }
+        if(at != sizeof(batch)) { throw bad("" + at + " answers for a batch of " + sizeof(batch) + " statements"); }
         return made;
     }
 
@@ -918,6 +1006,9 @@ class pg_cursor : db_cursor {
         }
         return columns_made!!;
     }
+
+    /** (for a batch) the values of one row of this cursor's columns */
+    def decode_row(m: pg_message) : db_value[] { return decode(m); }
 
     private def decode(m: pg_message) : db_value[] {
         reader := new pg_reader(m.body);

@@ -58,6 +58,28 @@ interface db_connection {
     def cancel() : bool;
 }
 
+/** one statement of a batch: its text and its values */
+class db_statement {
+    text : string;
+    values : db_value[];
+
+    db_statement(text: string, values: db_value[]) {
+        self->text = text;
+        self->values = values;
+    }
+}
+
+/**
+ * A connection that can send SEVERAL STATEMENTS TO THE SERVER AT ONCE and read their answers in one go (PostgreSQL:
+ * a pipeline). One round trip for all of them, and one transaction when none is open: when a statement fails the
+ * ones after it are not run and nothing the batch changed stays. Returns a cursor for each statement, all of them
+ * read already (db_held_cursor); throws the db_error of the statement that failed, with that statement's text.
+ * A driver that cannot is asked one statement after the other (db_lease.run_batch).
+ */
+interface db_batching {
+    def run_batch(statements: db_statement[]) : db_cursor[];
+}
+
 interface db_prepared {
     def execute(args: db_value[]) : db_outcome;
     def query(args: db_value[]) : db_cursor;

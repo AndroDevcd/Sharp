@@ -397,6 +397,96 @@ tests "suite.library.sql.sql_core" {
             server.stop();
         }
 
+        test "a batch over PostgreSQL: the statements travel as one round and each has its result" {
+            server := new fake_pg();
+            server.start();
+            server.add(fake_rule.of("select id, name from items order by id limit $1").param(23).column("id", 23).column("name", 25)
+                .row(two_values("1", "lamp")).row(two_values("2", "chair")));
+            server.add(fake_rule.of("select count(*) from items").column("count", 20).row(one_value("7")));
+            server.add(fake_rule.of("update items set seen = true").tag("UPDATE 2"));
+            pool := databases.open(server.address());
+            batch := pool.batch();
+            batch.sql("select id, name from items order by id limit ?").with(2);
+            batch.sql("select count(*) from items");
+            batch.sql("update items set seen = true");
+            expect(batch.size()).named("statements added").should_be(3);
+            answers := batch.run();
+            expect(answers.size()).named("one result for each").should_be(3);
+            page := answers[0].list();
+            expect(page.size()).named("rows of the first").should_be(2);
+            expect(page.at(1).text("name")).named("a value of the first").should_be("chair");
+            expect(answers[1].first_row()!!.integer_at(0)).named("the second").should_be(7);
+            expect(answers[2].list().size()).named("rows of a statement without rows").should_be(0);
+            expect(answers[2].outcome().rows_affected).named("what the third changed").should_be(2);
+            // every Bind and Execute, and ONE Sync after the last
+            log := server.log();
+            expect(log.at(log.size() - 7)).named("the first is bound").should_be("B:sharp_s1:[2]:results=2");
+            expect(log.at(log.size() - 6)).should_be("E");
+            expect(log.at(log.size() - 5)).named("then the second").should_start_with("B:sharp_s2:");
+            expect(log.at(log.size() - 3)).named("then the third").should_start_with("B:sharp_s3:");
+            expect(log.at(log.size() - 2)).should_be("E");
+            expect(log.at(log.size() - 1)).named("one end of the round").should_be("S");
+            expect(batch.size()).named("the batch is empty again").should_be(0);
+            expect(pool.stats().in_use).named("the connection went back").should_be(0);
+            pool.close();
+            server.stop();
+        }
+
+        test "a batch over PostgreSQL: a statement that fails ends it with that statement's error" {
+            server := new fake_pg();
+            server.start();
+            server.add(fake_rule.of("insert into t values (1)").tag("INSERT 0 1"));
+            server.add(fake_rule.of("insert into t values (2)").fails("23505", "duplicate"));
+            server.add(fake_rule.of("select 1").column("n", 23).row(one_value("1")));
+            pool := databases.open(server.address());
+            batch := pool.batch();
+            batch.sql("insert into t values (1)");
+            batch.sql("insert into t values (2)");
+            batch.sql("select 1");
+            try {
+                batch.run();
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect_true(problem.is_unique_violation());
+                expect(problem.statement).named("the statement that failed").should_be("insert into t values (2)");
+            }
+            // the connection is whole: the next statement runs on it
+            expect(pool.sql("select 1").integer()).named("the statement after").should_be(1);
+            expect(pool.stats().opened).named("connections opened").should_be(1);
+            expect(pool.stats().in_use).should_be(0);
+            pool.close();
+            server.stop();
+        }
+
+        test "a batch over SQLite runs one statement after the other, all or nothing" {
+            pool := databases.open("sqlite::memory:", new db_pool_settings().max_open(1));
+            pool.run("create table t (n integer primary key, name text)");
+            good := pool.batch();
+            good.sql("insert into t values (?, ?)").with(1).with("one");
+            good.sql("insert into t values (?, ?)").with(2).with("two");
+            good.sql("select name from t order by n");
+            answers := good.run();
+            expect(answers[0].outcome().rows_affected).named("the first changed").should_be(1);
+            expect(answers[2].list().at(1).text("name")).named("the third reads what the first two wrote").should_be("two");
+
+            bad := pool.batch();
+            bad.sql("insert into t values (?, ?)").with(3).with("three");
+            bad.sql("insert into t values (?, ?)").with(1).with("one again");
+            expect_throws<db_error>() { bad.run(); };
+            expect(pool.sql("select count(*) from t").integer()).named("rows after a batch that failed").should_be(2);
+            pool.close();
+        }
+
+        test "a statement of a batch is run by the batch alone, and an empty batch gives nothing" {
+            pool := databases.open("sqlite::memory:", new db_pool_settings().max_open(1));
+            batch := pool.batch();
+            one := batch.sql("select 1");
+            expect_throws<db_error>() { one.integer(); };
+            expect(batch.run().size()).named("results of the one statement").should_be(1);
+            expect(batch.run().size()).named("results of an empty batch").should_be(0);
+            pool.close();
+        }
+
         test "a pool over PostgreSQL: the health check replaces a connection the server dropped" {
             server := new fake_pg();
             server.start();

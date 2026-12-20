@@ -13,9 +13,10 @@ are not the challenge's leaderboard numbers.
 | + the pool hands a connection to the one who waits | 19,000 | |
 | + password hashes out of the collector's way, a larger young memory, the scheduler | 34,000 | `-youngmem 128M`; with 32M it is 28,000 |
 | + statements without values kept by the server, a socket's two timeouts | 36,000 | 8,800 requests a second; the processor is the limit (app 42 %, Postgres 42 %) |
+| + a list's page and its count sent as one batch (`pool.batch()`; the app's one change) | 38,000 | 9,200 requests a second |
 | Java example (Spring Boot), for reference | above 40,000 | 40,000 passed at 10,600 requests a second (app 36 %, Postgres 43 %); 64,000 overloads the load generator |
 
-The app's code is the same in every row: what changed is the standard library and the VM.
+The app's code is the same in every row but the last: what changed is the standard library and the VM.
 
 ## What was wrong, in the order found
 
