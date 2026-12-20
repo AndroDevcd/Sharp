@@ -1,0 +1,403 @@
+mod conduit;
+
+import ( std.io, std.net, std.sql, std.data, std.crypto, std.system )
+
+class made_id { id : long = 0; }
+
+/**
+ * CONDUIT (the RealWorld API, a Medium clone) for the multicore server challenge, written the plain way: one handler
+ * for a route, the reference statements as SPEC.md gives them, one pool of connections. Nothing is kept between
+ * requests.
+ *
+ * It is set by the environment: DATABASE_URL, JWT_SECRET, HOST, PORT, and DB_POOL_SIZE (connections to the database).
+ */
+class app {
+    static pool : db_pool?;
+    static const BCRYPT_COST : long = 10;
+
+    static def db() : db_pool { return pool!!; }
+
+    // ------------------------------------------------------------------ who asks
+
+    /** the user of a route that needs one; 0 after a 401 was answered */
+    static def required(it: http_exchange) : long {
+        viewer := tools.viewer_of(it);
+        if(viewer <= 0) {
+            tools.fail(it, 401, "unauthorized");
+            return 0;
+        }
+        return viewer;
+    }
+
+    /** the user of a route that takes one or none (0); -1 after a 401 was answered (a token that is not good) */
+    static def optional(it: http_exchange) : long {
+        viewer := tools.viewer_of(it);
+        if(viewer == -1) { return 0; }
+        if(viewer == 0) {
+            tools.fail(it, 401, "unauthorized");
+            return -1;
+        }
+        return viewer;
+    }
+
+    // ------------------------------------------------------------------ users
+
+    static def register(it: http_exchange) {
+        given := tools.wrapped(it, "user");
+        if(given == null) { tools.fail(it, 422, "invalid body"); return; }
+        username := tools.needed(given!!, "username");
+        email := tools.needed(given!!, "email");
+        password := tools.needed(given!!, "password");
+        if(username == null || email == null || password == null) {
+            tools.fail(it, 422, "username, email and password are required");
+            return;
+        }
+        if(password!!.size() > 72) { tools.fail(it, 422, "password is too long"); return; }
+        hash := bcrypt.hash(password!!, BCRYPT_COST);
+        try {
+            row := db().sql("INSERT INTO users (username, email, password_hash) VALUES ($1, $2, $3) RETURNING id, username, email, bio, image")
+                       .with(username!!).with(email!!).with(hash).first_row();
+            tools.answer(it, 201, "user", tools.user_json(row!!, tools.token_for(row!!.integer("id"))));
+        } catch(failed: db_error) {
+            if(!failed.is_unique_violation()) { throw failed; }
+            tools.fail(it, 422, "username or email is already taken");
+        }
+    }
+
+    static def login(it: http_exchange) {
+        given := tools.wrapped(it, "user");
+        if(given == null) { tools.fail(it, 422, "invalid body"); return; }
+        email := tools.needed(given!!, "email");
+        password := tools.needed(given!!, "password");
+        if(email == null || password == null) { tools.fail(it, 422, "email and password are required"); return; }
+
+        row := db().sql("SELECT id, username, email, bio, image, password_hash FROM users WHERE email = $1").with(email!!).first_row();
+        if(row == null || !bcrypt.verify(password!!, row!!.text("password_hash"))) {
+            tools.fail(it, 401, "invalid email or password");
+            return;
+        }
+        tools.answer(it, 200, "user", tools.user_json(row!!, tools.token_for(row!!.integer("id"))));
+    }
+
+    static def current_user(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        row := db().sql("SELECT id, username, email, bio, image FROM users WHERE id = $1").with(viewer).first_row();
+        if(row == null) { tools.fail(it, 401, "unauthorized"); return; }
+        tools.answer(it, 200, "user", tools.user_json(row!!, tools.token_of(it)!!));
+    }
+
+    static def update_user(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        given := tools.wrapped(it, "user");
+        if(given == null) { tools.fail(it, 422, "invalid body"); return; }
+        email := tools.text_of(given!!, "email", true);
+        username := tools.text_of(given!!, "username", true);
+        password := tools.text_of(given!!, "password", true);
+        bio := tools.text_of(given!!, "bio", false);
+        image := tools.text_of(given!!, "image", false);
+        if(email.bad || username.bad || password.bad || bio.bad || image.bad) {
+            tools.fail(it, 422, "invalid user fields");
+            return;
+        }
+        hash : string? = null;
+        if(password.value != null) {
+            if(password.value!!.size() > 72) { tools.fail(it, 422, "password is too long"); return; }
+            hash = bcrypt.hash(password.value!!, BCRYPT_COST);
+        }
+        try {
+            row := db().sql(statements.UPDATE_USER).with(viewer).with_maybe(email.value).with_maybe(username.value)
+                       .with_maybe(hash).with_maybe(bio.value).with_maybe(image.value).first_row();
+            if(row == null) { tools.fail(it, 401, "unauthorized"); return; }
+            tools.answer(it, 200, "user", tools.user_json(row!!, tools.token_of(it)!!));
+        } catch(failed: db_error) {
+            if(!failed.is_unique_violation()) { throw failed; }
+            tools.fail(it, 422, "username or email is already taken");
+        }
+    }
+
+    // ------------------------------------------------------------------ profiles
+
+    static def profile(it: http_exchange) {
+        viewer := optional(it);
+        if(viewer < 0) { return; }
+        row := db().sql(statements.PROFILE).with(viewer).with(it.path("username")).first_row();
+        if(row == null) { tools.fail(it, 404, "profile not found"); return; }
+        tools.answer(it, 200, "profile", tools.profile_json(row!!, row!!.flag("following")));
+    }
+
+    static def follow(it: http_exchange, wanted: bool) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        row := db().sql("SELECT id, username, bio, image FROM users WHERE username = $1").with(it.path("username")).first_row();
+        if(row == null) { tools.fail(it, 404, "profile not found"); return; }
+        if(wanted) {
+            db().sql("INSERT INTO follows (follower_id, followee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING").with(viewer).with(row!!.integer("id")).run();
+        } else {
+            db().sql("DELETE FROM follows WHERE follower_id = $1 AND followee_id = $2").with(viewer).with(row!!.integer("id")).run();
+        }
+        tools.answer(it, 200, "profile", tools.profile_json(row!!, wanted));
+    }
+
+    // ------------------------------------------------------------------ articles
+
+    /** the article `key` names (a slug or an id, by the statement), in full; a 404 when there is none */
+    static def write_article(it: http_exchange, status: long, statement: string, viewer: long, key: db_value) {
+        row := db().sql(statement).with(viewer).with_value(key).first_row();
+        if(row == null) { tools.fail(it, 404, "article not found"); return; }
+        tools.answer(it, status, "article", tools.article_json(row!!, true));
+    }
+
+    /** a page of articles and how many there are (at most 1000); `filter` is the tag, author or user of the two statements */
+    static def write_list(it: http_exchange, list: string, count: string, viewer: long, filter: string?, count_by_viewer: bool) {
+        limit := tools.limit_of(it);
+        offset := tools.offset_of(it);
+        if(limit < 0 || offset < 0) { tools.fail(it, 422, "limit must be 1-100 and offset >= 0"); return; }
+
+        page := db().sql(list).with(viewer).with(limit).with(offset);
+        if(filter != null) { page.with(filter!!); }
+        articles := json_value.new_array();
+        foreach(row in page.list()) { articles.add(tools.article_json(row, false)); }
+
+        total : long = 0;
+        if(filter != null) { total = db().sql(count).with(filter!!).integer(); }
+        else if(count_by_viewer) { total = db().sql(count).with(viewer).integer(); }
+        else { total = db().sql(count).integer(); }
+
+        top := json_value.new_object();
+        top.put("articles", articles);
+        top.put_number("articlesCount", total);
+        it.status(200).json(top);
+    }
+
+    static def given_filter(it: http_exchange, name: string) : string? {
+        value := it.query(name);
+        if(value == null || value!!.size() == 0) { return null; }
+        return value;
+    }
+
+    static def list_articles(it: http_exchange) {
+        viewer := optional(it);
+        if(viewer < 0) { return; }
+        // the first filter that is given, in the order tag, author, favorited
+        tag := given_filter(it, "tag");
+        author := given_filter(it, "author");
+        favorited := given_filter(it, "favorited");
+        if(tag != null) { write_list(it, statements.LIST_BY_TAG, statements.COUNT_BY_TAG, viewer, tag, false); }
+        else if(author != null) { write_list(it, statements.LIST_BY_AUTHOR, statements.COUNT_BY_AUTHOR, viewer, author, false); }
+        else if(favorited != null) { write_list(it, statements.LIST_BY_FAVORITE, statements.COUNT_BY_FAVORITE, viewer, favorited, false); }
+        else { write_list(it, statements.LIST_ALL, statements.COUNT_ALL, viewer, null, false); }
+    }
+
+    static def feed(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        write_list(it, statements.LIST_FEED, statements.COUNT_FEED, viewer, null, true);
+    }
+
+    static def get_article(it: http_exchange) {
+        viewer := optional(it);
+        if(viewer < 0) { return; }
+        write_article(it, 200, statements.ARTICLE_BY_SLUG, viewer, db_value.of_text(it.path("slug")));
+    }
+
+    static def create_article(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        given := tools.wrapped(it, "article");
+        if(given == null) { tools.fail(it, 422, "invalid body"); return; }
+        title := tools.needed(given!!, "title");
+        description := tools.needed(given!!, "description");
+        body := tools.needed(given!!, "body");
+        if(title == null || description == null || body == null) {
+            tools.fail(it, 422, "title, description and body are required");
+            return;
+        }
+        tags := new list<db_value>();
+        listed := given!!.find("tagList");
+        if(listed != null && !listed!!.is_null()) {
+            if(!listed!!.is_array()) { tools.fail(it, 422, "tagList must be an array of non-empty strings"); return; }
+            for(i : long = 0; i < listed!!.size(); i++) {
+                tag := listed!!.at(i);
+                if(!tag.is_string() || tag.as_string().size() == 0) {
+                    tools.fail(it, 422, "tagList must be an array of non-empty strings");
+                    return;
+                }
+                tags.add(db_value.of_text(tag.as_string()));
+            }
+        }
+
+        made := new made_id();
+        db().transaction { tx ->
+            made.id = tx.sql(statements.INSERT_ARTICLE).with(viewer).with(title!!).with(description!!).with(body!!).integer();
+            if(tags.size() > 0) {
+                tx.sql(statements.INSERT_TAGS).with_array(tags).run();
+                tx.sql(statements.INSERT_ARTICLE_TAGS).with(made.id).with_array(tags).run();
+            }
+        };
+        write_article(it, 201, statements.ARTICLE_BY_ID, viewer, db_value.of_whole(made.id));
+    }
+
+    /** the id of the viewer's own article by its slug; 0 after a 404 (no such article) or a 403 (not the author) */
+    static def own_article(it: http_exchange, viewer: long) : long {
+        row := db().sql("SELECT id, author_id FROM articles WHERE slug = $1").with(it.path("slug")).first_row();
+        if(row == null) { tools.fail(it, 404, "article not found"); return 0; }
+        if(row!!.integer("author_id") != viewer) { tools.fail(it, 403, "not the author"); return 0; }
+        return row!!.integer("id");
+    }
+
+    static def update_article(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        given := tools.wrapped(it, "article");
+        if(given == null) { tools.fail(it, 422, "invalid body"); return; }
+        title := tools.text_of(given!!, "title", true);
+        description := tools.text_of(given!!, "description", true);
+        body := tools.text_of(given!!, "body", true);
+        if(title.bad || description.bad || body.bad) {
+            tools.fail(it, 422, "title, description and body must be non-empty strings");
+            return;
+        }
+        id := own_article(it, viewer);
+        if(id == 0) { return; }
+        db().sql(statements.UPDATE_ARTICLE).with(id).with_maybe(title.value).with_maybe(description.value).with_maybe(body.value).run();
+        write_article(it, 200, statements.ARTICLE_BY_ID, viewer, db_value.of_whole(id));
+    }
+
+    static def delete_article(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        id := own_article(it, viewer);
+        if(id == 0) { return; }
+        db().sql("DELETE FROM articles WHERE id = $1").with(id).run();
+        it.status(204);
+    }
+
+    /** the id of the article of the route's slug; 0 after a 404 */
+    static def article_id(it: http_exchange) : long {
+        row := db().sql("SELECT id FROM articles WHERE slug = $1").with(it.path("slug")).first_row();
+        if(row == null) { tools.fail(it, 404, "article not found"); return 0; }
+        return row!!.integer("id");
+    }
+
+    static def favorite(it: http_exchange, wanted: bool) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        id := article_id(it);
+        if(id == 0) { return; }
+        if(wanted) {
+            db().sql("INSERT INTO favorites (user_id, article_id) VALUES ($1, $2) ON CONFLICT DO NOTHING").with(viewer).with(id).run();
+        } else {
+            db().sql("DELETE FROM favorites WHERE user_id = $1 AND article_id = $2").with(viewer).with(id).run();
+        }
+        write_article(it, 200, statements.ARTICLE_BY_ID, viewer, db_value.of_whole(id));
+    }
+
+    // ------------------------------------------------------------------ comments
+
+    static def list_comments(it: http_exchange) {
+        viewer := optional(it);
+        if(viewer < 0) { return; }
+        id := article_id(it);
+        if(id == 0) { return; }
+        comments := json_value.new_array();
+        foreach(row in db().sql(statements.COMMENTS_OF_ARTICLE).with(viewer).with(id).list()) {
+            comments.add(tools.comment_json(row, row.flag("following")));
+        }
+        tools.answer(it, 200, "comments", comments);
+    }
+
+    static def create_comment(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        given := tools.wrapped(it, "comment");
+        if(given == null) { tools.fail(it, 422, "invalid body"); return; }
+        body := tools.needed(given!!, "body");
+        if(body == null) { tools.fail(it, 422, "body is required"); return; }
+        id := article_id(it);
+        if(id == 0) { return; }
+        row := db().sql(statements.INSERT_COMMENT).with(id).with(viewer).with(body!!).first_row();
+        tools.answer(it, 201, "comment", tools.comment_json(row!!, false));
+    }
+
+    static def delete_comment(it: http_exchange) {
+        viewer := required(it);
+        if(viewer == 0) { return; }
+        id := tools.whole(it.path("id"));
+        if(id < 0) { tools.fail(it, 404, "comment not found"); return; }
+        row := db().sql(statements.COMMENT_AUTHOR).with(id).with(it.path("slug")).first_row();
+        if(row == null) { tools.fail(it, 404, "comment not found"); return; }
+        if(row!!.integer("author_id") != viewer) { tools.fail(it, 403, "not the author"); return; }
+        db().sql("DELETE FROM comments WHERE id = $1").with(id).run();
+        it.status(204);
+    }
+
+    // ------------------------------------------------------------------ tags
+
+    static def tags(it: http_exchange) {
+        names := json_value.new_array();
+        foreach(row in db().sql("SELECT name FROM tags ORDER BY name").list()) { names.add_string(row.text("name")); }
+        tools.answer(it, 200, "tags", names);
+    }
+
+    // ------------------------------------------------------------------ the server
+
+    static def routes(server: http_server) {
+        server.POST("/api/users") { register(it); };
+        server.POST("/api/users/login") { login(it); };
+        server.GET("/api/user") { current_user(it); };
+        server.PUT("/api/user") { update_user(it); };
+
+        server.GET("/api/profiles/{username}") { profile(it); };
+        server.POST("/api/profiles/{username}/follow") { follow(it, true); };
+        server.DELETE("/api/profiles/{username}/follow") { follow(it, false); };
+
+        server.GET("/api/articles/feed") { feed(it); };
+        server.GET("/api/articles") { list_articles(it); };
+        server.POST("/api/articles") { create_article(it); };
+        server.GET("/api/articles/{slug}") { get_article(it); };
+        server.PUT("/api/articles/{slug}") { update_article(it); };
+        server.DELETE("/api/articles/{slug}") { delete_article(it); };
+        server.POST("/api/articles/{slug}/favorite") { favorite(it, true); };
+        server.DELETE("/api/articles/{slug}/favorite") { favorite(it, false); };
+        server.GET("/api/articles/{slug}/comments") { list_comments(it); };
+        server.POST("/api/articles/{slug}/comments") { create_comment(it); };
+        server.DELETE("/api/articles/{slug}/comments/{id}") { delete_comment(it); };
+
+        server.GET("/api/tags") { tags(it); };
+    }
+}
+
+def main() {
+    url := environment.value("DATABASE_URL");
+    secret := environment.value("JWT_SECRET");
+    if(url == null || secret == null) {
+        println("DATABASE_URL and JWT_SECRET are required");
+        exit(1);
+    }
+    // (the database is on this machine: no TLS, as the challenge's own servers connect)
+    address := url!!;
+    if(!io_strings.contains(address, "sslmode=")) {
+        if(io_strings.contains(address, "?")) { address += "&sslmode=disable"; } else { address += "?sslmode=disable"; }
+    }
+    connections := tools.whole(environment.value_or("DB_POOL_SIZE", "80"));
+    if(connections < 1) {
+        println("DB_POOL_SIZE must be a positive whole number");
+        exit(1);
+    }
+    tools.secret = secret!!.data!!;
+    app.pool = databases.open(address, new db_pool_settings().max_open(connections).max_idle(connections));
+
+    server := new http_server();
+    server.most_connections = 200000;
+    server.idle_wait = 75000;           // (longer than Nginx keeps a connection to us: 60 s)
+    server.show_errors = true;
+    app.routes(server);
+
+    host := environment.value_or("HOST", "127.0.0.1");
+    port := tools.whole(environment.value_or("PORT", "3000"));
+    println("conduit (sharp) listening on http://" + host + ":" + port + ", " + connections + " connections to the database");
+    server.start(port, host == "127.0.0.1");
+    while(true) { thread.sleep(1000); }
+}
