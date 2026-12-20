@@ -33,6 +33,8 @@ void help() {
     cout <<               "    -gcstress <n>          collect after every n allocations (finds missing roots)." << endl;
     cout <<               "    -gclog                 print one line per garbage collection." << endl;
     cout <<               "    -mem<size:type>        set the maximum memory allowed to the virtual machine." << endl;
+    cout <<               "    -youngmem<size:type>   set how much new memory the program makes between two garbage collections (8M)." << endl;
+    cout <<               "                           More is fewer collections, each a little longer: for a program of many threads." << endl;
     cout <<               "    -stack<size:type>      set the default physical stack size allowed to threads." << endl;
     cout <<               "    -istack<size:type>     set the default internal stack size allotted to the virtual machine." << endl;
     cout <<               "    --h -?                 display this help message." << endl;
@@ -126,6 +128,8 @@ int  str_start(int argc, const char* argv[]) {
 
     tgc_configure_from_environment(); // SHARP_GC=trace,stress=<n>,log
     set_memory_limit(DEFAULT_HEAP_SIZE);
+    // -mem and -youngmem, as they were given (0: not given): what they come to together is settled after the loop
+    size_t memoryGiven = 0, youngGiven = 0;
 
     for (int i = 1; i < argc; ++i) {
         if(opt("-V")){
@@ -181,11 +185,22 @@ int  str_start(int argc, const char* argv[]) {
 
                 if(sz > MEMORY_MIN) {
                     set_memory_limit(sz);
+                    memoryGiven = sz;
                 } else {
                     stringstream ss;
                     ss << "memory size must be greater than " << MEMORY_MIN << " bytes \n";
                     error(ss.str());
                 }
+            }
+        }
+        else if(opt("-youngmem")){
+            if(i+1 >= argc)
+                error("a size is required after option `-youngmem` (32M)");
+            else {
+                youngGiven = mem_str_to_bytes(argv[i+1], argv[i]);
+                i++;
+                if(youngGiven < MB_TO_BYTES(1))
+                    error("-youngmem must be at least 1M");
             }
         }
         else if(opt("-stack")){
@@ -239,6 +254,22 @@ int  str_start(int argc, const char* argv[]) {
     if(executable.empty()){
         help();
         return 1;
+    }
+
+    // THE YOUNG MEMORY IS A PART OF ALL THE MEMORY, never more than it: the rest is for what lives long and for the
+    // program's other needs, and that rest is at least a quarter of the young memory on top of it. With -mem given too,
+    // a young memory that leaves less is an error that says so. With no -mem, the limit - a quarter of the
+    // machine's memory unless said - is raised to the young memory and 25 % more when it is below that.
+    if(youngGiven != 0) {
+        size_t needed = youngGiven + youngGiven / 4;
+        if(memoryGiven != 0 && memoryGiven < needed) {
+            stringstream ss;
+            ss << "-youngmem " << (youngGiven / MB_TO_BYTES(1)) << "M does not fit in -mem " << (memoryGiven / MB_TO_BYTES(1))
+               << "M: the memory limit has to be the young memory and 25 % more (at least " << ((needed + MB_TO_BYTES(1) - 1) / MB_TO_BYTES(1)) << "M)";
+            error(ss.str());
+        }
+        if(memoryGiven == 0 && gc.memoryLimit < needed) set_memory_limit((Int) needed);
+        tgc_set_young_budget(youngGiven);
     }
 
     if(!File::exists(executable.c_str())){

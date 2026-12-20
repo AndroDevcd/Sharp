@@ -140,7 +140,16 @@ uInt sched_now_micros() {
  * channel hand-off between two coroutines.
  *
  * lookingThreads is guarded by task_mutex; readyTicket is read without it.
+ *
+ * ONLY A THREAD FOR WHICH IT PAYS LOOKS. A hand-off between coroutines comes within microseconds; a thread whose
+ * fiber waits for a connection of a pool, or for a lock held across a query, waits thousands of times longer, and
+ * the 100 microseconds it looks first are processor time for nothing - a server with a few hundred such threads
+ * spent an eighth of its time here. So a thread remembers how long it had nothing to run the last time
+ * (lastWaitMicros: from finding nothing until a fiber came, looking and sleeping together). When that was longer
+ * than SCHED_LOOK_WORTH it goes straight to sleep this time; when it was short - which the very next wait shows,
+ * whichever way it was spent - it looks again.
  */
+#define SCHED_LOOK_WORTH (SCHED_LOOK_MICROS * 4)
 #define SCHED_LOOK_MICROS 100
 static Int lookingThreads = 0;
 static std::atomic<uInt> readyTicket { 0 };
@@ -461,8 +470,8 @@ bool sched_next_task(sharp_thread *thread) {
     TELEMETRY_COUNT(tm_context_switches)
 
     // see LOOKING BEFORE SLEEPING
-    bool looking = false;
-    uInt lookUntil = 0, ticket = 0;
+    bool looking = false, looked = false;
+    uInt lookUntil = 0, ticket = 0, idleSince = 0;
 
     for(;;) {
         {
@@ -492,6 +501,7 @@ bool sched_next_task(sharp_thread *thread) {
                 fib = pop_next(thread);
 
             if(fib != nullptr) {
+                if(idleSince != 0) thread->lastWaitMicros = sched_now_micros() - idleSince;
                 attach(thread, fib);
                 spill_unbound();
                 return true;
@@ -504,14 +514,19 @@ bool sched_next_task(sharp_thread *thread) {
 
             // nothing to run: stay awake and look for a moment ...
             uInt now = sched_now_micros();
+            if(idleSince == 0) idleSince = now;
+            // (a thread that waited long the last time does not look: ONLY A THREAD FOR WHICH IT PAYS LOOKS)
+            bool worthLooking = looked || thread->lastWaitMicros < SCHED_LOOK_WORTH;
             if(lookUntil == 0) lookUntil = now + SCHED_LOOK_MICROS;
-            if(now < lookUntil && !hasSignal(thread->signal, tsig_suspend)) {
+            if(worthLooking && now < lookUntil && !hasSignal(thread->signal, tsig_suspend)) {
                 looking = true;
+                looked = true;
                 lookingThreads++;
                 ticket = readyTicket.load(std::memory_order_relaxed);
             } else {
                 // ... then sleep until a fiber is handed to us (or we are
                 // told to suspend/die, see queue_filled())
+                looked = false;
                 lookUntil = 0;
                 thread->parked = true;
                 parkedThreads.push_back(thread);

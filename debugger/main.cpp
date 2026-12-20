@@ -164,7 +164,7 @@ int main(int argc, const char* argv[]) {
         else if(opt("-nojit")) {
             // sdb never compiles to machine code
         }
-        else if(opt("-mem") || opt("-maxlmt") || opt("-stack") || opt("-istack") || opt("-gcstress")) {
+        else if(opt("-mem") || opt("-youngmem") || opt("-maxlmt") || opt("-stack") || opt("-istack") || opt("-gcstress")) {
             // a VM option with a value: both go to the VM as they are
             forVm.push_back(argv[i]);
             if(i + 1 < argc) forVm.push_back(argv[++i]);

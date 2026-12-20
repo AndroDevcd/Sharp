@@ -48,12 +48,20 @@ static int census = 0;              // SHARP_GC=census[=n]: after every full col
 
 // The two numbers that decide WHEN (tracing_collector.h, GENERATIONS). Bytes, not objects:
 // a count would treat a 32 byte object and a 10 MB array as the same thing.
-static uInt youngBudget = MB_TO_BYTES(8);   // new objects between two collections
+static uInt youngBudget = MB_TO_BYTES(8);   // new objects between two collections (sharp -youngmem <size>)
 static bool forceParallelMarking = false;   // SHARP_GC=parallel: every full collection marks with several threads (for the tests)
 static uInt fullPercent = 300;              // full collection: old bytes >= this much of what the last full one left
 static const uInt FULL_MIN_GROWTH = MB_TO_BYTES(16);    // ... and at least this much more than it left
 
 void tgc_set_logging(bool on) { logging = on; }
+
+// THE YOUNG BUDGET IS THE PROGRAM'S TO SET (sharp -youngmem 32mb). 8 MB is right for a program that allocates at an
+// ordinary rate. A server with a few hundred threads makes that much in a few thousandths of a second, and a
+// collection - which stops every thread - then comes a hundred times a second: half of each second went into
+// stopping and collecting (the conduit benchmark, 24,000 users; 5 % of it with 32 MB). A larger budget is fewer
+// pauses, each of them longer, and that much more memory in use: so it is said, never guessed.
+void tgc_set_young_budget(uInt bytes) { if(bytes >= MB_TO_BYTES(1)) youngBudget = bytes; }
+uInt tgc_young_budget() { return youngBudget; }
 bool tgc_stress_is_on() { return stressEvery > 0; }
 
 void tgc_set_stress(Int everyNAllocations) {
@@ -1135,6 +1143,9 @@ static bool survives(sharp_object *o) {
 }
 
 static heap_sweep_result swept;
+// how long the collecting thread waited for the others to stop before this collection (-gclog says it: with many
+// threads it can be most of what a collection costs the program, and the pause itself says nothing of it)
+static long long stoppingMicros = 0;
 
 // ---------------------------------------------------------------------------------
 // 7. The safe point
@@ -1215,6 +1226,7 @@ static void collect(bool full) {
                 (unsigned long long)(bytesBefore / 1024), (unsigned long long)(live / 1024),
                 (long long)micros);
         if(!full) fprintf(stderr, ", %llu remembered slots", (unsigned long long)rememberedSlots);
+        fprintf(stderr, ", stopping the threads %lld us", stoppingMicros);
         fprintf(stderr, "\n");
     }
     if(full && census > 0) heap_census(census);
@@ -1315,7 +1327,10 @@ void tgc_safepoint() {
             if(!requested.load()) return;
 
             collecting.store(true, std::memory_order_seq_cst);      // (before any thread's gcSafe is looked at: rule c)
-            if(stop_the_world(self))
+            auto asked = std::chrono::steady_clock::now();
+            bool stopped = stop_the_world(self);
+            stoppingMicros = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - asked).count();
+            if(stopped)
                 collect_now();
 
             requested.store(false);
