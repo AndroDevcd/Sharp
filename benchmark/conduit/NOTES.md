@@ -14,9 +14,11 @@ are not the challenge's leaderboard numbers.
 | + password hashes out of the collector's way, a larger young memory, the scheduler | 34,000 | `-youngmem 128M`; with 32M it is 28,000 |
 | + statements without values kept by the server, a socket's two timeouts | 36,000 | 8,800 requests a second; the processor is the limit (app 42 %, Postgres 42 %) |
 | + a list's page and its count sent as one batch (`pool.batch()`; the app's one change) | 38,000 | 9,200 requests a second |
+| + the tags, an article and its comments answered in batches across requests (`answer_later`, `batcher`) | 48,000 | 12,300 requests a second; Postgres is the limit (50 %, the app 37 %) |
+| + three settings of the session for the statements that take arrays | 54,000 | 13,250 requests a second |
 | Java example (Spring Boot), for reference | above 40,000 | 40,000 passed at 10,600 requests a second (app 36 %, Postgres 43 %); 64,000 overloads the load generator |
 
-The app's code is the same in every row but the last: what changed is the standard library and the VM.
+The app's code is the same down to 36,000: what changed is the standard library and the VM. From there on the app uses what the library gained (src/reads.sharp is the batching).
 
 ## What was wrong, in the order found
 

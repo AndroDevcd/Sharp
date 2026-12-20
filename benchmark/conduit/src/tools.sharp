@@ -82,6 +82,11 @@ class tools {
     }
 
     static def article_json(row: db_row, with_body: bool) : json_value {
+        return article_json(row, with_body, row.flag("favorited"), row.flag("following"));
+    }
+
+    /** an article of a row that does not say what it is to the viewer: that is given */
+    static def article_json(row: db_row, with_body: bool, favorited: bool, following: bool) : json_value {
         made := json_value.new_object();
         made.put_string("slug", row.text("slug"));
         made.put_string("title", row.text("title"));
@@ -92,9 +97,9 @@ class tools {
         made.put("tagList", tags);
         made.put_string("createdAt", time_of(row.text("created_at")));
         made.put_string("updatedAt", time_of(row.text("updated_at")));
-        made.put_bool("favorited", row.flag("favorited"));
+        made.put_bool("favorited", favorited);
         made.put_number("favoritesCount", row.integer("favorites_count"));
-        made.put("author", profile_json(row, row.flag("following")));
+        made.put("author", profile_json(row, following));
         return made;
     }
 

@@ -105,6 +105,11 @@ class http_exchange {
     private out_body : char[] = new char[0];
 
     private streamed : event_stream? = null;            // events() was called: the answer is a stream of events
+    // answer_later(): 0 the handler runs, 1 it has returned and the connection waits for send(), 2 send() was called
+    private later : bool = false;
+    private phase : atomic_int = new atomic_int(0);
+    private later_stays : bool = false;
+    private later_head_only : bool = false;
     private server : http_server? = null;               // the server and connection of the request, for a stream (null: made by hand)
     private visitor : http_guest? = null;
 
@@ -290,6 +295,41 @@ class http_exchange {
     }
 
     def is_answered() : bool { return code != 0; }
+
+    /**
+     * THE ANSWER COMES LATER, from somewhere else: the handler returns without one, and whoever has the exchange gives
+     * it - it.json(...), it.status(...), as a handler would - and then calls send().
+     *
+     *      server.GET("/articles/{slug}") {
+     *          it.answer_later();
+     *          waiting.add(it);                // a thread of yours answers many of them with one statement,
+     *      };                                  // and calls send() on each
+     *
+     * A handler that waits holds its worker (a thread) for as long as it waits. With answer_later() nothing is held:
+     * thousands of requests can wait for one piece of work that answers them all. The connection takes its next
+     * request when this one has been sent. Every exchange that asked for it MUST be sent, also after a failure
+     * (it.status(500) and send()): one that is forgotten keeps its connection for good.
+     * (Where the system does not watch the server's connections - Windows - the worker waits for send(): the same
+     * meaning, without the gain.)
+     */
+    def answer_later() { later = true; }
+
+    /** the answer of an exchange that said answer_later() is complete: it goes out (a second call does nothing) */
+    def send() {
+        if(!later) { throw new illegal_state_exception("send() is for an exchange whose handler called answer_later()"); }
+        // the handler has not returned yet: its worker sends the answer when it does
+        if(phase.compare_and_set(0, 2)) { return; }
+        if(!phase.compare_and_set(1, 2)) { return; }
+        if(server != null && visitor != null) { server!!.send_later(self, visitor!!); }
+    }
+
+    /** (for the server) */
+    def is_later() : bool { return later; }
+    def not_later() { later = false; }
+    def later_phase() : atomic_int { return phase; }
+    def keep_reply(stays: bool, head_only: bool) { later_stays = stays; later_head_only = head_only; }
+    def reply_stays() : bool { return later_stays; }
+    def reply_head_only() : bool { return later_head_only; }
     def answered_status() : long { return code; }
     def answered_headers() : http_headers { return out_headers; }
     def answered_body() : char[] {
@@ -829,6 +869,7 @@ class http_server {
     def event_loop(me: long) {
         watch := events!!;
         heard := watch.new_answers(1);
+        turn := new http_turn();
         while(running) {
             waiting_workers.increment();
             count : long = watch.wait(heard, 200);
@@ -847,13 +888,17 @@ class http_server {
             if(found == null || !found!!.owner.compare_and_set(http_guest.WATCHED, http_guest.BUSY)) { continue; }
             guest := found!!;
             kept : bool = false;
+            turn.parked = false;
             try {
-                kept = serve(guest, me);
+                kept = serve(guest, me, turn);
             } catch(problem: throwable) {
                 // (a connection that broke is its own business: the thread serves the next)
                 kept = false;
+                turn.parked = false;
             }
             busy_since[me] = 0;
+            // its answer comes later (answer_later): nobody has the connection until send(), which watches it again
+            if(kept && turn.parked) { continue; }
             if(kept && !draining) {
                 guest.quiet_since = now();
                 guest.owner.write(http_guest.WATCHED);
@@ -864,6 +909,40 @@ class http_server {
             } else {
                 part_with(guest);
             }
+        }
+    }
+
+    /**
+     * (for http_exchange.send, on whatever thread calls it) The answer of a request whose handler said answer_later()
+     * is complete: it is written, the requests that came behind it on the connection are answered, and the
+     * connection is watched again.
+     */
+    def send_later(exchange: http_exchange, guest: http_guest) {
+        line : http_line = guest.line;
+        kept : bool = false;
+        turn := new http_turn();
+        try {
+            run_after_hooks_after_error(exchange);
+            status : long = exchange.answered_status();
+            if(status == 0) { status = 204; }
+            stays : bool = exchange.reply_stays() && !draining;
+            line.set_write_timeout(limits.write_wait);
+            reply(line, status, exchange.answered_headers(), exchange.answered_body(), stays, exchange.reply_head_only());
+            kept = stays;
+            if(kept && line.has_waiting()) { kept = serve(guest, 0 - 1, turn); }
+        } catch(problem: throwable) {
+            kept = false;
+            turn.parked = false;
+        }
+        if(kept && turn.parked) { return; }
+        if(kept && running && events != null) {
+            guest.quiet_since = now();
+            guest.owner.write(http_guest.WATCHED);
+            if(!events!!.again(guest.socket.system_handle(), guest.number)) {
+                if(guest.owner.compare_and_set(http_guest.WATCHED, http_guest.BUSY)) { part_with(guest); }
+            }
+        } else {
+            part_with(guest);
         }
     }
 
@@ -1038,7 +1117,7 @@ class http_server {
                     if(!guest.owner.compare_and_set(me, http_guest.BUSY)) { continue; }
                     kept : bool = false;
                     try {
-                        kept = serve(guest, me);
+                        kept = serve(guest, me, new http_turn());
                     } catch(problem: throwable) {
                         // (a connection that broke is its own business: the thread serves the next)
                         kept = false;
@@ -1058,19 +1137,22 @@ class http_server {
     }
 
     /** the requests a connection has sent, answered; false when it is to be closed */
-    private def serve(guest: http_guest, me: long) : bool {
+    private def serve(guest: http_guest, me: long, turn: http_turn) : bool {
+        turn.parked = false;
         while(running) {
-            busy_since[me] = ticks();
-            if(!answer_guarded(guest)) { return false; }
+            if(me >= 0) { busy_since[me] = ticks(); }
+            if(!answer_guarded(guest, turn)) { return false; }
+            // (its answer comes later: the connection stays as it is until send())
+            if(turn.parked) { return true; }
             if(!guest.line.has_waiting()) { return true; }
         }
         return false;
     }
 
     /** answer_one, where a client that is too slow or sends too much is answered 408 / 431 (what the limits said) and dropped */
-    private def answer_guarded(visitor: http_guest) : bool {
+    private def answer_guarded(visitor: http_guest, turn: http_turn) : bool {
         try {
-            return answer_one(visitor);
+            return answer_one(visitor, turn);
         } catch(slow: socket_timeout) {
             try { reply(visitor.line, 408, new http_headers(), error_body("the request took too long"), false, false); } catch(gone: throwable) { }
         } catch(big: http_exception) {
@@ -1231,7 +1313,7 @@ class http_server {
      * connection is to be closed: it asked for that, it closed, it sent
      * what is no request, or it became a websocket (which has ended).
      */
-    private def answer_one(visitor: http_guest) : bool {
+    private def answer_one(visitor: http_guest, turn: http_turn) : bool {
         guest : tcp_socket = visitor.socket;
         line : http_line = visitor.line;
         line.set_read_timeout(idle_wait);
@@ -1345,6 +1427,21 @@ class http_server {
 
         exchange.stream_to(self, visitor);
         dispatch(exchange);
+        if(exchange.is_later()) {
+            exchange.keep_reply(stays, method == "HEAD");
+            if(events != null) {
+                // THE ANSWER COMES LATER: this worker lets the connection be - unless send() was faster than the
+                // handler's return, and the answer is there already
+                if(exchange.later_phase().compare_and_set(0, 1)) {
+                    turn.parked = true;
+                    return true;
+                }
+            } else {
+                // (no watch of the system's: the worker waits for send())
+                while(running && exchange.later_phase().read() == 0) { std.io.fiber#waiter.sleep_os_thread(1); }
+            }
+            run_after_hooks_after_error(exchange);
+        }
         if(exchange.is_streaming()) {
             // a stream of events: the route has returned, the stream ends, and so does the connection
             exchange.events().finish();
@@ -1389,18 +1486,21 @@ class http_server {
             if(!exchange.is_answered()) { route(exchange); }
             after_started = true;
             if(exchange.is_streaming()) { return; }         // (its after hooks ran before its head went out)
+            if(exchange.is_later()) { return; }             // (its after hooks run when the answer is sent)
             for(i : long = 0; i < after_hooks.size(); i++) {
                 run := after_hooks.at(i).run;
                 run(exchange);
             }
         } catch(refused: http_error) {
             if(exchange.is_streaming()) { return; }         // (a stream that is out cannot be answered again: it ends)
+            exchange.not_later();                           // (the handler threw: this is the answer, and it goes now)
             exchange.status(refused.status);
             exchange.bytes(error_body(refused.get_message()), "application/json");
             if(!after_started) { run_after_hooks_after_error(exchange); }
         } catch(problem: throwable) {
             report(exchange, problem);
             if(exchange.is_streaming()) { return; }
+            exchange.not_later();
             exchange.status(500);
             exchange.bytes(error_body("the server failed to answer"), "application/json");
             if(!after_started) { run_after_hooks_after_error(exchange); }
@@ -1499,6 +1599,11 @@ class http_server {
         // Otherwise the head and the body leave as ONE write, the body copied once.
         line.write_answer(out.to_array()!!, sends_body ? body : new char[0], !stays || !line.has_waiting());
     }
+}
+
+/** what answering a connection's requests came to, beside "keep it" or "close it": is it waiting for a send()? */
+class http_turn {
+    parked : bool = false;
 }
 
 /** the number of a worker: what its thread is started with */

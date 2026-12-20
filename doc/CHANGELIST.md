@@ -42,6 +42,13 @@ not know the language: what can be done now, or what behaves differently.
         * PostgreSQL: a statement without values that reads or changes rows (select, with, insert, update, delete,
           values) is kept by the server like one with values, and is not read and planned again at every run. A text
           with a `;` in it (several statements) and the other kinds (begin, set, listen ...) go as before.
+        * `http_server`: `it.answer_later()` - the handler returns without an answer, and whoever has the exchange
+          gives it (`it.json(...)`, `it.status(...)`) and calls `it.send()`, from any thread. No worker is held while
+          the request waits, so thousands can wait for one piece of work that answers them all. (On Windows the
+          worker waits for `send()`: the same meaning, without the gain.)
+        * `batcher<t>` (std.sync): many small pieces of work done together. `add(piece)` hands one in and returns;
+          a few threads take what has gathered - after at most a window of milliseconds, at most so many - and do
+          all of it in one go: one statement to a database for a hundred requests, not a hundred.
         * `pool.batch()` (and the `batch()` of a connection held with `with_connection`): several statements in one
           round trip. `batch.sql(...)` adds one, with its values as always; `batch.run()` sends them all and gives a
           result for each. PostgreSQL gets them as one pipeline; they are one transaction, so a statement that fails

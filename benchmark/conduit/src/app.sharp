@@ -202,7 +202,8 @@ class app {
     static def get_article(it: http_exchange) {
         viewer := optional(it);
         if(viewer < 0) { return; }
-        write_article(it, 200, statements.ARTICLE_BY_SLUG, viewer, db_value.of_text(it.path("slug")));
+        // (answered with the other reads that wait: reads.sharp)
+        reads.add(new read_job(read_job.ARTICLE, it, viewer, it.path("slug")));
     }
 
     static def create_article(it: http_exchange) {
@@ -302,13 +303,7 @@ class app {
     static def list_comments(it: http_exchange) {
         viewer := optional(it);
         if(viewer < 0) { return; }
-        id := article_id(it);
-        if(id == 0) { return; }
-        comments := json_value.new_array();
-        foreach(row in db().sql(statements.COMMENTS_OF_ARTICLE).with(viewer).with(id).list()) {
-            comments.add(tools.comment_json(row, row.flag("following")));
-        }
-        tools.answer(it, 200, "comments", comments);
+        reads.add(new read_job(read_job.COMMENTS, it, viewer, it.path("slug")));
     }
 
     static def create_comment(it: http_exchange) {
@@ -339,9 +334,7 @@ class app {
     // ------------------------------------------------------------------ tags
 
     static def tags(it: http_exchange) {
-        names := json_value.new_array();
-        foreach(row in db().sql("SELECT name FROM tags ORDER BY name").list()) { names.add_string(row.text("name")); }
-        tools.answer(it, 200, "tags", names);
+        reads.add(new read_job(read_job.TAGS, it, 0, ""));
     }
 
     // ------------------------------------------------------------------ the server
@@ -390,7 +383,17 @@ def main() {
         exit(1);
     }
     tools.secret = secret!!.data!!;
-    app.pool = databases.open(address, new db_pool_settings().max_open(connections).max_idle(connections));
+    // settings of our own connections (the challenge allows a session's SET): the statements that take arrays are
+    // planned once and not at every run, and no statement this small is worth compiling or several workers
+    app.pool = databases.open(address, new db_pool_settings().max_open(connections).max_idle(connections).on_connect { fresh ->
+        fresh.execute("SET plan_cache_mode = force_generic_plan", new db_value[0]);
+        fresh.execute("SET jit = off", new db_value[0]);
+        fresh.execute("SET max_parallel_workers_per_gather = 0", new db_value[0]);
+    });
+
+    // the reads that are answered together: READ_LANES threads of them (8), a wait of at most
+    // READ_WINDOW_MS (5) for a batch to gather
+    reads.start(tools.whole(environment.value_or("READ_LANES", "8")), tools.whole(environment.value_or("READ_WINDOW_MS", "5")));
 
     server := new http_server();
     server.most_connections = 200000;

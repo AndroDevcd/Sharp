@@ -93,6 +93,14 @@ def suite_server() : http_server {
     server.GET("/broken") { numbers := new long[1]; index : long = 5; numbers[index] = 1; it.text("never"); };
     server.GET("/away") { it.redirect("/hello"); };
     server.GET("/nothing") { };
+    // the answer comes later: from another thread, at once (send() before the handler has returned), and never (it throws)
+    server.GET("/later") {
+        it.answer_later();
+        held := it;
+        thread.start("late answer", true, { -> thread.sleep(30); held.status(202).text("late"); held.send(); });
+    };
+    server.GET("/later-now") { it.answer_later(); it.text("at once"); it.send(); };
+    server.GET("/later-broken") { it.answer_later(); throw new http_error(409, "not this time"); };
     server.GET("/bytes") { raw := new char[3]; raw[0] = 1; raw[1] = 2; raw[2] = 3; it.bytes(raw, "application/octet-stream"); };
     server.files("/static", base_dir + "/files");
     server.socket("/echo-socket/{room}") {
@@ -435,6 +443,31 @@ tests "suite.library.net.http_server" {
             expect_false(slow!!.is_running());
             for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
         }
+    }
+
+    // ---------------------------------------------------------------- an answer that comes later
+    test "answer_later: the answer is sent after the handler has returned, and the connection takes the next request" {
+        first := http.GET(root + "/later");
+        expect(first.status).named("the status given later").should_be(202);
+        expect(first.text()).named("the body given later").should_be("late");
+        expect(first.header("X-Server")!!).named("the after hook ran for it").should_be("suite");
+        expect(http.GET(root + "/later").text()).named("a second one on the same connection").should_be("late");
+        expect(http.GET(root + "/hello").text()).named("an ordinary request after them").should_be("hello");
+        expect(http.GET(root + "/later-now").text()).named("send() before the handler returned").should_be("at once");
+        expect(http.GET(root + "/later-broken").status).named("a handler that throws is answered at once").should_be(409);
+        // many at once: none holds a worker (there are 4), and each gets its own answer
+        open := new list<tcp_socket>();
+        for(i : long = 0; i < 12; i++) {
+            one := tcp_socket.connect("127.0.0.1", port).set_timeout(5000);
+            one.write_text("GET /later HTTP/1.1\r\nHost: x\r\n\r\n");
+            open.add(one);
+        }
+        late : long = 0;
+        for(i : long = 0; i < open.size(); i++) {
+            if(answer_of(open.at(i)).contains("late")) { late++; }
+            open.at(i).close();
+        }
+        expect(late).named("of twelve asked at once, answered").should_be(12);
     }
 
     // ---------------------------------------------------------------- stop

@@ -1,0 +1,197 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber
+)
+
+/**
+ * batcher<t> - MANY SMALL PIECES OF WORK DONE TOGETHER: whoever has one hands it in and goes on; a few threads take
+ * what has gathered and do all of it in one go.
+ *
+ * USAGE
+ *     class lookup { slug : string; asked : http_exchange; }
+ *
+ *     reads := new batcher<lookup>(4, 2, 500, { waiting: list<lookup> ->
+ *         // ONE statement for all of them, then each gets its answer
+ *         found := articles_of(slugs_of(waiting));
+ *         foreach(one in waiting) { one.asked.json(found.at(one.slug)); one.asked.send(); }
+ *     });
+ *
+ *     server.GET("/articles/{slug}") { it.answer_later(); reads.add(new lookup(it.path("slug"), it)); };
+ *
+ * WHY. A statement to a database costs a wait and the server's work to start it, whatever it asks for: a hundred
+ * requests for one article each are a hundred of both - or ONE statement that asks for a hundred articles. Under
+ * load there is always something waiting when a thread is free, so the batches fill by themselves and nothing waits
+ * on a clock; with little to do a piece of work waits at most `window` milliseconds for company.
+ *
+ *     new batcher<t>(lanes, window, most, work)
+ *         lanes     how many threads do the work (each takes its own batch: as many as the work has connections for)
+ *         window    the longest the oldest piece waits for others to join it, in milliseconds (0: not at all)
+ *         most      the most pieces of one batch
+ *         work      what is done with a batch: it gets at least one piece and at most `most`, in the order they came
+ *
+ * RULES
+ *   - add() never waits for the work and never runs it: it hands the piece in and returns.
+ *   - A piece is in exactly one batch. Pieces are taken in the order they were added; with several lanes the batches
+ *     themselves run side by side, so two pieces of different batches may finish in either order.
+ *   - What `work` throws is the batcher's to report (on_failure, else it is printed) and the lane goes on with the next
+ *     batch: the pieces of that batch are the work's own to finish - it answers them before it throws, or catches.
+ *   - stop() lets the lanes finish what they are doing and end; what was added and not taken is given back by it.
+ *
+ * Java equivalent: a BlockingQueue drained with drainTo by worker threads. Go: goroutines reading a channel into a slice.
+ */
+class batcher<t> {
+
+    private work : (list<t>)();
+    private failed : (throwable)()? = null;
+    private window_ms : double;
+    private most : long;
+    private gate : object = new _object_();
+    private waiting : list<t> = new list<t>();          // (under gate) what was added and not taken yet
+    private oldest_at : long = 0;                       // (under gate) when the first of them was added (nano_time)
+    private gathering : bool = false;                   // (under gate) a lane is waiting for the window of the oldest
+    private idle : wait_queue = new wait_queue();       // (under gate) lanes with nothing to do
+    private running : bool = true;
+    private threads : list<thread> = new list<thread>();
+
+    batcher(lanes: long, window: double, most: long, work: (list<t>)()) {
+        if(lanes < 1) { throw new illegal_argument_exception("a batcher needs at least one lane"); }
+        if(most < 1) { throw new illegal_argument_exception("a batch holds at least one piece"); }
+        self->work = work;
+        self->window_ms = window < 0 ? 0 : window;
+        self->most = most;
+        for(i : long = 0; i < lanes; i++) {
+            threads.add(thread.start("batcher lane " + (i + 1), true, { -> lane(); }));
+        }
+    }
+
+    /** what a batch's work threw is given to this (and the lane goes on); without it, it is printed */
+    def on_failure(handler: (throwable)()) : batcher<t> {
+        failed = handler;
+        return self;
+    }
+
+    /** hand a piece in: it is done with the next batch */
+    def add(piece: t) {
+        woken : waiter? = null;
+        lock(gate) {
+            if(!running) { throw new illegal_state_exception("the batcher was stopped"); }
+            if(waiting.size() == 0) { oldest_at = nano_time(); }
+            waiting.add(piece);
+            // a lane that has nothing to do takes it up (one that gathers already will take this piece along)
+            if(!gathering || waiting.size() >= most) { woken = idle.pop_waiting(waiter.RESUMED); }
+        }
+        if(woken != null) { woken!!.unpark(); }
+    }
+
+    /** how many pieces wait for a batch right now */
+    @suppress("W1001")
+    def size() : long {
+        count : long = 0;
+        lock(gate) { count = waiting.size(); }
+        return count;
+    }
+
+    /** (under gate) the next batch: the oldest pieces, at most `most` of them */
+    private def take() : list<t> {
+        batch := new list<t>();
+        if(waiting.size() <= most) {
+            batch = waiting;
+            waiting = new list<t>();
+        } else {
+            rest := new list<t>();
+            for(i : long = 0; i < waiting.size(); i++) {
+                if(i < most) { batch.add(waiting.at(i)); } else { rest.add(waiting.at(i)); }
+            }
+            waiting = rest;
+            // (what stays has waited as long: it is due at once)
+        }
+        return batch;
+    }
+
+    /** what one lane's thread does until stop() */
+    private def lane() {
+        while(running) {
+            batch : list<t>? = null;
+            wait_ms : double = 0;
+            sleeper : waiter? = null;
+            more : waiter? = null;
+            lock(gate) {
+                if(waiting.size() > 0 && !gathering) {
+                    waited : double = (nano_time() - oldest_at) / 1000000.0;
+                    if(waited >= window_ms || waiting.size() >= most) {
+                        batch = take();
+                    } else {
+                        // the oldest has not waited its window: this lane waits it out, the others stay asleep
+                        gathering = true;
+                        wait_ms = window_ms - waited;
+                    }
+                } else if(waiting.size() >= most) {
+                    batch = take();                     // (a full batch does not wait for the lane that gathers)
+                } else {
+                    sleeper = new waiter(gate);
+                    idle.add(sleeper!!);
+                }
+                // more than one batch was waiting: another lane takes the next
+                if(batch != null && waiting.size() > 0) { more = idle.pop_waiting(waiter.RESUMED); }
+            }
+            if(more != null) { more!!.unpark(); }
+
+            if(sleeper != null) {
+                sleeper!!.park_for(250);
+                if(sleeper!!.state == waiter.TIMED_OUT) { lock(gate) { idle.remove(sleeper!!); } }
+                continue;
+            }
+            if(batch == null) {
+                if(wait_ms > 0) { std.io.fiber#waiter.sleep_os_thread(wait_ms); }
+                lock(gate) {
+                    gathering = false;
+                    if(waiting.size() > 0) { batch = take(); }
+                    if(waiting.size() > 0) { more = idle.pop_waiting(waiter.RESUMED); }
+                }
+                if(more != null) { more!!.unpark(); }
+                if(batch == null) { continue; }
+            }
+            try {
+                work(batch!!);
+            } catch(problem: throwable) {
+                if(failed != null) {
+                    report : (throwable)() = failed!!;
+                    try { report(problem); } catch(again: throwable) { }
+                } else {
+                    print("batcher: a batch failed: " + problem.get_message() + "\n" + problem.stack_trace + "\n");
+                }
+            }
+        }
+    }
+
+    /**
+     * No more batches: the lanes finish the ones they are doing and end. Returns what was added and never taken
+     * (for the caller to finish in its own way). add() throws from now on.
+     */
+    def stop() : list<t> {
+        left := new list<t>();
+        chain : waiter? = null;
+        lock(gate) {
+            running = false;
+            left = waiting;
+            waiting = new list<t>();
+            for( ;; ) {
+                one := idle.pop_waiting(waiter.CLOSED);
+                if(one == null) { break; }
+                one!!.next = chain;
+                chain = one;
+            }
+        }
+        while(chain != null) {
+            following := chain!!.next;
+            chain!!.next = null;
+            chain!!.unpark();
+            chain = following;
+        }
+        for(i : long = 0; i < threads.size(); i++) { threads.at(i).join(); }
+        threads.clear();
+        return left;
+    }
+}
