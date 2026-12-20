@@ -82,9 +82,7 @@ class app {
     static def current_user(it: http_exchange) {
         viewer := required(it);
         if(viewer == 0) { return; }
-        row := db().sql("SELECT id, username, email, bio, image FROM users WHERE id = $1").with(viewer).first_row();
-        if(row == null) { tools.fail(it, 401, "unauthorized"); return; }
-        tools.answer(it, 200, "user", tools.user_json(row!!, tools.token_of(it)!!));
+        reads.add(new read_job(read_job.CURRENT_USER, it, viewer, ""));
     }
 
     static def update_user(it: http_exchange) {
@@ -122,9 +120,7 @@ class app {
     static def profile(it: http_exchange) {
         viewer := optional(it);
         if(viewer < 0) { return; }
-        row := db().sql(statements.PROFILE).with(viewer).with(it.path("username")).first_row();
-        if(row == null) { tools.fail(it, 404, "profile not found"); return; }
-        tools.answer(it, 200, "profile", tools.profile_json(row!!, row!!.flag("following")));
+        reads.add(new read_job(read_job.PROFILE, it, viewer, it.path("username")));
     }
 
     static def follow(it: http_exchange, wanted: bool) {
@@ -149,29 +145,15 @@ class app {
         tools.answer(it, status, "article", tools.article_json(row!!, true));
     }
 
-    /** a page of articles and how many there are (at most 1000); `filter` is the tag, author or user of the two statements */
-    static def write_list(it: http_exchange, list: string, count: string, viewer: long, filter: string?, count_by_viewer: bool) {
+    /** a page of articles and how many there are (at most 1000): answered with the other reads that wait (reads.sharp) */
+    static def write_list(it: http_exchange, kind: long, viewer: long, key: string) {
         limit := tools.limit_of(it);
         offset := tools.offset_of(it);
         if(limit < 0 || offset < 0) { tools.fail(it, 422, "limit must be 1-100 and offset >= 0"); return; }
-
-        // the page and the count travel to the database together: one wait for both
-        both := db().batch();
-        page := both.sql(list).with(viewer).with(limit).with(offset);
-        if(filter != null) { page.with(filter!!); }
-        counted := both.sql(count);
-        if(filter != null) { counted.with(filter!!); }
-        else if(count_by_viewer) { counted.with(viewer); }
-        answers := both.run();
-
-        articles := json_value.new_array();
-        foreach(row in answers[0].list()) { articles.add(tools.article_json(row, false)); }
-        total : long = answers[1].first_row()!!.integer_at(0);
-
-        top := json_value.new_object();
-        top.put("articles", articles);
-        top.put_number("articlesCount", total);
-        it.status(200).json(top);
+        job := new read_job(kind, it, viewer, key);
+        job.limit = limit;
+        job.offset = offset;
+        reads.add(job);
     }
 
     static def given_filter(it: http_exchange, name: string) : string? {
@@ -187,16 +169,16 @@ class app {
         tag := given_filter(it, "tag");
         author := given_filter(it, "author");
         favorited := given_filter(it, "favorited");
-        if(tag != null) { write_list(it, statements.LIST_BY_TAG, statements.COUNT_BY_TAG, viewer, tag, false); }
-        else if(author != null) { write_list(it, statements.LIST_BY_AUTHOR, statements.COUNT_BY_AUTHOR, viewer, author, false); }
-        else if(favorited != null) { write_list(it, statements.LIST_BY_FAVORITE, statements.COUNT_BY_FAVORITE, viewer, favorited, false); }
-        else { write_list(it, statements.LIST_ALL, statements.COUNT_ALL, viewer, null, false); }
+        if(tag != null) { write_list(it, read_job.LIST_TAG, viewer, tag!!); }
+        else if(author != null) { write_list(it, read_job.LIST_AUTHOR, viewer, author!!); }
+        else if(favorited != null) { write_list(it, read_job.LIST_FAVORITED, viewer, favorited!!); }
+        else { write_list(it, read_job.LIST_ALL, viewer, ""); }
     }
 
     static def feed(it: http_exchange) {
         viewer := required(it);
         if(viewer == 0) { return; }
-        write_list(it, statements.LIST_FEED, statements.COUNT_FEED, viewer, null, true);
+        write_list(it, read_job.LIST_FEED, viewer, "");
     }
 
     static def get_article(it: http_exchange) {
