@@ -78,13 +78,13 @@ emit_result X64Generator::emit_fields_and_arrays() {
         // number fields of the object in ptr (a whole number widened coming in, cut going out)
         case Opcode::GETF:      // regs[a] = ptr->o.<field b>
             load_object_or_throw();
-            load_field(rdx, rax, (int32_t)(OBJECT_DATA_OFFSET + fieldOffset), fieldKind);
+            load_field(rdx, rax, (int32_t)(OBJECT_FIELDS_OFFSET + fieldOffset), fieldKind);
             store_vm_register(dual1, rdx);
             return emitted;
         case Opcode::PUTF:      // ptr->o.<field b> = regs[a]
             load_object_or_throw();
             load_vm_register(rdx, dual1);
-            store_field(rax, (int32_t)(OBJECT_DATA_OFFSET + fieldOffset), rdx, fieldKind);
+            store_field(rax, (int32_t)(OBJECT_FIELDS_OFFSET + fieldOffset), rdx, fieldKind);
             return emitted;
 
         // elements of the number array in ptr: regs[a] = array[regs[b]]
@@ -93,13 +93,13 @@ emit_result X64Generator::emit_fields_and_arrays() {
             load_object_or_throw();
             load_vm_register(rdx, dual2);
             switch(op) {
-                case Opcode::ALOAD8:   a.movsx(rax, x86::byte_ptr(rax, rdx, 0, OBJECT_DATA_OFFSET)); break;
-                case Opcode::ALOADU8:  a.movzx(x86::eax, x86::byte_ptr(rax, rdx, 0, OBJECT_DATA_OFFSET)); break;
-                case Opcode::ALOAD16:  a.movsx(rax, x86::word_ptr(rax, rdx, 1, OBJECT_DATA_OFFSET)); break;
-                case Opcode::ALOADU16: a.movzx(x86::eax, x86::word_ptr(rax, rdx, 1, OBJECT_DATA_OFFSET)); break;
-                case Opcode::ALOAD32:  a.movsxd(rax, x86::dword_ptr(rax, rdx, 2, OBJECT_DATA_OFFSET)); break;
-                case Opcode::ALOADU32: a.mov(x86::eax, x86::dword_ptr(rax, rdx, 2, OBJECT_DATA_OFFSET)); break;
-                default:               a.mov(rax, x86::qword_ptr(rax, rdx, 3, OBJECT_DATA_OFFSET)); break;
+                case Opcode::ALOAD8:   a.movsx(rax, x86::byte_ptr(rax, rdx, 0, OBJECT_ELEMENTS_OFFSET)); break;
+                case Opcode::ALOADU8:  a.movzx(x86::eax, x86::byte_ptr(rax, rdx, 0, OBJECT_ELEMENTS_OFFSET)); break;
+                case Opcode::ALOAD16:  a.movsx(rax, x86::word_ptr(rax, rdx, 1, OBJECT_ELEMENTS_OFFSET)); break;
+                case Opcode::ALOADU16: a.movzx(x86::eax, x86::word_ptr(rax, rdx, 1, OBJECT_ELEMENTS_OFFSET)); break;
+                case Opcode::ALOAD32:  a.movsxd(rax, x86::dword_ptr(rax, rdx, 2, OBJECT_ELEMENTS_OFFSET)); break;
+                case Opcode::ALOADU32: a.mov(x86::eax, x86::dword_ptr(rax, rdx, 2, OBJECT_ELEMENTS_OFFSET)); break;
+                default:               a.mov(rax, x86::qword_ptr(rax, rdx, 3, OBJECT_ELEMENTS_OFFSET)); break;
             }
             store_vm_register(dual1, rax);
             return emitted;
@@ -110,10 +110,10 @@ emit_result X64Generator::emit_fields_and_arrays() {
             load_vm_register(rdx, dual1);
             load_vm_register(rax, dual2);
             switch(op) {
-                case Opcode::ASTORE8:  a.mov(x86::byte_ptr(rcx, rdx, 0, OBJECT_DATA_OFFSET), x86::al); break;
-                case Opcode::ASTORE16: a.mov(x86::word_ptr(rcx, rdx, 1, OBJECT_DATA_OFFSET), x86::ax); break;
-                case Opcode::ASTORE32: a.mov(x86::dword_ptr(rcx, rdx, 2, OBJECT_DATA_OFFSET), x86::eax); break;
-                default:               a.mov(x86::qword_ptr(rcx, rdx, 3, OBJECT_DATA_OFFSET), rax); break;
+                case Opcode::ASTORE8:  a.mov(x86::byte_ptr(rcx, rdx, 0, OBJECT_ELEMENTS_OFFSET), x86::al); break;
+                case Opcode::ASTORE16: a.mov(x86::word_ptr(rcx, rdx, 1, OBJECT_ELEMENTS_OFFSET), x86::ax); break;
+                case Opcode::ASTORE32: a.mov(x86::dword_ptr(rcx, rdx, 2, OBJECT_ELEMENTS_OFFSET), x86::eax); break;
+                default:               a.mov(x86::qword_ptr(rcx, rdx, 3, OBJECT_ELEMENTS_OFFSET), rax); break;
             }
             return emitted;
         default:

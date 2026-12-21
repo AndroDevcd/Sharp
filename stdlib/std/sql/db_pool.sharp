@@ -1,6 +1,6 @@
 mod std.sql;
 
-import ( std.io, std.data, std.time )
+import ( std.io, std.io.fiber, std.data, std.time )
 
 /**
  * A CONNECTION POOL: many threads share a few connections (Go's sql.DB, HikariCP)
@@ -128,9 +128,7 @@ class db_pool : db_runner {
     private settings : db_settings;
     private options : db_pool_settings;
     private idle := new list<db_pooled>();
-    private abandoned := new hash_map<long, bool>();
-    private next_ticket : long = 0;
-    private serving : long = 0;
+    private waiters := new wait_queue();            // (under the pool's lock) those who wait for a connection, the first to come first
     private open_count : long = 0;
     private in_use : long = 0;
     private waiting : long = 0;
@@ -161,93 +159,98 @@ class db_pool : db_runner {
      */
     def acquire() : db_lease {
         started : long = now_ms();
-        ticket : long = 0;
+        action : long = 0;                    // 0 wait, 1 an idle connection, 2 make a new one
+        taken : db_pooled? = null;
+        expired := new list<db_pooled>();
         refused : bool = false;
+        queued : waiter? = null;
         lock(self) {
             if(closed) { refused = true; }
-            else { ticket = next_ticket; next_ticket++; waiting++; }
+            else if(!waiters.is_empty()) {
+                // others wait already: behind them (a connection that comes back is handed to the one who has waited longest)
+            } else {
+                now : long = now_ms();
+                while(idle.size() > 0 && taken == null) {
+                    candidate := idle.pop_last();
+                    if(is_expired(candidate, now)) { expired.add(candidate); open_count--; }
+                    else { taken = candidate; }
+                }
+                if(taken != null) { action = 1; }
+                else if(open_count < options.maximum_open) { action = 2; open_count++; }
+            }
+            if(!refused) {
+                if(action != 0) {
+                    in_use++;
+                    numbers.acquired++;
+                } else {
+                    queued = new waiter(self);
+                    waiters.add(queued!!);
+                    waiting++;
+                }
+            }
         }
+        close_all(expired);
         if(refused) { throw new db_pool_error("the pool is closed"); }
-        waited : bool = false;
-        while(true) {
-            action : long = 0;                    // 0 wait, 1 an idle connection, 2 make a new one
-            taken : db_pooled? = null;
-            expired := new list<db_pooled>();
-            gone : bool = false;
-            lock(self) {
-                if(closed) {
-                    gone = true;
-                    give_up_ticket(ticket);
-                } else if(ticket == serving) {
-                    now : long = now_ms();
-                    while(idle.size() > 0 && taken == null) {
-                        candidate := idle.pop_last();
-                        if(is_expired(candidate, now)) { expired.add(candidate); open_count--; }
-                        else { taken = candidate; }
-                    }
-                    if(taken != null) { action = 1; }
-                    else if(open_count < options.maximum_open) { action = 2; open_count++; }
-                    if(action != 0) {
-                        advance();
-                        waiting--;
-                        in_use++;
-                        numbers.acquired++;
-                        if(waited) {
-                            waited_for : long = now - started;
-                            numbers.waited++;
-                            numbers.wait_total_ms += waited_for;
-                            if(waited_for > numbers.wait_longest_ms) { numbers.wait_longest_ms = waited_for; }
-                        }
-                    }
-                }
-            }
-            close_all(expired);
-            if(gone) { throw new db_pool_error("the pool was closed while waiting for a connection"); }
-            if(action == 1) {
-                if(options.health_ms > 0 && now_ms() - taken!!.last_used_ms > options.health_ms && !healthy(taken!!)) {
-                    lock(self) { numbers.failed_health_checks++; }
-                    quietly_close(taken!!);
-                    taken = null;
-                    action = 2;                     // a new one in its place (the slot is still ours)
-                }
-            }
-            if(action == 2) {
-                try {
-                    taken = connect_new();
-                } catch(problem: throwable) {
-                    lock(self) { open_count--; in_use--; numbers.failed_opens++; }
-                    throw problem;
-                }
-            }
-            if(action != 0) { return new db_lease(taken!!, settings.query_timeout_ms); }
 
+        if(queued != null) {
+            // ASLEEP UNTIL A CONNECTION IS HANDED OVER (release() gives the one that comes back to the first in line, or
+            // its place when it was closed) - no looking again and again: the wait costs nothing and ends at once
             limit : long = options.acquire_ms;
-            if(limit > 0 && now_ms() - started >= limit) {
-                lock(self) {
-                    give_up_ticket(ticket);
-                    numbers.timeouts++;
+            if(limit > 0) { queued!!.park_for(limit); } else { queued!!.park(); }
+            outcome : long = 0;
+            waited_for : long = now_ms() - started;
+            lock(self) {
+                outcome = queued!!.state;
+                waiting--;
+                if(outcome == waiter.RESUMED) {
+                    in_use++;
+                    numbers.acquired++;
+                    numbers.waited++;
+                    numbers.wait_total_ms += waited_for;
+                    if(waited_for > numbers.wait_longest_ms) { numbers.wait_longest_ms = waited_for; }
+                } else {
+                    if(outcome == waiter.TIMED_OUT) { waiters.remove(queued!!); numbers.timeouts++; }
                 }
+            }
+            if(outcome == waiter.TIMED_OUT) {
                 throw new db_pool_error("no connection was free within " + limit + " ms (" + options.maximum_open + " open, all in use)");
             }
-            waited = true;
-            thread.sleep_real(1);
+            if(outcome != waiter.RESUMED) { throw new db_pool_error("the pool was closed while waiting for a connection"); }
+            taken = queued!!.item as db_pooled?;
+            action = taken != null ? 1 : 2;       // (nothing handed over: the place of a connection that was closed - a new one)
         }
+
+        if(action == 1) {
+            if(options.health_ms > 0 && now_ms() - taken!!.last_used_ms > options.health_ms && !healthy(taken!!)) {
+                lock(self) { numbers.failed_health_checks++; }
+                quietly_close(taken!!);
+                taken = null;
+                action = 2;                     // a new one in its place (the slot is still ours)
+            }
+        }
+        if(action == 2) {
+            try {
+                taken = connect_new();
+            } catch(problem: throwable) {
+                lock(self) { in_use--; numbers.failed_opens++; }
+                give_place_on();
+                throw problem;
+            }
+        }
+        return new db_lease(taken!!, settings.query_timeout_ms);
     }
 
-    /** the caller stops waiting (inside the lock) */
-    private def give_up_ticket(ticket: long) {
-        waiting--;
-        if(ticket == serving) { advance(); }
-        else { abandoned.put(ticket, true); }
-    }
-
-    /** the next in line (inside the lock), skipping those who gave up */
-    private def advance() {
-        serving++;
-        while(serving < next_ticket && abandoned.contains_key(serving)) {
-            abandoned.remove(serving);
-            serving++;
+    /**
+     * A place in the pool has come free without a connection in it (one was closed, a new one could not be made): the
+     * first in line gets the place and makes a connection for itself; with nobody waiting there is one open fewer.
+     */
+    private def give_place_on() {
+        woken : waiter? = null;
+        lock(self) {
+            woken = waiters.pop_waiting_with(waiter.RESUMED, null);
+            if(woken == null) { open_count--; }
         }
+        if(woken != null) { woken!!.unpark(); }
     }
 
     private def is_expired(candidate: db_pooled, now: long) : bool {
@@ -294,15 +297,30 @@ class db_pool : db_runner {
         }
         entry : db_pooled = lease.entry_of();
         keep : bool = false;
+        woken : waiter? = null;
         lock(self) {
             in_use--;
             now : long = now_ms();
-            if(spoiled) { numbers.closed_broken++; open_count--; }
-            else if(closed) { open_count--; }
-            else if(options.lifetime_ms > 0 && now - entry.created_ms > options.lifetime_ms) { numbers.closed_lifetime++; open_count--; }
-            else if(idle.size() >= options.maximum_idle) { numbers.closed_over_idle_limit++; open_count--; }
-            else { keep = true; entry.last_used_ms = now; idle.add(entry); }
+            good : bool = false;
+            if(spoiled) { numbers.closed_broken++; }
+            else if(closed) { }
+            else if(options.lifetime_ms > 0 && now - entry.created_ms > options.lifetime_ms) { numbers.closed_lifetime++; }
+            else { good = true; }
+
+            if(good) {
+                entry.last_used_ms = now;
+                // someone waits: the connection goes straight to the one who has waited longest
+                woken = waiters.pop_waiting_with(waiter.RESUMED, entry);
+                if(woken != null) { keep = true; }
+                else if(idle.size() >= options.maximum_idle) { numbers.closed_over_idle_limit++; open_count--; }
+                else { keep = true; idle.add(entry); }
+            } else {
+                // its place goes to the first in line (who makes a new connection); with nobody waiting there is one fewer
+                if(!closed) { woken = waiters.pop_waiting_with(waiter.RESUMED, null); }
+                if(woken == null) { open_count--; }
+            }
         }
+        if(woken != null) { woken!!.unpark(); }
         if(!keep) { quietly_close(entry); }
     }
 
@@ -325,11 +343,25 @@ class db_pool : db_runner {
     /** close the pool: the idle connections now, the others when they come back */
     def close() {
         taken := new list<db_pooled>();
+        left : waiter? = null;
         lock(self) {
             closed = true;
             for(i : long = 0; i < idle.size(); i++) { taken.add(idle.at(i)); }
             open_count = open_count - idle.size();
             idle.clear();
+            // those who wait for a connection are told that there will be none
+            for( ;; ) {
+                one := waiters.pop_waiting(waiter.CLOSED);
+                if(one == null) { break; }
+                one!!.next = left;
+                left = one;
+            }
+        }
+        while(left != null) {
+            following := left!!.next;
+            left!!.next = null;
+            left!!.unpark();
+            left = following;
         }
         close_all(taken);
     }
@@ -362,6 +394,8 @@ class db_pool : db_runner {
     // ================================================================ running statements
 
     def sql(text: string) : db_query { return new db_query(self as db_runner, text); }
+    /** several statements in one round trip, on one connection of the pool (db_batch) */
+    def batch() : db_batch { return new db_batch(self, null); }
     def run(text: string) : long { return sql(text).run(); }
 
     /** is the server there? (a connection is taken, pinged and given back; false when it cannot be had) */

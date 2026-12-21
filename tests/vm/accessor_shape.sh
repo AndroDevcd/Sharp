@@ -19,8 +19,9 @@
 #
 # x64 always; ARM 64 too where its cross compiler is installed (sudo apt install g++-aarch64-linux-gnu).
 #
-# THE TABLE. An object is a 16-byte header with its data right behind it (no pointer to the data):
-# every accessor here - the length, the class, a field, an element - is ONE memory access.
+# THE TABLE. An object is an 8-byte header (an instance, the statics) or a 16-byte one (an array, a string) with its data
+# right behind it (no pointer to the data): every accessor here - the count of an array, the class, a field, an element -
+# is ONE memory access. (length() of ANY object is more for an instance: its class's words, by a table - it is not here.)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$HERE/accessor_shape.cpp"
 OUT=${OUT:-/tmp/sharp_accessor_shape}; mkdir -p "$OUT"

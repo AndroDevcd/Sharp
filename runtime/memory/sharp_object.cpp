@@ -32,7 +32,10 @@ void init_struct(object *o) {
     o->o = nullptr;
 }
 
-static_assert(sizeof(sharp_object) % 8 == 0, "what is stored right behind the header holds 8-byte numbers");
+static_assert(sizeof(sharp_object) % 8 == 0 && sizeof(sized_object) % 8 == 0, "what is stored right behind the header holds 8-byte numbers");
+
+const uint32_t *class_instance_words = nullptr;
+const uint32_t *class_static_words = nullptr;
 
 /*
  * ONE BLOCK PER OBJECT: the header and its data (the slots of an instance, the elements of an
@@ -64,8 +67,8 @@ static inline void clear_data(char *at, size_t bytes) {
     }
 }
 
-/** where the data of an object starts: right behind its header (the heap's view of sharp_object::data()) */
-static inline char* data_behind(sharp_object *o) { return (char*)(o + 1); }
+/** where the data of a new object starts: `header` bytes behind it - 8 for an instance or statics, 16 for an array or a string */
+static inline char* data_behind(sharp_object *o, size_t header) { return (char*) o + header; }
 
 /**
  * A block of size class c, inline: the calling thread's own free list, when it has a block left
@@ -94,9 +97,9 @@ static inline void* block_of(size_t bytes, bool &zeroed, bool unsafe) {
     return heap_allocate(bytes, zeroed, unsafe);
 }
 
-static inline sharp_object* new_object(void *block, size_t dataBytes, bool zeroed) {
+static inline sharp_object* new_object(void *block, size_t header, size_t dataBytes, bool zeroed) {
     sharp_object *o = (sharp_object*) block;
-    if(dataBytes > 0 && !zeroed) clear_data(data_behind(o), dataBytes);
+    if(dataBytes > 0 && !zeroed) clear_data(data_behind(o, header), dataBytes);
     tgc_note_object();
     return o;
 }
@@ -113,7 +116,7 @@ static size_t array_data_bytes(Int length, size_t elementBytes) {
         throw vm_exception(vm.invalid_operation_except, "an array of " + to_string((long long) length)
                            + " elements is longer than an array can be (at most 4294967295)");
     size_t bytes;
-    if(__builtin_mul_overflow((size_t) length, elementBytes, &bytes) || bytes > SIZE_MAX - sizeof(sharp_object) - HEAP_PAGE_BYTES) {
+    if(__builtin_mul_overflow((size_t) length, elementBytes, &bytes) || bytes > SIZE_MAX - sizeof(sized_object) - HEAP_PAGE_BYTES) {
         // (more than any machine of this size could ever hold, like a request past the memory
         //  limit: an out of memory the program can catch - tracing_collector.h, OUT OF MEMORY)
         next_out_of_memory_can_be_caught();
@@ -135,18 +138,18 @@ uint32_t next_identity_hash() {
     return hash;
 }
 
-/** an object with `dataBytes` of data behind its header */
-static sharp_object* new_object_of(size_t dataBytes, bool unsafe) {
+/** an object with `dataBytes` of data behind a header of `header` bytes (8: fields; 16: elements) */
+static sharp_object* new_object_of(size_t header, size_t dataBytes, bool unsafe) {
     bool zeroed;
-    void *block = block_of(sizeof(sharp_object) + dataBytes, zeroed, unsafe);
-    return new_object(block, dataBytes, zeroed);
+    void *block = block_of(header + dataBytes, zeroed, unsafe);
+    return new_object(block, header, dataBytes, zeroed);
 }
 
 sharp_object* create_static_object(sharp_class* sc) {
     TELEMETRY_COUNT(tm_objects_created)
     // every field starts as zero bits: 0 for an integer field, 0.0 for a decimal field, null for a
     // reference (see "THE FIELDS OF A CLASS INSTANCE" in sharp_object.h)
-    auto o = new_object_of(sizeof(object) * (size_t) sc->staticWords, false);
+    auto o = new_object_of(sizeof(sharp_object), sizeof(object) * (size_t) sc->staticWords, false);
     object_heap::describe(o, sc->staticWords, object_kind::statics, type_class, sc->address);
     return o;
 }
@@ -156,8 +159,8 @@ sharp_object* create_object(sharp_class* sc, bool unsafe) {
     // (its block's size class was worked out when the program was loaded: memory/heap.h)
     size_t dataBytes = sizeof(object) * (size_t) sc->instanceWords;
     sharp_object *o;
-    if(sc->size_class != NOT_A_SIZE_CLASS) o = new_object(block_in_class(sc->size_class, unsafe), dataBytes, false);
-    else o = new_object_of(dataBytes, unsafe);
+    if(sc->size_class != NOT_A_SIZE_CLASS) o = new_object(block_in_class(sc->size_class, unsafe), sizeof(sharp_object), dataBytes, false);
+    else o = new_object_of(sizeof(sharp_object), dataBytes, unsafe);
 
     object_heap::describe(o, sc->instanceWords, object_kind::instance, type_class, sc->address);
     return o;
@@ -167,7 +170,7 @@ sharp_object* create_object(sharp_class* sc, Int size, bool unsafe) {
     TELEMETRY_COUNT(tm_objects_created)
     if(size > 0)
     {
-        auto o = new_object_of(array_data_bytes(size, sizeof(object)), unsafe);
+        auto o = new_object_of(sizeof(sized_object), array_data_bytes(size, sizeof(object)), unsafe);
 
         object_heap::describe(o, (uint32_t) size, object_kind::object_array, type_class, sc->address);
         return o;
@@ -192,7 +195,7 @@ Int sizeof_object(sharp_object *o) {
         }
         size += o->data_bytes();
 
-        size += sizeof(sharp_object);
+        size += o->header_bytes();
     }
 
     return size;
@@ -202,7 +205,7 @@ sharp_object* create_object(Int size, bool unsafe) {
     TELEMETRY_COUNT(tm_objects_created)
     if(size > 0)
     {
-        auto o = new_object_of(array_data_bytes(size, sizeof(object)), unsafe);
+        auto o = new_object_of(sizeof(sized_object), array_data_bytes(size, sizeof(object)), unsafe);
 
         object_heap::describe(o, (uint32_t) size, object_kind::object_array, type_object, 0);
         return o;
@@ -215,7 +218,7 @@ sharp_object* create_object(Int size, data_type type, bool unsafe) {
     TELEMETRY_COUNT(tm_objects_created)
     if(size > 0)
     {
-        auto o = new_object_of(array_data_bytes(size, element_size(type)), unsafe);     // see element_size() in sharp_object.h
+        auto o = new_object_of(sizeof(sized_object), array_data_bytes(size, element_size(type)), unsafe);     // see element_size() in sharp_object.h
 
         object_heap::describe(o, (uint32_t) size, object_kind::number_array, type, 0);
         return o;
@@ -241,7 +244,7 @@ sharp_object* create_resized(sharp_object *from, Int length) {
     size_t kept = (size_t)(length < (Int) from->length() ? length : (Int) from->length()) * elementBytes;
 
     bool zeroed;
-    sharp_object *o = (sharp_object*) block_of(sizeof(sharp_object) + bytes, zeroed, false);
+    sharp_object *o = (sharp_object*) block_of(sizeof(sized_object) + bytes, zeroed, false);
     tgc_note_object();
     if(numbers) object_heap::describe(o, (uint32_t) length, object_kind::number_array, (data_type) from->element_type(), 0);
     else if(from->has_class()) object_heap::describe(o, (uint32_t) length, object_kind::object_array, type_class, from->class_id());
@@ -249,8 +252,8 @@ sharp_object* create_resized(sharp_object *from, Int length) {
 
     // (no write barrier for the references copied: `o` is new, and a new object is young - the
     //  next collection looks at all of it)
-    char *into = data_behind(o);
-    if(kept > 0) memcpy(into, data_behind(from), kept);
+    char *into = data_behind(o, sizeof(sized_object));
+    if(kept > 0) memcpy(into, data_behind(from, sizeof(sized_object)), kept);
     if(!zeroed && bytes > kept) memset(into + kept, 0, bytes - kept);
     return o;
 }
@@ -265,7 +268,7 @@ sharp_object* create_resized(sharp_object *from, Int length) {
  */
 sharp_object* create_empty_array(data_type type) {
     TELEMETRY_COUNT(tm_objects_created)
-    auto o = new_object_of(0, false);
+    auto o = new_object_of(sizeof(sized_object), 0, false);
     object_heap::describe(o, 0, object_kind::number_array, type, 0);
     return o;
 }
@@ -289,11 +292,11 @@ sharp_object* create_string(std::string_view first, std::string_view second, boo
     size_t bytes;
     // (on a 32-bit machine the sum of two long texts can wrap around to a small number)
     if(__builtin_add_overflow(first.size(), second.size(), &bytes) || (uInt) bytes > (uInt) UINT32_MAX
-       || bytes > SIZE_MAX - sizeof(sharp_object) - HEAP_PAGE_BYTES)
+       || bytes > SIZE_MAX - sizeof(sized_object) - HEAP_PAGE_BYTES)
         throw vm_exception(vm.invalid_operation_except, "a text of " + to_string((unsigned long long) bytes) + " bytes is longer than a string can be");
     bool zeroed;
-    void *block = block_of(sizeof(sharp_object) + bytes, zeroed, unsafe);
-    auto o = new_object(block, 0, zeroed);      // (no zeroing: every byte is written below)
+    void *block = block_of(sizeof(sized_object) + bytes, zeroed, unsafe);
+    auto o = new_object(block, sizeof(sized_object), 0, zeroed);      // (no zeroing: every byte is written below)
     object_heap::describe(o, (uint32_t) bytes, object_kind::string, type_int8,
                           vm.string_class != nullptr ? (uint32_t) vm.string_class->address : 0);
     char *into = o->elements<char>();

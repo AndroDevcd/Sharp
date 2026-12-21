@@ -137,7 +137,7 @@ class http_cluster {
                 throw new illegal_state_exception("http_server: a copy of the program did not reach start() within 30 seconds. "
                     + "What runs before start() runs in every copy, and must come to the same start().");
             }
-            thread.sleep_real(10);
+            std.io.fiber#waiter.sleep_os_thread(10);
             waited = waited + 10;
         }
     }
@@ -228,7 +228,7 @@ class http_cluster {
         member.listen_at(words.at(0));
         waited : long = 0;
         while(server.is_running() && !member.has_lost_parent(waited)) {
-            thread.sleep_real(20);
+            std.io.fiber#waiter.sleep_os_thread(20);
             waited = waited + 20;
         }
         server.stop();

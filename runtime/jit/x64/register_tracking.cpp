@@ -16,8 +16,9 @@
 // What is remembered (register_facts in x64_generator.h):
 //      rax     the object of a slot, and whether it was checked for null
 //      rcx     where the fields of a slot's object start (object + 16), or the number of an index slot
-//      rdx     the object of a slot, or where the elements of an array slot start (array + 16)
-//      and     "this array was checked at the index in rcx" - so a[i] = a[i] + x checks once
+//      rdx     the object of a slot
+//      and     "this array was checked at the index in rcx" - so a[i] = a[i] + x checks once; the array is then in rax,
+//              and an element is `[rax + rcx * size + 16]` (the elements are right behind the header: no lea first)
 //
 // WHEN IT IS FORGOTTEN. Forgetting is the default; nothing is kept unless it is known to be right:
 //   - at an ENTRY POINT: a pc that can be reached other than by falling through from the instruction
@@ -177,7 +178,6 @@ void X64Generator::slot_object_changed(Int slot) {
     if(known.objectInRax == slot) { known.objectInRax = -1; known.raxObjectNotNull = false; }
     if(known.fieldsInRcx == slot) known.fieldsInRcx = -1;
     if(known.objectInRdx == slot) known.objectInRdx = -1;
-    if(known.elementsInRdx == slot) { known.elementsInRdx = -1; known.checkedArray = -1; }
     if(known.checkedArray == slot) known.checkedArray = -1;
 }
 
@@ -219,7 +219,6 @@ void X64Generator::after_instruction() {
         known.indexInRcx = -1;
         if(triple3 != 1) {
             known.objectInRdx = -1;
-            known.elementsInRdx = -1;
         }
         known.checkedArray = -1;
         slot_number_changed(triple1);
@@ -242,6 +241,14 @@ x86::Gp X64Generator::object_of_slot(Int slot, bool mustNotBeNull) {
         a.jz(request_slow_path(slow_null, pc));
         slowPaths.back().objectSlot = slot;
     };
+
+    const int home = ref_home(slot);                // [REF-HOMES] the address is in a register already
+    if(home >= 0) {
+        const x86::Gp reg = ref_home_register(home);
+        if(tracking == 2) verify_object(reg, slot);
+        if(mustNotBeNull) null_check(reg);
+        return reg;
+    }
 
     if(known.objectInRax == slot) {
         if(tracking == 2) verify_object(rax, slot);
@@ -271,7 +278,7 @@ x86::Gp X64Generator::fields_of_slot(Int slot) {
         return rcx;
     }
     x86::Gp object = object_of_slot(slot, true);
-    a.lea(rcx, x86::qword_ptr(object, OBJECT_DATA_OFFSET));   // (no load: the fields are right behind the header)
+    a.lea(rcx, x86::qword_ptr(object, OBJECT_FIELDS_OFFSET));   // (no load: the fields are right behind the header)
     known.fieldsInRcx = slot;
     known.indexInRcx = -1;              // rcx held that before
     known.checkedArray = -1;
@@ -290,27 +297,20 @@ void X64Generator::verify_object(const x86::Gp &reg, Int slot) {
 void X64Generator::verify_fields(Int slot) {
     a.push(rax);
     a.mov(rax, local_object(slot));
-    a.add(rax, OBJECT_DATA_OFFSET);
+    a.add(rax, OBJECT_FIELDS_OFFSET);
     a.cmp(rcx, rax);
     a.pop(rax);                         // (pop leaves the flags alone)
     a.jne(factWasWrong);
 }
 
-void X64Generator::verify_elements(Int array, bool alsoTheIndex) {
-    a.push(rax);
-    a.mov(rax, local_object(array));
-    a.add(rax, OBJECT_DATA_OFFSET);
-    a.cmp(rdx, rax);
-    a.pop(rax);
-    a.jne(factWasWrong);
-    if(alsoTheIndex) {                  // the index is still inside the array
-        a.push(rax);
-        a.mov(rax, local_object(array));
-        a.mov(x86::eax, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
-        a.cmp(rcx, rax);
-        a.pop(rax);
-        a.jae(factWasWrong);
-    }
+/** `base` is the array of the slot, and the index in rcx is still inside it */
+void X64Generator::verify_elements(Int array, const x86::Gp &base) {
+    verify_object(base, array);
+    a.push(rdx);
+    a.mov(x86::edx, x86::dword_ptr(base, OBJECT_COUNT_OFFSET));
+    a.cmp(rcx, rdx);
+    a.pop(rdx);                         // (pop leaves the flags alone)
+    a.jae(factWasWrong);
 }
 
 void X64Generator::verify_index(Int slot) {
@@ -340,26 +340,13 @@ void X64Generator::emit_rebuild_stubs() {
         tableEntries[(size_t)at] = stub;
         a.bind(stub);
 
-        if(f.elementsInRdx >= 0) {
-            a.mov(rdx, local_object(f.elementsInRdx));
-            a.test(rdx, rdx);
-            a.jz(factWasWrong);
-            if(f.checkedArray >= 0 && f.indexInRcx >= 0) {
-                a.emit(x86::Inst::kIdMov, rcx, slot_operand(f.indexInRcx));
-                a.mov(x86::eax, x86::dword_ptr(rdx, OBJECT_COUNT_OFFSET));
-                a.cmp(rcx, rax);
-                a.jae(factWasWrong);
-            }
-            a.add(rdx, OBJECT_DATA_OFFSET);     // the elements: right behind the header
-        } else if(f.objectInRdx >= 0) {
-            a.mov(rdx, local_object(f.objectInRdx));
-        }
+        if(f.objectInRdx >= 0) a.mov(rdx, local_object(f.objectInRdx));
 
         if(f.fieldsInRcx >= 0) {
             a.mov(rcx, local_object(f.fieldsInRcx));
             a.test(rcx, rcx);
             a.jz(factWasWrong);
-            a.add(rcx, OBJECT_DATA_OFFSET);
+            a.add(rcx, OBJECT_FIELDS_OFFSET);
         } else if(f.indexInRcx >= 0) {
             a.emit(x86::Inst::kIdMov, rcx, slot_operand(f.indexInRcx));
         }
@@ -369,6 +356,12 @@ void X64Generator::emit_rebuild_stubs() {
             if(f.raxObjectNotNull) {
                 a.test(rax, rax);
                 a.jz(factWasWrong);
+                if(f.checkedArray == f.objectInRax && f.indexInRcx >= 0) {       // a checked element: the index is inside the array
+                    a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
+                    a.cmp(rcx, rdx);
+                    a.jae(factWasWrong);
+                    if(f.objectInRdx >= 0) a.mov(rdx, local_object(f.objectInRdx));
+                }
             }
         }
         a.jmp(labels[(size_t)at]);

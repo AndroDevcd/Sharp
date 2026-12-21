@@ -1,0 +1,192 @@
+mod backend.optimizer.passes.control;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/**
+ * LOOP UNSWITCHING: a test inside a loop whose answer cannot change is made once, in front of it
+ *
+ *      for(i : long = 0; i < n; i++) {                 if(flag) {
+ *          if(flag) { total += a[i]; }                     for(i : long = 0; i < n; i++) { total += a[i]; }
+ *          else     { total -= a[i]; }         ->      } else {
+ *      }                                                   for(i : long = 0; i < n; i++) { total -= a[i]; }
+ *                                                      }
+ *
+ * `flag` is not written in the loop, so the test has the same answer in every round. Today it is made in every
+ * round: a load, a test and a jump that the branch predictor gets right. Taken out, each copy of the loop is
+ * a straight run with no test in it, which is what the other loop passes (the checks of an array, the unrolling
+ * of a small loop) do best with.
+ *
+ *          jump_unless %c, L        the test in the loop (`%c` written by nothing in it)
+ *
+ *      entry:
+ *          jump_unless %c, LOOP     the same test, once: when the loop's test would jump, the loop is entered
+ *          the copy where it did not jump: the test is left out
+ *      LOOP:
+ *          the loop as it was, where the test always jumps: `jump L`
+ *
+ * WHAT IT LOOKS FOR. An innermost loop that is one stretch of the code, begins with a label and ends its
+ * header with the test that leaves it (as passes/control/array_guards.sharp has it), at most
+ * MOST_UNSWITCHED_LOOP_SIZE instructions long (it is there twice afterwards), with a conditional jump in one of its other
+ * blocks whose condition slot the loop never writes. The condition is read once before the loop: reading a slot
+ * changes nothing, so that is the same as reading it in the first round. (A condition made inside the loop from
+ * numbers that do not change is first moved out by loop-invariants, which runs before this.)
+ *
+ * At most MOST_UNSWITCHES loops of a function are unswitched, and a function of more than
+ * MOST_FUNCTION_SIZE_FOR_UNSWITCHING instructions is left as it is: each costs a copy of the loop.
+ *
+ *      C++ comparison: LLVM's SimpleLoopUnswitch; the dragon book calls it loop unswitching too.
+ */
+const MOST_UNSWITCHED_LOOP_SIZE : long = 80;
+const MOST_FUNCTION_SIZE_FOR_UNSWITCHING : long = 3000;
+const MOST_UNSWITCHES : long = 3;
+
+def unswitch_loops(analyses: function_analyses) : long {
+    code := analyses.code;
+    if(code.tries.size() > 0 || code.instructions.size() > MOST_FUNCTION_SIZE_FOR_UNSWITCHING) { return 0; }
+    done : long = 0;
+    for(round : long = 0; round < MOST_UNSWITCHES; round++) {
+        if(!unswitch_one_loop(analyses)) { return done; }
+        done++;
+    }
+    return done;
+}
+
+/** one loop of the function is unswitched: true when one was */
+def unswitch_one_loop(analyses: function_analyses) : bool {
+    graph := analyses.graph();
+    forest := find_loops(graph);
+    if(forest.valid == 0 || forest.count == 0) { return false; }
+    for(l : long = 0; l < forest.count; l++) {
+        innermost : bool = true;
+        for(m : long = 0; m < forest.count; m++) {
+            if(m != l && forest.has(l, forest.headers.at(m)) == 1) { innermost = false; }
+        }
+        if(innermost && unswitch_loop(analyses, graph, forest, l)) { return true; }
+    }
+    return false;
+}
+
+def unswitch_loop(analyses: function_analyses, graph: flow_graph, forest: loop_forest, l: long) : bool {
+    code := analyses.code;
+    header : long = forest.headers.at(l);
+    first : long = forest.first_block(l);
+    last : long = forest.last_block(l);
+    // ---- the loop is one stretch of the code, small, begins with a label, and its header ends with the test that leaves it
+    if(first != header || last - first + 1 != forest.size(l)) { return false; }
+    if(graph.ends[last] - graph.starts[first] > MOST_UNSWITCHED_LOOP_SIZE) { return false; }
+    top := code.instructions.at(graph.starts[header]);
+    if(top.kind != IR_LABEL) { return false; }
+    header_label : long = top.number;
+    if(graph.ends[header] - graph.starts[header] < 2) { return false; }
+    leave_at : long = graph.ends[header] - 1;
+    leave := code.instructions.at(leave_at);
+    if(leave.kind != IR_JUMP_UNLESS || graph.falls_to[header] < 0 || forest.has(l, graph.falls_to[header]) == 0) { return false; }
+    if(graph.jumps_to[header] < 0 || forest.has(l, graph.jumps_to[header]) == 1) { return false; }
+
+    // ---- a conditional jump of the loop, other than that one, whose condition nothing in the loop writes
+    written := new slot_set(code.slot_count());
+    for(i : long = graph.starts[first]; i < graph.ends[last]; i++) {
+        target : long = slot_written(code.instructions.at(i));
+        if(target >= 0) { written.add(target); }
+    }
+    branch_at : long = 0 - 1;
+    for(i : long = graph.starts[first]; i < graph.ends[last] && branch_at < 0; i++) {
+        made := code.instructions.at(i);
+        if(i == leave_at || (made.kind != IR_JUMP_IF && made.kind != IR_JUMP_UNLESS)) { continue; }
+        if(made.first >= 0 && !written.has(made.first)) { branch_at = i; }
+    }
+    if(branch_at < 0) { return false; }
+    branch := code.instructions.at(branch_at);
+
+    // ---- the guard: the branch itself, once, going to the loop where it always jumps
+    guard := copy_of_instruction(branch);
+    guard.number = header_label;
+
+    // ---- the copy where the branch never jumps: its own labels, and the branch left out
+    label_map := new long[code.label_count + 1];
+    for(i : long = 0; i < sizeof(label_map); i++) { label_map[i] = 0 - 1; }
+    for(i : long = graph.starts[first]; i < graph.ends[last]; i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LABEL) {
+            label_map[made.number] = code.label_count;
+            code.label_count = code.label_count + 1;
+        }
+    }
+    entry_label : long = code.label_count;
+    code.label_count = code.label_count + 1;
+    clone := new list<ir_instruction>();
+    for(i : long = graph.starts[first]; i < graph.ends[last]; i++) {
+        made := code.instructions.at(i);
+        copy := copy_of_instruction(made);
+        if(made.kind == IR_LABEL) { copy.number = label_map[made.number]; }
+        for(k : long = 0; k < targets_of(made); k++) {
+            to : long = target_of(made, k);
+            if(to >= 0 && to < sizeof(label_map) && label_map[to] >= 0) { set_target(copy, k, label_map[to]); }
+        }
+        if(i == branch_at) { continue; }
+        clone.add(copy);
+    }
+    // (the loop's last block may fall through to what follows: the copy is not there, so it jumps)
+    after : long = graph.falls_to[last];
+    after_label : long = 0 - 1;
+    if(after >= 0) {
+        start_of_after := code.instructions.at(graph.starts[after]);
+        if(start_of_after.kind == IR_LABEL) {
+            after_label = start_of_after.number;
+        } else {
+            after_label = code.label_count;
+            code.label_count = code.label_count + 1;
+        }
+        away := new ir_instruction(IR_JUMP);
+        away.number = after_label;
+        clone.add(away);
+    }
+    // (the copy's own exit comes right after its jump back, which is what loop rotation looks for; it goes on to the
+    //  place the header's test went to)
+    copy_exit : long = code.label_count;
+    code.label_count = code.label_count + 1;
+    clone.at(leave_at - graph.starts[first]).number = copy_exit;
+    placed_exit := new ir_instruction(IR_LABEL);
+    placed_exit.number = copy_exit;
+    clone.add(placed_exit);
+    on := new ir_instruction(IR_JUMP);
+    on.number = leave.number;
+    clone.add(on);
+
+    // ---- the loop as it was: where the branch jumps, it always does
+    branch.kind = IR_JUMP;
+    branch.first = 0 - 1;
+
+    // ---- the code again: jumps from outside go to the guard; guard and copy in front of the header
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
+        if(i >= graph.starts[first] && i < graph.ends[last]) { continue; }
+        outside := code.instructions.at(i);
+        for(k : long = 0; k < targets_of(outside); k++) {
+            if(target_of(outside, k) == header_label) { set_target(outside, k, entry_label); }
+        }
+    }
+    made_list := new list<ir_instruction>();
+    for(i : long = 0; i < total; i++) {
+        if(i == graph.starts[first]) {
+            entry := new ir_instruction(IR_LABEL);
+            entry.number = entry_label;
+            made_list.add(entry);
+            made_list.add(guard);
+            for(k : long = 0; k < clone.size(); k++) { made_list.add(clone.at(k)); }
+        }
+        if(after >= 0 && i == graph.starts[after] && code.instructions.at(i).kind != IR_LABEL) {
+            placed := new ir_instruction(IR_LABEL);
+            placed.number = after_label;
+            made_list.add(placed);
+        }
+        made_list.add(code.instructions.at(i));
+    }
+    code.instructions = made_list;
+    analyses.changed();
+    return true;
+}

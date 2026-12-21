@@ -1,0 +1,412 @@
+mod conduit;
+
+import ( std.io, std.net, std.sql, std.data, std.sync )
+
+/** one request that waits for the next batch of reads: what it asks for, for whom, and the exchange to answer */
+class read_job {
+    static const TAGS : long = 1;
+    static const ARTICLE : long = 2;
+    static const COMMENTS : long = 3;
+    static const PROFILE : long = 4;
+    static const CURRENT_USER : long = 5;
+    // the lists: all articles, the ones of a tag, of an author, the favorites of a user, the viewer's feed
+    static const LIST_ALL : long = 10;
+    static const LIST_TAG : long = 11;
+    static const LIST_AUTHOR : long = 12;
+    static const LIST_FAVORITED : long = 13;
+    static const LIST_FEED : long = 14;
+
+    kind : long;
+    asked : http_exchange;
+    viewer : long;
+    /** the slug, the tag, the user's name - what the kind asks by ("" for the kinds that ask by nothing) */
+    key : string;
+    limit : long = 0;
+    offset : long = 0;
+
+    read_job(kind: long, asked: http_exchange, viewer: long, key: string) {
+        self->kind = kind;
+        self->asked = asked;
+        self->viewer = viewer;
+        self->key = key;
+    }
+
+    def is_list() : bool { return kind >= LIST_ALL; }
+    /** what a list's page is asked by: the feed is the viewer's own */
+    def page_key() : string { return kind == LIST_FEED ? "" + viewer : key; }
+}
+
+/**
+ * THE READS THAT ARE ANSWERED TOGETHER. A request for something to read does not ask the database by itself: it
+ * joins the batch that is gathering, and the batch asks once for everything all its requests need - one statement
+ * for all the articles, one for who has made which of them a favorite, one for each page of a list that anybody
+ * wants - in one round trip (two when lists are in it: what each viewer is to the articles of a page can only be
+ * asked once the page is known). Nothing outlives its batch: every value in an answer was read while that request
+ * waited.
+ */
+class reads {
+    static lanes : batcher<read_job>?;
+
+    static const ARTICLES : string = `SELECT a.id, a.slug, a.title, a.description, a.body, a.created_at, a.updated_at,
+       ARRAY(SELECT t.name FROM article_tags at JOIN tags t ON t.id = at.tag_id
+              WHERE at.article_id = a.id ORDER BY t.name) AS tag_list,
+       (SELECT count(*) FROM favorites f WHERE f.article_id = a.id) AS favorites_count,
+       u.username, u.bio, u.image
+  FROM articles a
+  JOIN users u ON u.id = a.author_id
+ WHERE a.slug = ANY($1::text[])`;
+
+    /** of the pairs (viewer, slug): the ones where the viewer has made the article a favorite */
+    static const FAVORITED : string = `SELECT p.viewer, p.slug
+  FROM unnest($1::bigint[], $2::text[]) AS p(viewer, slug)
+  JOIN articles a ON a.slug = p.slug
+  JOIN favorites f ON f.article_id = a.id AND f.user_id = p.viewer`;
+
+    /** ... and the ones where the viewer follows the article's author */
+    static const FOLLOWS_AUTHOR : string = `SELECT p.viewer, p.slug
+  FROM unnest($1::bigint[], $2::text[]) AS p(viewer, slug)
+  JOIN articles a ON a.slug = p.slug
+  JOIN follows fo ON fo.follower_id = p.viewer AND fo.followee_id = a.author_id`;
+
+    static const KNOWN_SLUGS : string = "SELECT a.slug FROM articles a WHERE a.slug = ANY($1::text[])";
+
+    static const COMMENTS : string = `SELECT a.slug, c.id, c.body, c.created_at, c.updated_at, c.author_id, u.username, u.bio, u.image
+  FROM articles a
+ CROSS JOIN LATERAL (SELECT c.id, c.body, c.created_at, c.updated_at, c.author_id
+                       FROM comments c WHERE c.article_id = a.id
+                      ORDER BY c.created_at DESC, c.id DESC LIMIT 100) c
+  JOIN users u ON u.id = c.author_id
+ WHERE a.slug = ANY($1::text[])
+ ORDER BY a.slug, c.created_at DESC, c.id DESC`;
+
+    /** of the pairs (viewer, slug): the authors of the article's comments that the viewer follows */
+    static const FOLLOWS_COMMENTERS : string = `SELECT DISTINCT p.viewer, p.slug, c.author_id
+  FROM unnest($1::bigint[], $2::text[]) AS p(viewer, slug)
+  JOIN articles a ON a.slug = p.slug
+  JOIN comments c ON c.article_id = a.id
+  JOIN follows fo ON fo.follower_id = p.viewer AND fo.followee_id = c.author_id`;
+
+    static const PROFILES : string = "SELECT u.id, u.username, u.bio, u.image FROM users u WHERE u.username = ANY($1::text[])";
+
+    /** of the pairs (viewer, name): the ones where the viewer follows the user of that name */
+    static const FOLLOWS_NAMED : string = `SELECT p.viewer, p.name
+  FROM unnest($1::bigint[], $2::text[]) AS p(viewer, name)
+  JOIN users u ON u.username = p.name
+  JOIN follows fo ON fo.follower_id = p.viewer AND fo.followee_id = u.id`;
+
+    static const USERS : string = "SELECT id, username, email, bio, image FROM users WHERE id = ANY($1::bigint[])";
+
+    /** the articles of a list's page, as everyone sees them ($1 the limit, $2 the offset, $3 what the list is of) */
+    static const PAGE : string = `SELECT a.id, a.author_id, a.slug, a.title, a.description, a.created_at, a.updated_at,
+       ARRAY(SELECT t.name FROM article_tags at JOIN tags t ON t.id = at.tag_id
+              WHERE at.article_id = a.id ORDER BY t.name) AS tag_list,
+       (SELECT count(*) FROM favorites f WHERE f.article_id = a.id) AS favorites_count,
+       u.username, u.bio, u.image
+  FROM articles a
+  JOIN users u ON u.id = a.author_id`;
+    static const PAGE_ALL : string = PAGE + " ORDER BY a.id DESC LIMIT $1 OFFSET $2";
+    static const PAGE_TAG : string = PAGE + " WHERE a.id IN (SELECT at.article_id FROM article_tags at WHERE at.tag_id = (SELECT t.id FROM tags t WHERE t.name = $3) ORDER BY at.article_id DESC LIMIT $1 OFFSET $2) ORDER BY a.id DESC";
+    static const PAGE_AUTHOR : string = PAGE + " WHERE a.author_id = (SELECT au.id FROM users au WHERE au.username = $3) ORDER BY a.id DESC LIMIT $1 OFFSET $2";
+    static const PAGE_FAVORITED : string = PAGE + " WHERE a.id IN (SELECT f.article_id FROM favorites f WHERE f.user_id = (SELECT fu.id FROM users fu WHERE fu.username = $3) ORDER BY f.article_id DESC LIMIT $1 OFFSET $2) ORDER BY a.id DESC";
+    static const PAGE_FEED : string = PAGE + " WHERE a.id IN (SELECT x.id FROM follows fo CROSS JOIN LATERAL (SELECT a2.id FROM articles a2 WHERE a2.author_id = fo.followee_id ORDER BY a2.id DESC LIMIT ($1::int + $2::int)) x WHERE fo.follower_id = $3::bigint ORDER BY x.id DESC LIMIT $1 OFFSET $2) ORDER BY a.id DESC";
+    static const COUNT_FEED : string = "SELECT count(*) FROM (SELECT 1 FROM articles a WHERE a.author_id IN (SELECT fo.followee_id FROM follows fo WHERE fo.follower_id = $1::bigint) LIMIT 1000) s";
+
+    /** of the pairs (viewer, article): the viewer's favorites; of the pairs (viewer, author): the ones followed */
+    static const FAVORITE_PAIRS : string = `SELECT p.viewer, p.target
+  FROM unnest($1::bigint[], $2::bigint[]) AS p(viewer, target)
+  JOIN favorites f ON f.user_id = p.viewer AND f.article_id = p.target`;
+    static const FOLLOW_PAIRS : string = `SELECT p.viewer, p.target
+  FROM unnest($1::bigint[], $2::bigint[]) AS p(viewer, target)
+  JOIN follows fo ON fo.follower_id = p.viewer AND fo.followee_id = p.target`;
+
+    static def start(threads: long, window: double) {
+        lanes = new batcher<read_job>(threads, window, 2000, { waiting: list<read_job> -> answer(waiting); });
+    }
+
+    static def add(job: read_job) {
+        job.asked.answer_later();
+        lanes!!.add(job);
+    }
+
+    // ------------------------------------------------------------------ one batch
+
+    private static def texts(values: list<string>) : list<db_value> {
+        made := new list<db_value>();
+        foreach(value in values) { made.add(db_value.of_text(value)); }
+        return made;
+    }
+
+    private static def wholes(values: list<long_ref>) : list<db_value> {
+        made := new list<db_value>();
+        foreach(value in values) { made.add(db_value.of_whole(value.value)); }
+        return made;
+    }
+
+    private static def page_of(kind: long) : string {
+        if(kind == read_job.LIST_TAG) { return PAGE_TAG; }
+        if(kind == read_job.LIST_AUTHOR) { return PAGE_AUTHOR; }
+        if(kind == read_job.LIST_FAVORITED) { return PAGE_FAVORITED; }
+        if(kind == read_job.LIST_FEED) { return PAGE_FEED; }
+        return PAGE_ALL;
+    }
+
+    private static def count_of(kind: long) : string {
+        if(kind == read_job.LIST_TAG) { return statements.COUNT_BY_TAG; }
+        if(kind == read_job.LIST_AUTHOR) { return statements.COUNT_BY_AUTHOR; }
+        if(kind == read_job.LIST_FAVORITED) { return statements.COUNT_BY_FAVORITE; }
+        if(kind == read_job.LIST_FEED) { return COUNT_FEED; }
+        return statements.COUNT_ALL;
+    }
+
+    private static def answer(waiting: list<read_job>) {
+        try {
+            answer_all(waiting);
+        } catch(problem: throwable) {
+            print("conduit: a batch of reads failed: " + problem.get_message() + "\n" + problem.stack_trace + "\n");
+            // every one of them is answered, whatever happened
+            foreach(job in waiting) {
+                try {
+                    tools.fail(job.asked, 500, "internal error");
+                    job.asked.send();
+                } catch(again: throwable) { }
+            }
+        }
+    }
+
+    /** `name` once: true the first time it is asked */
+    private static def first(seen: hash_map<string, bool>, name: string) : bool {
+        if(seen.contains_key(name)) { return false; }
+        seen.put(name, true);
+        return true;
+    }
+
+    private static def answer_all(waiting: list<read_job>) {
+        // ---- what the batch asks for: each thing once
+        seen := new hash_map<string, bool>();
+        any_tags : bool = false;
+        article_slugs := new list<string>();
+        comment_slugs := new list<string>();
+        pair_viewers := new list<long_ref>();
+        pair_slugs := new list<string>();
+        talk_viewers := new list<long_ref>();
+        talk_slugs := new list<string>();
+        profile_names := new list<string>();
+        named_viewers := new list<long_ref>();
+        named_names := new list<string>();
+        user_ids := new list<long_ref>();
+
+        both := app.db().batch();
+        count : long = 0;
+        // where each list's page and count are in the batch, by what they are of
+        placed := new hash_map<string, long_ref>();
+
+        foreach(job in waiting) {
+            if(job.kind == read_job.TAGS) {
+                any_tags = true;
+            } else if(job.kind == read_job.ARTICLE) {
+                if(first(seen, "a" + job.key)) { article_slugs.add(job.key); }
+                if(job.viewer > 0 && first(seen, "p" + job.viewer + ":" + job.key)) {
+                    pair_viewers.add(new long_ref(job.viewer));
+                    pair_slugs.add(job.key);
+                }
+            } else if(job.kind == read_job.COMMENTS) {
+                if(first(seen, "c" + job.key)) { comment_slugs.add(job.key); }
+                if(job.viewer > 0 && first(seen, "t" + job.viewer + ":" + job.key)) {
+                    talk_viewers.add(new long_ref(job.viewer));
+                    talk_slugs.add(job.key);
+                }
+            } else if(job.kind == read_job.PROFILE) {
+                if(first(seen, "u" + job.key)) { profile_names.add(job.key); }
+                if(job.viewer > 0 && first(seen, "n" + job.viewer + ":" + job.key)) {
+                    named_viewers.add(new long_ref(job.viewer));
+                    named_names.add(job.key);
+                }
+            } else if(job.kind == read_job.CURRENT_USER) {
+                if(first(seen, "i" + job.viewer)) { user_ids.add(new long_ref(job.viewer)); }
+            } else {
+                // a list: its page (once for everyone who wants that page) and its count (once for the list)
+                page : string = "L" + job.kind + "|" + job.page_key() + "|" + job.limit + "|" + job.offset;
+                if(!placed.contains_key(page)) {
+                    asked := both.sql(page_of(job.kind)).with(job.limit).with(job.offset);
+                    if(job.kind != read_job.LIST_ALL) { asked.with(job.page_key()); }
+                    placed.put(page, new long_ref(count));
+                    count++;
+                }
+                total : string = "N" + job.kind + "|" + job.page_key();
+                if(!placed.contains_key(total)) {
+                    counted := both.sql(count_of(job.kind));
+                    if(job.kind != read_job.LIST_ALL) { counted.with(job.page_key()); }
+                    placed.put(total, new long_ref(count));
+                    count++;
+                }
+            }
+        }
+
+        at_tags : long = 0 - 1;
+        at_articles : long = 0 - 1;
+        at_pairs : long = 0 - 1;
+        at_comments : long = 0 - 1;
+        at_talk : long = 0 - 1;
+        at_profiles : long = 0 - 1;
+        at_named : long = 0 - 1;
+        at_users : long = 0 - 1;
+        if(any_tags) { both.sql("SELECT name FROM tags ORDER BY name"); at_tags = count; count++; }
+        if(article_slugs.size() > 0) { both.sql(ARTICLES).with_array(texts(article_slugs)); at_articles = count; count++; }
+        if(pair_slugs.size() > 0) {
+            both.sql(FAVORITED).with_array(wholes(pair_viewers)).with_array(texts(pair_slugs));
+            both.sql(FOLLOWS_AUTHOR).with_array(wholes(pair_viewers)).with_array(texts(pair_slugs));
+            at_pairs = count; count += 2;
+        }
+        if(comment_slugs.size() > 0) {
+            both.sql(KNOWN_SLUGS).with_array(texts(comment_slugs));
+            both.sql(COMMENTS).with_array(texts(comment_slugs));
+            at_comments = count; count += 2;
+        }
+        if(talk_slugs.size() > 0) {
+            both.sql(FOLLOWS_COMMENTERS).with_array(wholes(talk_viewers)).with_array(texts(talk_slugs));
+            at_talk = count; count++;
+        }
+        if(profile_names.size() > 0) { both.sql(PROFILES).with_array(texts(profile_names)); at_profiles = count; count++; }
+        if(named_names.size() > 0) {
+            both.sql(FOLLOWS_NAMED).with_array(wholes(named_viewers)).with_array(texts(named_names));
+            at_named = count; count++;
+        }
+        if(user_ids.size() > 0) { both.sql(USERS).with_array(wholes(user_ids)); at_users = count; count++; }
+
+        // ONE round trip for all of it
+        answers := both.run();
+        pages := new list<list<db_row>>();
+        foreach(answer in answers) { pages.add(answer.list()); }
+
+        // ---- the second round, for the lists alone: what each viewer is to the articles of the page they asked for
+        favorite := new hash_map<string, bool>();
+        follows := new hash_map<string, bool>();
+        fav_viewers := new list<long_ref>();
+        fav_articles := new list<long_ref>();
+        fol_viewers := new list<long_ref>();
+        fol_authors := new list<long_ref>();
+        foreach(job in waiting) {
+            if(!job.is_list() || job.viewer <= 0) { continue; }
+            rows := pages.at(placed.at("L" + job.kind + "|" + job.page_key() + "|" + job.limit + "|" + job.offset)!!.value);
+            foreach(row in rows) {
+                article : long = row.integer("id");
+                author : long = row.integer("author_id");
+                if(first(seen, "F" + job.viewer + ":" + article)) { fav_viewers.add(new long_ref(job.viewer)); fav_articles.add(new long_ref(article)); }
+                if(first(seen, "W" + job.viewer + ":" + author)) { fol_viewers.add(new long_ref(job.viewer)); fol_authors.add(new long_ref(author)); }
+            }
+        }
+        if(fav_viewers.size() > 0) {
+            second := app.db().batch();
+            second.sql(FAVORITE_PAIRS).with_array(wholes(fav_viewers)).with_array(wholes(fav_articles));
+            second.sql(FOLLOW_PAIRS).with_array(wholes(fol_viewers)).with_array(wholes(fol_authors));
+            flags := second.run();
+            foreach(row in flags[0].list()) { favorite.put("" + row.integer_at(0) + ":" + row.integer_at(1), true); }
+            foreach(row in flags[1].list()) { follows.put("" + row.integer_at(0) + ":" + row.integer_at(1), true); }
+        }
+
+        // ---- the tags: one answer, the same for everyone who asked
+        tags_body : char[]? = null;
+        if(at_tags >= 0) {
+            names := json_value.new_array();
+            foreach(row in pages.at(at_tags)) { names.add_string(row.text("name")); }
+            top := json_value.new_object();
+            top.put("tags", names);
+            tags_body = top.to_string()!!.data;
+        }
+
+        // ---- the articles by their slug, and what each viewer is to them
+        articles := new hash_map<string, db_row>();
+        if(at_articles >= 0) {
+            foreach(row in pages.at(at_articles)) { articles.put(row.text("slug"), row); }
+        }
+        favorited := new hash_map<string, bool>();
+        following := new hash_map<string, bool>();
+        if(at_pairs >= 0) {
+            foreach(row in pages.at(at_pairs)) { favorited.put("" + row.integer_at(0) + ":" + row.text_at(1), true); }
+            foreach(row in pages.at(at_pairs + 1)) { following.put("" + row.integer_at(0) + ":" + row.text_at(1), true); }
+        }
+
+        // ---- the comments by their article's slug
+        known := new hash_map<string, bool>();
+        comments := new hash_map<string, list<db_row>>();
+        if(at_comments >= 0) {
+            foreach(row in pages.at(at_comments)) { known.put(row.text_at(0), true); }
+            foreach(row in pages.at(at_comments + 1)) {
+                slug : string = row.text("slug");
+                of_slug : list<db_row>? = comments.at(slug);
+                if(of_slug == null) {
+                    of_slug = new list<db_row>();
+                    comments.put(slug, of_slug!!);
+                }
+                of_slug!!.add(row);
+            }
+        }
+        followed := new hash_map<string, bool>();
+        if(at_talk >= 0) {
+            foreach(row in pages.at(at_talk)) { followed.put("" + row.integer_at(0) + ":" + row.text_at(1) + ":" + row.integer_at(2), true); }
+        }
+
+        // ---- the profiles by name, the users by id
+        profiles := new hash_map<string, db_row>();
+        if(at_profiles >= 0) {
+            foreach(row in pages.at(at_profiles)) { profiles.put(row.text("username"), row); }
+        }
+        named := new hash_map<string, bool>();
+        if(at_named >= 0) {
+            foreach(row in pages.at(at_named)) { named.put("" + row.integer_at(0) + ":" + row.text_at(1), true); }
+        }
+        users := new hash_map<string, db_row>();
+        if(at_users >= 0) {
+            foreach(row in pages.at(at_users)) { users.put("" + row.integer("id"), row); }
+        }
+
+        // ---- every request gets its answer
+        foreach(job in waiting) {
+            it := job.asked;
+            if(job.kind == read_job.TAGS) {
+                it.status(200).bytes(tags_body, "application/json");
+            } else if(job.kind == read_job.ARTICLE) {
+                row : db_row? = articles.at(job.key);
+                if(row == null) {
+                    tools.fail(it, 404, "article not found");
+                } else {
+                    pair : string = "" + job.viewer + ":" + job.key;
+                    tools.answer(it, 200, "article", tools.article_json(row!!, true, favorited.contains_key(pair), following.contains_key(pair)));
+                }
+            } else if(job.kind == read_job.COMMENTS) {
+                if(!known.contains_key(job.key)) {
+                    tools.fail(it, 404, "article not found");
+                } else {
+                    listed := json_value.new_array();
+                    rows : list<db_row>? = comments.at(job.key);
+                    if(rows != null) {
+                        foreach(row in rows!!) {
+                            listed.add(tools.comment_json(row, followed.contains_key("" + job.viewer + ":" + job.key + ":" + row.integer("author_id"))));
+                        }
+                    }
+                    tools.answer(it, 200, "comments", listed);
+                }
+            } else if(job.kind == read_job.PROFILE) {
+                row : db_row? = profiles.at(job.key);
+                if(row == null) { tools.fail(it, 404, "profile not found"); }
+                else { tools.answer(it, 200, "profile", tools.profile_json(row!!, named.contains_key("" + job.viewer + ":" + job.key))); }
+            } else if(job.kind == read_job.CURRENT_USER) {
+                row : db_row? = users.at("" + job.viewer);
+                if(row == null) { tools.fail(it, 401, "unauthorized"); }
+                else { tools.answer(it, 200, "user", tools.user_json(row!!, tools.token_of(it)!!)); }
+            } else {
+                rows := pages.at(placed.at("L" + job.kind + "|" + job.page_key() + "|" + job.limit + "|" + job.offset)!!.value);
+                listed := json_value.new_array();
+                foreach(row in rows) {
+                    listed.add(tools.article_json(row, false, favorite.contains_key("" + job.viewer + ":" + row.integer("id")),
+                        follows.contains_key("" + job.viewer + ":" + row.integer("author_id"))));
+                }
+                top := json_value.new_object();
+                top.put("articles", listed);
+                top.put_number("articlesCount", pages.at(placed.at("N" + job.kind + "|" + job.page_key())!!.value).at(0).integer_at(0));
+                it.status(200).json(top);
+            }
+            it.send();
+        }
+    }
+}

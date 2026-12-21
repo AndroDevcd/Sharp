@@ -598,7 +598,7 @@ class subprocess {
         waited : long = 0;
         while(!look()) {
             if(waited >= milliseconds) { return false; }
-            thread.sleep_real(10);
+            std.io.fiber#waiter.sleep_os_thread(10);
             waited = waited + 10;
         }
         return true;

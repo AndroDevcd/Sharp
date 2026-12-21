@@ -220,6 +220,9 @@ struct sharp_thread;
 void tgc_configure_from_environment();
 void tgc_set_stress(Int everyNAllocations);
 void tgc_set_logging(bool on);
+/** how many bytes of new objects are made between two collections (8 MB unless said: sharp -youngmem) */
+void tgc_set_young_budget(uInt bytes);
+uInt tgc_young_budget();
 bool tgc_stress_is_on();        // -gcstress: every new object must go through tgc_note_object (no inline allocation)
 
 /** A thread struct was created / is about to be freed. */

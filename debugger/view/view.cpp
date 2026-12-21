@@ -17,30 +17,27 @@
 // the program runs.
 //
 
+// THE TERMINAL ITSELF is the one part that differs between the systems: how it
+// is written to, how large it is, how a key is read, how the process's output
+// is turned into a pipe. That part is here twice ("The terminal", "The
+// keyboard", take_the_terminal); everything else is the same code. On Windows
+// the console is asked to understand the same escape sequences (Windows 10 and
+// later do), so what is drawn is the same text.
+//
+
 #include "view.h"
-
-#ifdef _WIN32
-
-// (the full view is not built for Windows yet: sdb uses the plain view there)
-bool view_can_be_full(string &why) { why = "the full view is not there on Windows yet"; return false; }
-void view_begin(debug_session *session) {}
-bool view_is_full() { return false; }
-void view_say(const string &line) {}
-bool view_read_command(string &line) { return false; }
-void view_program_stopped(const string &why) {}
-void view_refresh() {}
-void view_program_runs() {}
-void view_end(const string &lastWords) {}
-
-#else
-
 #include "../commands/commands.h"
 #include "../values/values.h"
 #include "../../runtime/multitasking/fiber/fiber.h"
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#else
 #include <termios.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <poll.h>
+#endif
 #include <csignal>
 #include <deque>
 #include <iomanip>
@@ -55,8 +52,15 @@ void view_end(const string &lastWords) {}
 #define SOURCE_LINES_KEPT 200   // how many source lines around the current one are kept for the source box
 
 static bool full = false;
+#ifdef _WIN32
+static HANDLE screen = INVALID_HANDLE_VALUE;        // the console itself, opened by its own name: the output streams become a pipe
+static HANDLE keyboard = INVALID_HANDLE_VALUE;
+static DWORD screen_as_found = 0;                   // the console's settings before sdb changed them
+static DWORD keys_as_found = 0;
+#else
 static int terminal = -1;                           // the terminal itself: a copy kept when the output streams became a pipe
 static termios as_found;                            // the terminal's settings before sdb changed them
+#endif
 static std::recursive_mutex &screen_mut = *new std::recursive_mutex();
 static debug_session *session = nullptr;
 
@@ -91,6 +95,115 @@ bool view_is_full() {
 // The terminal
 // ---------------------------------------------------------------------------------
 
+static void size_changed(int) {
+    resized = true;
+}
+
+#ifdef _WIN32
+
+/** (the text is UTF-8; the console takes it as UTF-16, whatever code page it is set to) */
+static void to_terminal(const string &text) {
+    if(text.empty()) return;
+    int count = MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0);
+    if(count <= 0) return;
+    std::vector<wchar_t> wide((size_t)count);
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), wide.data(), count);
+
+    DWORD done = 0;
+    while(done < (DWORD)count) {
+        DWORD wrote = 0;
+        if(!WriteConsoleW(screen, wide.data() + done, (DWORD)count - done, &wrote, nullptr) || wrote == 0) return;
+        done += wrote;
+    }
+}
+
+static void terminal_size(int &columns, int &lines) {
+    CONSOLE_SCREEN_BUFFER_INFO size;
+    columns = 0;
+    lines = 0;
+    if(GetConsoleScreenBufferInfo(screen != INVALID_HANDLE_VALUE ? screen : GetStdHandle(STD_OUTPUT_HANDLE), &size)) {
+        columns = size.srWindow.Right - size.srWindow.Left + 1;     // (the window: the buffer behind it may be longer)
+        lines = size.srWindow.Bottom - size.srWindow.Top + 1;
+    }
+}
+
+/** keys come one at a time and are not shown by the console: sdb reads and shows them itself */
+static void keys_to_sdb() {
+    // (ENABLE_PROCESSED_INPUT stays: Ctrl+C is still the pause; a change of the window's size comes as an event)
+    DWORD mode = keys_as_found & ~(DWORD)(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT);
+    SetConsoleMode(keyboard, mode | ENABLE_PROCESSED_INPUT | ENABLE_WINDOW_INPUT);
+}
+
+/** the keyboard as the program expects it: a line at a time, shown as typed */
+static void keys_to_the_program() {
+    SetConsoleMode(keyboard, keys_as_found);
+}
+
+/** (also run when the process ends by any road) */
+static void give_the_terminal_back() {
+    if(!full) return;
+    full = false;
+    keys_to_the_program();
+    to_terminal("\x1b[0m\x1b[?25h\x1b[?1049l");     // plain text, the cursor shown, the first screen again
+    SetConsoleMode(screen, screen_as_found);
+}
+
+bool view_can_be_full(string &why) {
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD inMode = 0, outMode = 0;
+    // (a console answers for its settings; a pipe, a file - and the terminal of Git Bash, which is a pipe - do not)
+    if(!GetConsoleMode(in, &inMode) || !GetConsoleMode(out, &outMode)) return false;
+
+    // the boxes are drawn with escape sequences: the console must take them (Windows 10 and later)
+    if(!SetConsoleMode(out, outMode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
+        why = "this console cannot be drawn on (it takes Windows 10 or later)";
+        return false;
+    }
+    SetConsoleMode(out, outMode);
+
+    int columns, lines;
+    terminal_size(columns, lines);
+    if(columns < NARROWEST || lines < LOWEST) {
+        stringstream words;
+        words << "the terminal is " << columns << " by " << lines << ", and the boxes need " << NARROWEST << " by " << LOWEST;
+        why = words.str();
+        return false;
+    }
+    return true;
+}
+
+/** the next bytes of what the program printed; 0 or less when there will be no more */
+static int read_printed(int from, char *bytes, int room) {
+    return _read(from, bytes, (unsigned)room);
+}
+
+/**
+ * The console is sdb's from here on: its settings are kept to be given back,
+ * and what the process prints goes into a pipe. Gives the end of the pipe to
+ * read from, or -1 when that cannot be done (the view stays plain).
+ */
+static int take_the_terminal() {
+    keyboard = GetStdHandle(STD_INPUT_HANDLE);
+    screen = CreateFileA("CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    int ends[2];
+    if(screen == INVALID_HANDLE_VALUE || !GetConsoleMode(keyboard, &keys_as_found) || !GetConsoleMode(screen, &screen_as_found)
+       || _pipe(ends, 65536, _O_BINARY) != 0) {
+        return -1;
+    }
+    SetConsoleMode(screen, screen_as_found | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+
+    _dup2(ends[1], 1);
+    _dup2(ends[1], 2);
+    _close(ends[1]);
+    // (code that asks Windows itself for the output streams gets the pipe too)
+    SetStdHandle(STD_OUTPUT_HANDLE, (HANDLE)_get_osfhandle(1));
+    SetStdHandle(STD_ERROR_HANDLE, (HANDLE)_get_osfhandle(2));
+    setvbuf(stdout, nullptr, _IONBF, 0);            // (Windows has no line buffering: "by the line" there means "when full")
+    return ends[0];
+}
+
+#else
+
 static void to_terminal(const string &text) {
     size_t done = 0;
     while(done < text.size()) {
@@ -124,10 +237,6 @@ static void keys_to_the_program() {
     tcsetattr(STDIN_FILENO, TCSANOW, &as_found);
 }
 
-static void size_changed(int) {
-    resized = true;
-}
-
 /** (also run when the process ends by any road) */
 static void give_the_terminal_back() {
     if(!full) return;
@@ -137,10 +246,7 @@ static void give_the_terminal_back() {
 }
 
 bool view_can_be_full(string &why) {
-    if(!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
-        why = "sdb is not on a terminal";
-        return false;
-    }
+    if(!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) return false;
     const char *kind = getenv("TERM");
     if(kind == nullptr || string(kind) == "dumb") {
         why = "this terminal cannot be drawn on";
@@ -157,6 +263,31 @@ bool view_can_be_full(string &why) {
     }
     return true;
 }
+
+/** the next bytes of what the program printed; 0 or less when there will be no more */
+static int read_printed(int from, char *bytes, int room) {
+    return (int)read(from, bytes, (size_t)room);
+}
+
+/**
+ * The terminal is sdb's from here on: its settings are kept to be given back,
+ * and what the process prints goes into a pipe. Gives the end of the pipe to
+ * read from, or -1 when that cannot be done (the view stays plain).
+ */
+static int take_the_terminal() {
+    tcgetattr(STDIN_FILENO, &as_found);
+    terminal = dup(STDOUT_FILENO);
+    int ends[2];
+    if(terminal < 0 || pipe(ends) != 0) return -1;
+    dup2(ends[1], STDOUT_FILENO);
+    dup2(ends[1], STDERR_FILENO);
+    close(ends[1]);
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::signal(SIGWINCH, size_changed);
+    return ends[0];
+}
+
+#endif
 
 // ---------------------------------------------------------------------------------
 // Text that fits
@@ -341,7 +472,11 @@ static void draw() {
 
     int columns, lines;
     terminal_size(columns, lines);
-    if(resized.exchange(false)) on_screen.clear();
+    // (the size is looked at too: while the program runs nothing tells a Windows console's change)
+    static int drawn_columns = 0, drawn_lines = 0;
+    if(resized.exchange(false) || columns != drawn_columns || lines != drawn_lines) on_screen.clear();
+    drawn_columns = columns;
+    drawn_lines = lines;
 
     if(columns < NARROWEST || lines < LOWEST) {
         on_screen.clear();
@@ -387,7 +522,7 @@ static void read_the_output(int from) {
 
     char bytes[8192];
     for(;;) {
-        ssize_t count = read(from, bytes, sizeof(bytes));
+        int count = read_printed(from, bytes, (int)sizeof(bytes));
         if(count <= 0) return;
         if(copy != nullptr) {
             fwrite(bytes, 1, (size_t)count, copy);
@@ -395,7 +530,7 @@ static void read_the_output(int from) {
         }
         {
             std::lock_guard<std::recursive_mutex> lock(screen_mut);
-            for(ssize_t i = 0; i < count; i++) {
+            for(int i = 0; i < count; i++) {
                 if(bytes[i] == '\n') {
                     keep(output_lines, output_unfinished);
                     output_unfinished.clear();
@@ -487,26 +622,19 @@ static void refresh_boxes() {
 void view_begin(debug_session *theSession) {
     session = theSession;
     colours = getenv("NO_COLOR") == nullptr;
-    tcgetattr(STDIN_FILENO, &as_found);
 
     // What the process prints goes into a pipe from now on, and a thread reads it into the output
-    // box; sdb keeps a copy of the terminal to draw on. (Without a buffer in between: a line the
+    // box; sdb keeps the terminal itself to draw on. (Without a buffer in between: a line the
     // program printed must be in the box when the program stops.)
     cout << flush;
     fflush(stdout);
-    terminal = dup(STDOUT_FILENO);
-    int ends[2];
-    if(terminal < 0 || pipe(ends) != 0) return;
-    dup2(ends[1], STDOUT_FILENO);
-    dup2(ends[1], STDERR_FILENO);
-    close(ends[1]);
-    setvbuf(stdout, nullptr, _IOLBF, 0);
+    int printed = take_the_terminal();
+    if(printed < 0) return;
     cout.setf(std::ios::unitbuf);
-    std::thread(read_the_output, ends[0]).detach();
+    std::thread(read_the_output, printed).detach();
 
     full = true;
     atexit(give_the_terminal_back);
-    std::signal(SIGWINCH, size_changed);
     to_terminal("\x1b[?1049h\x1b[2J");              // the terminal's second screen, empty
     keys_to_sdb();
     draw();
@@ -548,6 +676,80 @@ void view_program_runs() {
 enum { KEY_NONE = 0, KEY_UP = 1000, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_WORD_LEFT, KEY_WORD_RIGHT, KEY_HOME, KEY_END, KEY_DELETE,
        KEY_PAGE_UP, KEY_PAGE_DOWN, KEY_END_OF_INPUT };
 
+#ifdef _WIN32
+
+/** a character as the bytes of its UTF-8: the first is given back now, the others wait their turn */
+static std::deque<int> bytes_waiting;
+
+static int as_bytes(unsigned long character) {
+    if(character < 0x80) return (int)character;
+    if(character < 0x800) {
+        bytes_waiting.push_back(0x80 | (character & 0x3F));
+        return (int)(0xC0 | (character >> 6));
+    }
+    if(character < 0x10000) {
+        bytes_waiting.push_back(0x80 | ((character >> 6) & 0x3F));
+        bytes_waiting.push_back(0x80 | (character & 0x3F));
+        return (int)(0xE0 | (character >> 12));
+    }
+    bytes_waiting.push_back(0x80 | ((character >> 12) & 0x3F));
+    bytes_waiting.push_back(0x80 | ((character >> 6) & 0x3F));
+    bytes_waiting.push_back(0x80 | (character & 0x3F));
+    return (int)(0xF0 | (character >> 18));
+}
+
+static int next_key() {
+    static unsigned long first_half = 0;            // the first of the two units a character beyond 0xFFFF comes as
+
+    if(!bytes_waiting.empty()) {
+        int byte = bytes_waiting.front();
+        bytes_waiting.pop_front();
+        return byte;
+    }
+    if(WaitForSingleObject(keyboard, 100) != WAIT_OBJECT_0) return KEY_NONE;
+
+    INPUT_RECORD event;
+    DWORD count = 0;
+    if(!ReadConsoleInputW(keyboard, &event, 1, &count) || count == 0) return KEY_END_OF_INPUT;
+    if(event.EventType == WINDOW_BUFFER_SIZE_EVENT) {
+        resized = true;
+        return KEY_NONE;
+    }
+    if(event.EventType != KEY_EVENT) return KEY_NONE;
+
+    const KEY_EVENT_RECORD &key = event.Event.KeyEvent;
+    unsigned long character = key.uChar.UnicodeChar;
+    // (a character typed by its number - Alt and the digits - comes when Alt is let go)
+    if(!key.bKeyDown && !(key.wVirtualKeyCode == VK_MENU && character != 0)) return KEY_NONE;
+
+    bool ctrl = (key.dwControlKeyState & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
+    switch(key.wVirtualKeyCode) {
+        case VK_UP:     return KEY_UP;
+        case VK_DOWN:   return KEY_DOWN;
+        case VK_LEFT:   return ctrl ? KEY_WORD_LEFT : KEY_LEFT;
+        case VK_RIGHT:  return ctrl ? KEY_WORD_RIGHT : KEY_RIGHT;
+        case VK_HOME:   return KEY_HOME;
+        case VK_END:    return KEY_END;
+        case VK_DELETE: return KEY_DELETE;
+        case VK_PRIOR:  return KEY_PAGE_UP;
+        case VK_NEXT:   return KEY_PAGE_DOWN;
+    }
+    if(character == 0) return KEY_NONE;             // (Shift, Ctrl, a function key: no character)
+
+    if(character >= 0xD800 && character < 0xDC00) {
+        first_half = character;
+        return KEY_NONE;
+    }
+    if(character >= 0xDC00 && character < 0xE000) {
+        if(first_half == 0) return KEY_NONE;
+        character = 0x10000 + ((first_half - 0xD800) << 10) + (character - 0xDC00);
+        first_half = 0;
+    }
+    return as_bytes(character);
+}
+
+#else
+
 static int next_key() {
     pollfd waiting = { STDIN_FILENO, POLLIN, 0 };
     if(poll(&waiting, 1, 100) <= 0) return KEY_NONE;
@@ -577,6 +779,8 @@ static int next_key() {
     if(rest == "[6~") return KEY_PAGE_DOWN;
     return KEY_NONE;
 }
+
+#endif
 
 // ---- the line being typed (screen_mut held)
 
@@ -733,5 +937,3 @@ void view_end(const string &lastWords) {
     for(size_t i = from; i < printed.size(); i++) to_terminal(printed[i] + "\n");
     if(!lastWords.empty()) to_terminal(lastWords + "\n");
 }
-
-#endif

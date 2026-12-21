@@ -429,6 +429,7 @@ def rewrite(code: ir_function, facts: label_facts, made: ir_instruction, index: 
             return 1;
         }
         if(kind == IR_INT_BINARY && immediates == 1) { return use_immediate(made, state); }
+        if(kind == IR_INT_COMPARE && immediates == 1 && made.first == made.second && same_operand_comparison(made)) { return 1; }
     }
     return 0;
 }

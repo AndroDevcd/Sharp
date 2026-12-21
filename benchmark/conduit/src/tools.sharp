@@ -1,0 +1,234 @@
+mod conduit;
+
+import ( std.io, std.net, std.sql, std.data, std.crypto, std.pki )
+
+/** a text of a request's body: `bad` when it is there and not a text (or empty where that is not allowed); `value` null when absent */
+class field {
+    bad : bool = false;
+    value : string? = null;
+}
+
+/**
+ * What every handler uses: the answers in the challenge's shapes, the tokens, the values of a body.
+ */
+class tools {
+    static secret : char[] = new char[0];
+
+    /** 30 days, in seconds */
+    static const TOKEN_LIFE : long = 2592000;
+    static const TOKEN_HEAD : string = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";         // {"alg":"HS256","typ":"JWT"}
+
+    // ------------------------------------------------------------------ answers
+
+    static def fail(it: http_exchange, status: long, message: string) {
+        body := json_value.new_array();
+        body.add_string(message);
+        errors := json_value.new_object();
+        errors.put("body", body);
+        top := json_value.new_object();
+        top.put("errors", errors);
+        it.status(status).json(top);
+    }
+
+    static def answer(it: http_exchange, status: long, name: string, value: json_value) {
+        top := json_value.new_object();
+        top.put(name, value);
+        it.status(status).json(top);
+    }
+
+    static def put_maybe(into: json_value, name: string, value: string?) {
+        if(value == null) { into.put_null(name); } else { into.put_string(name, value!!); }
+    }
+
+    /**
+     * A time of the database ("2024-09-15T14:22:32.07896+00:00") as the challenge wants it: UTC, exactly three
+     * digits of the second's fraction, cut and not rounded ("2024-09-15T14:22:32.078Z").
+     */
+    static def time_of(stored: string) : string {
+        made := new string_builder();
+        made += stored.substring(0, 19);
+        made += ".";
+        digits : long = 0;
+        if(stored.size() > 19 && stored.at(19) == '.') {
+            for(i : long = 20; i < stored.size() && digits < 3; i++) {
+                c := stored.at(i);
+                if(c < '0' || c > '9') { break; }
+                made += c;
+                digits++;
+            }
+        }
+        while(digits < 3) { made += "0"; digits++; }
+        made += "Z";
+        return made.to_string()!!;
+    }
+
+    static def user_json(row: db_row, token: string) : json_value {
+        made := json_value.new_object();
+        made.put_string("email", row.text("email"));
+        made.put_string("token", token);
+        made.put_string("username", row.text("username"));
+        put_maybe(made, "bio", row.maybe_text("bio"));
+        put_maybe(made, "image", row.maybe_text("image"));
+        return made;
+    }
+
+    static def profile_json(row: db_row, following: bool) : json_value {
+        made := json_value.new_object();
+        made.put_string("username", row.text("username"));
+        put_maybe(made, "bio", row.maybe_text("bio"));
+        put_maybe(made, "image", row.maybe_text("image"));
+        made.put_bool("following", following);
+        return made;
+    }
+
+    static def article_json(row: db_row, with_body: bool) : json_value {
+        return article_json(row, with_body, row.flag("favorited"), row.flag("following"));
+    }
+
+    /** an article of a row that does not say what it is to the viewer: that is given */
+    static def article_json(row: db_row, with_body: bool, favorited: bool, following: bool) : json_value {
+        made := json_value.new_object();
+        made.put_string("slug", row.text("slug"));
+        made.put_string("title", row.text("title"));
+        made.put_string("description", row.text("description"));
+        if(with_body) { made.put_string("body", row.text("body")); }
+        tags := json_value.new_array();
+        foreach(tag in row.items("tag_list")) { tags.add_string(tag.as_text()); }
+        made.put("tagList", tags);
+        made.put_string("createdAt", time_of(row.text("created_at")));
+        made.put_string("updatedAt", time_of(row.text("updated_at")));
+        made.put_bool("favorited", favorited);
+        made.put_number("favoritesCount", row.integer("favorites_count"));
+        made.put("author", profile_json(row, following));
+        return made;
+    }
+
+    static def comment_json(row: db_row, following: bool) : json_value {
+        made := json_value.new_object();
+        made.put_number("id", row.integer("id"));
+        made.put_string("createdAt", time_of(row.text("created_at")));
+        made.put_string("updatedAt", time_of(row.text("updated_at")));
+        made.put_string("body", row.text("body"));
+        made.put("author", profile_json(row, following));
+        return made;
+    }
+
+    // ------------------------------------------------------------------ numbers of a request
+
+    /** a text of digits only as a number, -1 for anything else (a sign, a blank, nothing, too long) */
+    static def whole(text: string) : long {
+        if(text.size() == 0 || text.size() > 18) { return -1; }
+        made : long = 0;
+        for(i : long = 0; i < text.size(); i++) {
+            c := text.at(i);
+            if(c < '0' || c > '9') { return -1; }
+            made = made * 10 + (c - '0');
+        }
+        return made;
+    }
+
+    /** limit (20 when not given; 1 to 100), or -1 when it is given and wrong */
+    static def limit_of(it: http_exchange) : long {
+        given := it.query("limit");
+        if(given == null) { return 20; }
+        n := whole(given!!);
+        if(n < 1 || n > 100) { return -1; }
+        return n;
+    }
+
+    /** offset (0 when not given), or -1 when it is given and wrong */
+    static def offset_of(it: http_exchange) : long {
+        given := it.query("offset");
+        if(given == null) { return 0; }
+        return whole(given!!);
+    }
+
+    // ------------------------------------------------------------------ bodies
+
+    /** the object under `key` of the body ({"user": {...}}), or null when the body is not that */
+    static def wrapped(it: http_exchange, key: string) : json_value? {
+        try {
+            top := json.parse(it.body_text());
+            if(!top.is_object()) { return null; }
+            inner := top.find(key);
+            if(inner == null || !inner!!.is_object()) { return null; }
+            return inner;
+        } catch(bad: throwable) {
+            return null;
+        }
+    }
+
+    /** the member `name` as a text: absent or null gives no value; not a text (or empty with `filled`) is bad */
+    static def text_of(from: json_value, name: string, filled: bool) : field {
+        made := new field();
+        found := from.find(name);
+        if(found == null || found!!.is_null()) { return made; }
+        if(!found!!.is_string()) { made.bad = true; return made; }
+        made.value = found!!.as_string();
+        if(filled && made.value!!.size() == 0) { made.bad = true; }
+        return made;
+    }
+
+    /** the member `name`, which must be there and a text that is not empty: null when it is not */
+    static def needed(from: json_value, name: string) : string? {
+        found := text_of(from, name, true);
+        if(found.bad) { return null; }
+        return found.value;
+    }
+
+    // ------------------------------------------------------------------ tokens (HS256)
+
+    static def sign(input: string) : string {
+        return pki_util.base64url_encode(hmac.sha256(secret, input.data));
+    }
+
+    static def token_for(id: long) : string {
+        now : long = utc_mills() / 1000;
+        claims := "{\"sub\":\"" + id + "\",\"iat\":" + now + ",\"exp\":" + (now + TOKEN_LIFE) + "}";
+        input := TOKEN_HEAD + "." + pki_util.base64url_encode(claims.data);
+        return input + "." + sign(input);
+    }
+
+    /** the token of the Authorization header ("Token <jwt>"): null when there is no header, "" when it is not that shape */
+    static def token_of(it: http_exchange) : string? {
+        header := it.header("Authorization");
+        if(header == null || header!!.size() == 0) { return null; }
+        if(!header!!.starts_with("Token ")) { return ""; }
+        return header!!.substring(6, header!!.size());
+    }
+
+    /** the user a token is for, 0 when the token is not good: the signature, HS256 and nothing else, exp in the future */
+    static def user_of(token: string) : long {
+        parts := io_strings.split(token, '.');
+        if(parts.size() != 3) { return 0; }
+        try {
+            input := parts[0] + "." + parts[1];
+            if(!crypto.same(sign(input).data, parts[2].data)) { return 0; }
+
+            head := json.parse(new string(pki_util.base64url_decode(parts[0], "token")));
+            if(!head.is_object() || head.string_or("alg", "") != "HS256") { return 0; }
+
+            claims := json.parse(new string(pki_util.base64url_decode(parts[1], "token")));
+            if(!claims.is_object()) { return 0; }
+            now : double = utc_mills() / 1000;
+            exp := claims.find("exp");
+            if(exp == null || !exp!!.is_number() || exp!!.as_number() <= now) { return 0; }
+            nbf := claims.find("nbf");
+            if(nbf != null && (!nbf!!.is_number() || nbf!!.as_number() > now)) { return 0; }
+            sub := claims.find("sub");
+            if(sub == null || !sub!!.is_string()) { return 0; }
+            id := whole(sub!!.as_string());
+            if(id < 0) { return 0; }
+            return id;
+        } catch(bad: throwable) {
+            return 0;
+        }
+    }
+
+    /** who asks: -1 with no Authorization header, 0 with one that is not good, else the user's id */
+    static def viewer_of(it: http_exchange) : long {
+        token := token_of(it);
+        if(token == null) { return -1; }
+        return user_of(token!!);
+    }
+}

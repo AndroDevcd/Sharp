@@ -9,7 +9,7 @@
 
 extern "C" {
 
-uint32_t shape_length(const sharp_object *o) { return o->length(); }
+uint32_t shape_length(const sharp_object *o) { return o->array_length(); }
 uint32_t shape_class_id(const sharp_object *o) { return o->class_id(); }
 object_kind shape_kind(const sharp_object *o) { return o->kind(); }
 bool shape_is_old(const sharp_object *o) { return o->is_old(); }

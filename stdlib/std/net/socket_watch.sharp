@@ -1,0 +1,157 @@
+mod std.net;
+
+import ( std.io, std.c, platform )
+
+/** the calls of Linux's epoll, as C has them (declarations, no C++: as system_sockets.sharp) */
+class linux_epoll {
+    extern "unix:c" {
+        static def epoll_create1(flags: c_int) : c_int;
+        static def epoll_ctl(watch: c_int, what: c_int, s: c_int, record: char[]?) : c_int;
+        static def epoll_wait(watch: c_int, records: char[], most: c_int, milliseconds: c_int) : c_int;
+    }
+}
+
+/**
+ * MANY SOCKETS WATCHED BY THE SYSTEM, FOR MANY THREADS (Linux: epoll)
+ *
+ * socket_readiness hands the system the whole list of sockets at every question: right for a few, and for a
+ * list that changes all the time. A server that holds tens of thousands of open connections, nearly all of them
+ * silent, wants the opposite: each socket is told to the system ONCE, and the system says which ones have spoken.
+ * A socket that waits costs nothing.
+ *
+ *      watch := new socket_watch();
+ *      watch.add(guest.system_handle(), 7);            // 7: the number YOU know this socket by (any whole number)
+ *
+ *      // in each of several threads:
+ *      heard := watch.new_answers(8);                  // room for up to 8 answers; one of these for a thread
+ *      count := watch.wait(heard, 200);                // at most 200 ms; how many spoke
+ *      for(i : long = 0; i < count; i++) {
+ *          number := watch.number_at(heard, i);        // 7: read that socket now - a read will not wait
+ *          ...
+ *          watch.again(guest.system_handle(), 7);      // done with it: watch it again
+ *      }
+ *      watch.remove(guest.system_handle());            // before the socket is closed
+ *
+ * ONE THREAD HEARS OF A SOCKET, AND ONCE: a socket that has spoken is not watched until again() says so, so
+ * several threads can wait on one watch and no two of them ever read the same socket. "Spoken" is "a read would
+ * not wait": data has arrived, the other side has closed, the connection broke - or, for a listening socket,
+ * someone is connecting.
+ *
+ * Only where the system has it: socket_watch.available() says whether (Linux). Elsewhere a program asks with
+ * socket_readiness.
+ */
+class socket_watch {
+    private static const ADD : long = 1;
+    private static const REMOVE : long = 2;
+    private static const CHANGE : long = 3;
+    /** something to read, or the other side closed its end; and only once until again() */
+    private static const SPOKEN_ONCE : long = 0x1 | 0x2000 | 0x40000000;
+
+    private static looked : bool = false;
+    private static there : bool = false;
+    /** a record of the system (struct epoll_event) is 12 bytes on x86 and 16 on every other processor: where its number is */
+    private static record : long = 12;
+    private static number_at_byte : long = 4;
+    private static guard : object = new _object_();
+
+    private handle : long = 0 - 1;
+
+    /** does this system have it? */
+    static def available() : bool {
+        if(looked) { return there; }
+        lock(guard) {
+            if(looked) { return there; }
+            found : bool = false;
+            if(build.is_linux()) {
+                try { found = measure(); } catch(missing: throwable) { found = false; }
+            }
+            there = found;
+            looked = true;
+        }
+        return there;
+    }
+
+    /**
+     * Find out how the system lays a record out, by asking it: a socket that is not connected is "ready" at once,
+     * and the number given with it comes back where the system keeps numbers.
+     */
+    private static def measure() : bool {
+        watch : long = linux_epoll.epoll_create1(0x80000);
+        if(watch < 0) { return false; }
+        probe : long = socket_system.open();
+        asked := new char[16];
+        asked[0] = 4;                                               // "can be written to"
+        for(i : long = 4; i < 8; i++) { asked[i] = 0x11; }
+        for(i : long = 8; i < 12; i++) { asked[i] = 0x22; }
+        for(i : long = 12; i < 16; i++) { asked[i] = 0x33; }
+        answers := new char[32];
+        said : long = 0;
+        if(linux_epoll.epoll_ctl(watch as int, ADD as int, probe as int, asked) == 0) {
+            said = linux_epoll.epoll_wait(watch as int, answers, 1, 0);
+        }
+        posix_sockets.close(probe as int);
+        posix_sockets.close(watch as int);
+        if(said != 1) { return false; }
+        if(answers[4] == 0x11 && answers[8] == 0x22) { record = 12; number_at_byte = 4; }
+        else { record = 16; number_at_byte = 8; }
+        return true;
+    }
+
+    socket_watch() {
+        if(!available()) { throw new socket_exception("socket_watch: this system has no such thing (ask socket_readiness)"); }
+        handle = linux_epoll.epoll_create1(0x80000);
+        if(handle < 0) { throw new socket_exception("socket_watch: the system gave none: " + socket_system.last_error()); }
+    }
+
+    private static def record_of(number: long) : char[] {
+        made := new char[16];
+        asked : long = SPOKEN_ONCE;
+        for(i : long = 0; i < 4; i++) { made[i] = ((asked >> (8 * i)) & 0xFF) as char; }
+        for(i : long = 0; i < 8; i++) { made[number_at_byte + i] = ((number >> (8 * i)) & 0xFF) as char; }
+        return made;
+    }
+
+    /** watch this socket (its system handle); `number` is what wait() answers with when it has spoken */
+    def add(socket: long, number: long) : bool {
+        return linux_epoll.epoll_ctl(handle as int, ADD as int, socket as int, record_of(number)) == 0;
+    }
+
+    /** a socket that has spoken and was read: watch it again (it is answered at once when more has arrived meanwhile) */
+    def again(socket: long, number: long) : bool {
+        return linux_epoll.epoll_ctl(handle as int, CHANGE as int, socket as int, record_of(number)) == 0;
+    }
+
+    /** stop watching this socket (before it is closed) */
+    def remove(socket: long) {
+        linux_epoll.epoll_ctl(handle as int, REMOVE as int, socket as int, new char[16]);
+    }
+
+    /** room for `most` answers of wait(): one of these for each thread that waits */
+    def new_answers(most: long) : char[] {
+        return new char[(most < 1 ? 1 : most) * 16];
+    }
+
+    /**
+     * Wait until a watched socket has spoken, at most `milliseconds` (0: only look; below 0: as long as it takes).
+     * Returns how many answers were written into `answers` - 0 when the time ran out or the wait was interrupted.
+     */
+    def wait(answers: char[], milliseconds: long) : long {
+        said : long = linux_epoll.epoll_wait(handle as int, answers, (sizeof(answers) / 16) as int, milliseconds as int);
+        return said < 0 ? 0 : said;
+    }
+
+    /** the number of the socket of answer `place` */
+    def number_at(answers: char[], place: long) : long {
+        at : long = place * record + number_at_byte;
+        number : long = 0;
+        for(i : long = 7; i >= 0; i--) { number = (number << 8) | (answers[at + i] & 0xFF); }
+        return number;
+    }
+
+    /** the watch is done with (the sockets it watched stay open) */
+    def close() {
+        if(handle < 0) { return; }
+        posix_sockets.close(handle as int);
+        handle = 0 - 1;
+    }
+}

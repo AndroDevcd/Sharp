@@ -135,6 +135,25 @@ A transaction left open when a connection goes back to the pool is rolled back; 
 connection is thrown away. In PostgreSQL a failed statement fails the transaction (25P02 until rollback) and `COMMIT` of a failed
 transaction does not commit: the driver throws instead of reporting success.
 
+## Several statements in one round trip
+
+```
+batch := pool.batch();
+batch.sql("select * from articles order by id desc limit ? offset ?").with(10).with(0);
+batch.sql("select count(*) from articles");
+answers := batch.run();                         // one result for each statement, in the order they were added
+page := answers[0].list();
+total := answers[1].first_row()!!.integer_at(0);
+```
+
+Most of what a small statement costs is the wait for the server's answer. A batch sends its statements together and reads
+the answers together (PostgreSQL: one pipeline), so statements a piece of work needs anyway cost one wait. The statements
+are **one transaction** (or part of the one the connection is in): when one fails the ones after it are not run, nothing
+the batch changed stays, and `run()` throws that statement's `db_error`. The results are read whole before `run()` returns,
+so a batch is for small answers. `lease.batch()` does the same on a connection held with `with_connection`. SQLite and
+MySQL run the statements one after the other in a transaction: the same meaning, without the gain. A text of several
+statements (a `;`) cannot be one statement of a batch.
+
 ## Errors
 
 Every failure is a `db_error` (an `io_exception`): `sqlstate` (five characters; PostgreSQL and MySQL send it, SQLite's is worked
@@ -153,7 +172,7 @@ Subclasses: `db_connection_lost` (the connection is gone; the pool discards it),
 caller noticing), `acquire_timeout` (30 s; 0 = forever), `on_connect { c -> }` (session setup), `set_clock` (tests).
 
 * Connections are opened when needed, never beyond `max_open`; a failed open frees its place.
-* When all are in use the caller **waits in order of arrival** (a ticket queue; a caller that gave up is skipped) and gets
+* When all are in use the caller **waits in order of arrival** (asleep, and handed the connection that comes back; a caller that gave up is skipped) and gets
   a `db_pool_error` after `acquire_timeout`.
 * A connection that fails, closes, was left in a transaction or with a half-read result is closed, not reused.
 * `stats()`: open, in use, idle, waiting, handed out, waited (count and total / longest ms), timeouts, opened, and why connections
@@ -161,7 +180,7 @@ caller noticing), `acquire_timeout` (30 s; 0 = forever), `on_connect { c -> }` (
 * `prune()` closes idle connections that have expired; `close()` closes idle ones at once and the rest as they come back.
 
 Limits: no thread of its own, so idle time and lifetime are looked at when a connection is taken or given back (call `prune()`
-from a timer if the pool sits idle); waiting callers poll, so very many waiting threads cost a little CPU; a statement is never
+from a timer if the pool sits idle); a statement is never
 retried automatically; a `db_lease` is for one thread at a time.
 
 ## Timeouts and cancellation
@@ -178,7 +197,7 @@ itself: `tcp_socket.connect` has no timeout.
 
 Protocol 3.0. Startup, `SSLRequest` (bytes after the one-byte answer are refused: CVE-2021-23222), logins cleartext, md5 and
 SCRAM-SHA-256 (the client checks the server's signature and refuses a server nonce that does not continue its own or an
-absurd iteration count). Statements without values go in the simple protocol (several statements per text are fine); with values in
+absurd iteration count). Statements without values go in the simple protocol (several statements per text are fine) unless they read or change rows (select, with, insert, update, delete, values) and hold no `;`; those, and every statement with values, in
 the extended protocol, with the prepared statement kept in a cache, so the second run is one round trip. Parameters travel as text (bytea as raw bytes); results come in the **binary** format
 for every type `pg_types.binary_ok` lists and in text for the rest. Notices are kept (`notices()`), `LISTEN` / `NOTIFY`
 (`listen`, `unlisten`, `notify`, `take_notifications`, `wait_for_notification(ms)`), `COPY ... FROM STDIN` (`copy_in`) and

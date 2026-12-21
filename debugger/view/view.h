@@ -47,8 +47,9 @@
 // PageUp and PageDown scroll the sdb box back and forth; Ctrl+L draws the
 // screen again; Ctrl+D on an empty line is `quit`.
 //
-// Linux and other POSIX systems for now (termios); on Windows sdb uses the
-// plain view.
+// On every system: a POSIX terminal (termios), and the Windows console
+// (Windows Terminal, and the console window of Windows 10 and later). The
+// terminal of Git Bash is a pipe to Windows programs: sdb is plain there.
 //
 
 #ifndef SHARP_DEBUGGER_VIEW_H
@@ -58,7 +59,11 @@
 
 struct debug_session;
 
-/** can the full view be used here: both ends a terminal, and room for the boxes? `why` says why not */
+/**
+ * Can the full view be used here: both ends a terminal, and room for the boxes?
+ * `why` says why not when sdb is on a terminal, where a person reads it (the
+ * terminal is too small, say); it stays empty when sdb is on a pipe or a file.
+ */
 bool view_can_be_full(string &why);
 
 /** take the terminal: from now on the view is the full one. `session` is what the right-hand boxes are drawn from */

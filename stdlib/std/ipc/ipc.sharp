@@ -352,7 +352,7 @@ class ipc_host {
     def serve() {
         start();
         if(pretend != null) { return; }
-        while(running) { thread.sleep_real(50); }
+        while(running) { std.io.fiber#waiter.sleep_os_thread(50); }
     }
 
     def stop() {
@@ -367,7 +367,7 @@ class ipc_host {
         lock(guard) {
             for(i : long = 0; i < lines.size(); i++) { lines.at(i).close(); }
         }
-        thread.sleep_real(150);                  // (the accept loop looks every 100 ms)
+        std.io.fiber#waiter.sleep_os_thread(150);                  // (the accept loop looks every 100 ms)
         socket_system.close(listener);
         ipc_system.remove_file(path);
         ipc_system.release(claimed);
@@ -867,7 +867,7 @@ class ipc_pool : ipc_link {
                 worker.end();
                 throw new ipc_exception("std.ipc: a worker of `" + service + "` did not start (what it printed is above)");
             }
-            thread.sleep_real(5);
+            std.io.fiber#waiter.sleep_os_thread(5);
             waited = waited + 5;
         }
         return worker;
@@ -882,7 +882,7 @@ class ipc_pool : ipc_link {
                     if(!one.busy) { one.busy = true; return one; }
                 }
             }
-            thread.sleep_micros(100);
+            std.io.fiber#waiter.sleep_os_thread(0.1);
         }
     }
 
@@ -960,7 +960,7 @@ class ipc_workers {
         host.listen_at(file);
         waited : long = 0;
         while(host.is_running() && !host.has_lost_parent(waited)) {
-            thread.sleep_real(20);
+            std.io.fiber#waiter.sleep_os_thread(20);
             waited = waited + 20;
         }
         host.stop();

@@ -136,7 +136,12 @@ def operation_value(g: generator, e: bound_binary, left_value: long, right_value
     decimals : long = e.operands == OPERANDS_DECIMAL;
     if(compare > 0) {
         if(decimals == 1) { g.b.binary(IR_DECIMAL_COMPARE, compare, target, left, right); }
-        else { g.b.binary(IR_INT_COMPARE, compare, target, left, right); }
+        else {
+            made := g.b.binary(IR_INT_COMPARE, compare, target, left, right);
+            // two 32-bit numbers: the optimizer may rely on it (an `i < n` of an `int` counter and an `int` bound
+            // cannot be passed by a step of 1: passes/control/int_counters.sharp)
+            if(narrowing_of(e.left.type) == NARROW_I32 && narrowing_of(e.right.type) == NARROW_I32) { made.detail = NARROW_I32; }
+        }
     } else {
         arithmetic : long = arithmetic_of(operation);
         if(arithmetic == 0) { g.stop("the operator of this expression", e.unit, e.node); }

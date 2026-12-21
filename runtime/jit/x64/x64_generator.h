@@ -264,11 +264,10 @@ private:
         Int fieldsInRcx = -1;           // rcx holds where the fields of this slot's object start: the object + 16 (not null)
         Int indexInRcx = -1;            // rcx holds the number of this slot (an index)
         Int objectInRdx = -1;           // rdx holds the object of this slot (maybe null)
-        Int elementsInRdx = -1;         // rdx holds where the elements of this slot's array start: the array + 16 (not null)
-        Int checkedArray = -1;          // this array, at the index in rcx, was checked: the index is inside it
+        Int checkedArray = -1;          // this array, at the index in rcx, was checked: the index is inside it (the array itself is in rax, not null)
 
         bool knows_anything() const {
-            return objectInRax >= 0 || fieldsInRcx >= 0 || indexInRcx >= 0 || objectInRdx >= 0 || elementsInRdx >= 0;
+            return objectInRax >= 0 || fieldsInRcx >= 0 || indexInRcx >= 0 || objectInRdx >= 0;
         }
     };
     register_facts known;                       // what is known right now
@@ -293,7 +292,9 @@ private:
     void emit_rebuild_stubs();
     asmjit::x86::Gp object_of_slot(Int slot, bool mustNotBeNull);
     asmjit::x86::Gp fields_of_slot(Int slot);
-    void element_ready(Int array, Int index);
+    // the register that holds the array, and in `indexRegister` the one that holds the index (the index's own home when
+    // the element is proven and it has one, else rcx): the element is [array + index * size + OBJECT_ELEMENTS_OFFSET]
+    asmjit::x86::Gp element_ready(Int array, Int index, asmjit::x86::Gp &indexRegister);
     // the slot forms of objects and arrays, written to use and keep what is known (opcode/tracked_slot_forms.cpp)
     void tracked_field_read();              // getf_s
     void tracked_field_write();             // putf_s
@@ -303,7 +304,7 @@ private:
     void tracked_object_copy(Int to, Int from);   // movobj_s, returnobj_s
     void verify_object(const asmjit::x86::Gp &reg, Int slot);
     void verify_fields(Int slot);
-    void verify_elements(Int array, bool alsoTheIndex);
+    void verify_elements(Int array, const asmjit::x86::Gp &base);
     void verify_index(Int slot);
 
     // ---- VM registers (x64_generator.cpp) ----
@@ -336,6 +337,14 @@ private:
     int wholeHomeCount = 0;
     Int decimalHomes[DECIMAL_HOME_COUNT];   // the slots in xmm2 .. xmm5 (.. xmm11 where there are ten)
     int decimalHomeCount = 0;
+    // [REF-HOMES] the arrays a loop reads and writes: the address of an array a slot holds stays in a CPU register (the
+    // registers after the whole numbers' in the same list). It is a COPY: the slot in memory is always right, and every
+    // store the compiled code makes to a slot's object (store_object) writes the copy too. See "ADDRESSES IN CPU REGISTERS".
+    Int refHomes[MOST_WHOLE_HOMES];
+    int refHomeCount = 0;
+    int ref_home(Int slot);                 // which one, -1: none
+    asmjit::x86::Gp ref_home_register(int home);
+    void store_object(Int slot, const asmjit::x86::Gp &from);   // the slot's object in memory, and its home when it has one
     void pick_slot_homes();                 // which slots, from the bytecode
     int whole_home(Int slot);               // which home (0 .. 3), -1: none
     int decimal_home(Int slot);

@@ -497,6 +497,37 @@ interface db_cursor {
     def outcome() : db_outcome;
 }
 
+/** the values of one row that is held (a list cannot hold arrays themselves) */
+class db_held_row {
+    values : db_value[];
+    db_held_row(values: db_value[]) { self->values = values; }
+}
+
+/** a result that was read whole already (a statement of a batch): its rows are handed out from memory */
+class db_held_cursor : db_cursor {
+    private names : db_column[];
+    private rows : list<db_held_row>;
+    private at : long = 0;
+    private result : db_outcome;
+
+    db_held_cursor(names: db_column[], rows: list<db_held_row>, result: db_outcome) {
+        self->names = names;
+        self->rows = rows;
+        self->result = result;
+    }
+
+    override def columns() : db_column[] { return names; }
+
+    override def fetch() : db_value[]? {
+        if(at >= rows.size()) { return null; }
+        at++;
+        return rows.at(at - 1).values;
+    }
+
+    override def close() { at = rows.size(); }
+    override def outcome() : db_outcome { return result; }
+}
+
 /**
  * A RESULT BEING READ, row by row. The rows of a network database are not held: they are read off the connection as
  * next() asks, and the connection is busy until the result has been read to its end or close() is called (a pool

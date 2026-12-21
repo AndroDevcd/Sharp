@@ -35,13 +35,13 @@ emit_result X64Generator::emit_objects() {
         case Opcode::MOVN:      // ptr = ptr->o->byte_address(b)
             load_object_or_throw();
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
-            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + raw)));     // the reference field at byte b
+            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_FIELDS_OFFSET + raw)));     // the reference field at byte b
             return emitted;
         case Opcode::MOVND:     // ptr = ptr->o->slot_address(regs[a])
             load_object_or_throw();
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
             load_vm_register(rcx, single);
-            a.lea(PTR, x86::qword_ptr(rax, rcx, 3, OBJECT_DATA_OFFSET));
+            a.lea(PTR, x86::qword_ptr(rax, rcx, 3, OBJECT_ELEMENTS_OFFSET));
             return emitted;
         case Opcode::POPOBJ_2:  // ptr = &pop_stack_object
             a.lea(PTR, stack_object());
@@ -75,7 +75,7 @@ emit_result X64Generator::emit_objects() {
         case Opcode::POPL:      // (fp+a)->obj = pop
             a.mov(rax, stack_object());
             pop_stack_slot();
-            a.mov(local_object(single), rax);
+            store_object(single, rax);
             return emitted;
         case Opcode::POPOBJ: {  // *ptr = pop   (ptr must not be null)
             a.test(PTR, PTR);
@@ -104,11 +104,11 @@ emit_result X64Generator::emit_objects() {
         }
         case Opcode::SMOVR_3:   // (fp+a)->obj = *ptr
             load_object_or_null();
-            a.mov(local_object(single), rax);
+            store_object(single, rax);
             return emitted;
         case Opcode::RETURNOBJ: // fp->obj = *ptr
             load_object_or_null();
-            a.mov(local_object(0), rax);
+            store_object(0, rax);
             return emitted;
         case Opcode::DEL:       // *ptr = null
             a.mov(x86::qword_ptr(PTR), 0);

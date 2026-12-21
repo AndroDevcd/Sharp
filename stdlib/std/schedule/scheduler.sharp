@@ -515,7 +515,7 @@ class scheduler {
         deadline : long = nano_time() + wait_ms * 1000000;
         while(running_total() > 0) {
             if(nano_time() >= deadline) { return false; }
-            thread.sleep_real(5);
+            std.io.fiber#waiter.sleep_os_thread(5);
         }
         return true;
     }

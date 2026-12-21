@@ -194,21 +194,28 @@ struct object_heap;
  *      o->element<int8_t>(i)          element i, typed - for loops over one known type
  *      o->text()                      the bytes of an _int8[] as a std::string_view
  *
- * Every cast to the data is in ONE place, data().
+ * Every cast to the data is in ONE place: fields_data(), elements_data() and data() (the three of them, below).
  *
  * The interpreter's and the JITs' hot paths reach the header by the offsets of object_layout
  * (OBJECT_DATA_OFFSET, OBJECT_COUNT_OFFSET ...): named, never numbers.
  *
- * THE LAYOUT: a 16-byte header, and the object's own data right behind it - the same for every
- * kind of object. There is no pointer to the data: it is always at +16.
+* THE LAYOUT: an 8-byte header for an object that has FIELDS (a class instance, the statics of a
+ * class), and 16 bytes for an object that has a COUNT of its own (an array, a string). The data is
+ * right behind the header; there is no pointer to it.
  *
- *      +0   bits         one 64-bit word (the table below)
- *      +8   count        slots, elements or bytes: length()
- *      +12  hash_value   the identity hash, made the first time it is asked for - for a string the
- *                        hash of its text, kept once worked out (0: not yet)
- *      +16  the data     the slots of an instance or statics, the references of an object array,
- *                        the numbers of a number array - all in the same block of the heap
- *                        (memory/heap.h)
+ *      instance, statics     +0   bits         one 64-bit word (the table below)
+ *                            +8   the fields   their number is the class's (instanceWords, staticWords)
+ *
+ *      array, string         +0   bits         the same word
+ *                            +8   count        elements or bytes: length()
+ *                            +12  hash_value   a string's text hash, kept once worked out (0: not yet);
+ *                                              an array's identity hash, made when it is asked for
+ *                            +16  the elements the references of an object array, the numbers of a number
+ *                                              array, the bytes of a string
+ *
+ *      "has a count of its own" is the kind (is_sized(): bits 28 and 29 of the word say "an array or a
+ *      string" - the numbers of object_kind, which sizeof_into_eax in the x64 JIT reads the same way).
+ *      The one block of the heap (memory/heap.h) holds the header and the data, for an object of any size.
  *
  *      the bits of `bits`, from the lowest:
  *       0-23   the class id                  class_id()
@@ -220,22 +227,29 @@ struct object_heap;
  *                                            it is a bit of the page - heap_page::mark in heap.h)
  *      35      remembered                    is_remembered()
  *      36      has a lock                    has_lock()
- *      37-63   spare
+ *      37-63   the identity hash             an instance's or statics' (27 bits, 0: not made yet); an
+ *                                            array and a string keep theirs in hash_value
  *
- * The collector's bits (32-36) may be set by two threads at once on the same object (one
- * remembers it while another gives it a lock), so they are set and cleared with ONE atomic
- * instruction on the whole word - never read, changed and written back.
+ * The collector's bits (32-36) and the identity hash (37-63) are in the same word, and the collector's may
+ * be set by two threads at once on the same object (one remembers it while another gives it a lock), so
+ * they are set and cleared with ONE atomic instruction on the whole word - never read, changed and written
+ * back; the identity hash is written with one compare-and-swap from 0, which keeps every other bit.
  *
  *      C++ comparison: a C++ object with a vtable pointer is a header + its fields too; here the
  *      header is two words and says what the data is.
  */
 // (8: the data right behind the header holds 8-byte numbers, also on a 32-bit CPU)
+struct sized_object;
+
+/** the words of fields of an instance, and of the statics, of every class by its id: work_out_object_sizes() (heap.cpp) */
+extern const uint32_t *class_instance_words;
+extern const uint32_t *class_static_words;
+
 struct alignas(8) sharp_object {
 private:
     uint64_t bits;
-    uint32_t count;
-    uint32_t hash_value;
 
+    friend struct sized_object;
     friend struct object_layout;
     friend struct object_heap;
 
@@ -250,6 +264,11 @@ private:
     static constexpr uint64_t GENERATION_BITS = (uint64_t) 0x3 << COLLECTOR_SHIFT;
     static constexpr uint64_t REMEMBERED_BIT = (uint64_t) 1 << 35;
     static constexpr uint64_t LOCK_BIT = (uint64_t) 1 << 36;
+    // the identity hash of an instance or statics: the rest of the word
+    static constexpr int IDENTITY_HASH_SHIFT = 37;
+    static constexpr uint64_t IDENTITY_HASH_BITS = ((uint64_t) 1 << 27) - 1;
+    // "an array or a string": kinds 1, 2 and 3 have bit 28 or bit 29 set; instance (0) and statics (4) have neither
+    static constexpr uint64_t SIZED_KINDS = (uint64_t) 3 << KIND_SHIFT;
     // THE GENERATIONS (tracing_collector.h, GENERATIONS), two bits:
     //   YOUNG      made since the last collection. Freed by the next collection of any kind when
     //              nothing refers to it any more.
@@ -261,8 +280,17 @@ private:
     // Each comes from the one before it by setting bits, never clearing one: an atomic OR.
     static constexpr uint64_t YOUNG = 0, OLD = 1, PERMANENT = 3;
 
-    /** THE one cast to the data: the slots or the elements, right behind the header */
-    OBJECT_ACCESSOR char* data() const { return (char*) this + sizeof(sharp_object); }
+    /**
+     * THE casts to the data. An accessor that knows what it deals with says so and costs one load, like a field read by
+     * hand: the FIELDS of an instance or statics are right behind the 8-byte header, the ELEMENTS of an array or the
+     * bytes of a string behind the 16-byte one. data() is for the code that cannot know (it looks at the kind: one more
+     * load) - the collector's walks over any object, `movn` on any object.
+     */
+    static constexpr size_t FIELDS_AT = 8;
+    static constexpr size_t ELEMENTS_AT = 16;
+    OBJECT_ACCESSOR char* fields_data() const { return (char*) this + FIELDS_AT; }
+    OBJECT_ACCESSOR char* elements_data() const { return (char*) this + ELEMENTS_AT; }
+    OBJECT_ACCESSOR char* data() const { return (char*) this + header_bytes(); }
 
     // (a plain read: the class, element type and kind never change after the object is made, and
     // a collector bit read while another thread sets one is what it was a moment before or after -
@@ -286,7 +314,7 @@ private:
     // the field at byte `offset` of an instance or statics, read as a reference (`reference`) or as a number
     void check_field(const char *accessor, Int offset, bool reference) const {
         if(!has_fields()) { object_check_failed(this, accessor, "not an instance or statics", offset); return; }
-        if(offset < 0 || offset >= (Int) count * 8) { object_check_failed(this, accessor, "offset out of range", offset); return; }
+        if(offset < 0 || offset >= (Int) length() * 8) { object_check_failed(this, accessor, "offset out of range", offset); return; }
         const bool *numbers = number_slots_of(this);
         bool isNumber = numbers != nullptr && numbers[offset >> 3];
         if(isNumber == reference)
@@ -299,6 +327,11 @@ private:
 
 public:
     // ---- what it is
+
+    /** an array or a string: it has a count and a hash word of its own (+8, +12) and its data at +16 */
+    OBJECT_ACCESSOR bool is_sized() const { return (read_bits() & SIZED_KINDS) != 0; }
+    /** the bytes in front of the data: 8 for an instance or statics, 16 for an array or a string */
+    OBJECT_ACCESSOR size_t header_bytes() const { return is_sized() ? 16 : 8; }
 
     OBJECT_ACCESSOR object_kind kind() const { return (object_kind)((read_bits() >> KIND_SHIFT) & KIND_BITS); }
     OBJECT_ACCESSOR bool is_instance() const { return kind() == object_kind::instance; }
@@ -330,11 +363,13 @@ public:
     /** a number array of one byte per element - _int8[] or _uint8[]: the characters of a text */
     OBJECT_ACCESSOR bool holds_bytes() const { int t = type_bits(); return t == type_int8 || t == type_uint8; }
 
-    /** slots, elements or bytes */
-    OBJECT_ACCESSOR uint32_t length() const { return count; }
+    /** slots, elements or bytes: an array's or a string's from its header, an instance's from its class */
+    OBJECT_ACCESSOR uint32_t length() const;
+    /** the count of an ARRAY or a STRING (not of an instance): one load, for the code that knows what it has */
+    OBJECT_ACCESSOR uint32_t array_length() const;
     /** how many bytes the slots or the elements take */
     OBJECT_ACCESSOR size_t data_bytes() const {
-        return (size_t) count * (holds_numbers() ? (size_t) element_size(type_bits()) : sizeof(object));
+        return (size_t) length() * (holds_numbers() ? (size_t) element_size(type_bits()) : sizeof(object));
     }
 
     /**
@@ -342,11 +377,8 @@ public:
      * been worked out (interrupts/text_bytes.cpp): a string never changes, so it is worked out once.
      * 0: not worked out yet - a text whose hash is 0 is simply worked out again each time.
      */
-    OBJECT_ACCESSOR uint32_t kept_hash() const { return __atomic_load_n(&hash_value, __ATOMIC_RELAXED); }
-    OBJECT_ACCESSOR void keep_hash(uint32_t hash) {
-        OBJECT_CHECK(is_string(), "only a string keeps the hash of its text", 0);
-        __atomic_store_n(&hash_value, hash, __ATOMIC_RELAXED);
-    }
+    OBJECT_ACCESSOR uint32_t kept_hash() const;
+    OBJECT_ACCESSOR void keep_hash(uint32_t hash);
 
     /**
      * A number for this object that never changes and is never 0 (what a hash map of objects by
@@ -363,12 +395,12 @@ public:
     /** the address of the reference field at `offset` (task->ptr, copy_object); offset == length() * 8 is the end */
     OBJECT_ACCESSOR object* field_ref(Int offset) const {
         OBJECT_CHECK(has_fields(), "not an instance or statics", offset);
-        OBJECT_CHECK(offset >= 0 && offset <= (Int) count * 8 && (offset & 7) == 0, "offset out of range", offset);
-        return (object*) ((uint8_t*) data() + offset);
+        OBJECT_CHECK(offset >= 0 && offset <= (Int) length() * 8 && (offset & 7) == 0, "offset out of range", offset);
+        return (object*) ((uint8_t*) fields_data() + offset);
     }
     OBJECT_ACCESSOR sharp_object* ref_field(Int offset) const {
         OBJECT_CHECK_FIELD(offset, true);
-        return ((object*) ((uint8_t*) data() + offset))->o;
+        return ((object*) ((uint8_t*) fields_data() + offset))->o;
     }
     /** stores a reference into the field at `offset`, and tells the collector (THE WRITE BARRIER, below) */
     inline void set_ref_field(Int offset, sharp_object *value);
@@ -376,17 +408,17 @@ public:
     /** the 8-byte number field (FK_CELL) at `offset` as a whole cell: for code that moves it without knowing its kind */
     OBJECT_ACCESSOR vm_cell& cell_field(Int offset) const {
         OBJECT_CHECK_FIELD(offset, false);
-        return *(vm_cell*) ((uint8_t*) data() + offset);
+        return *(vm_cell*) ((uint8_t*) fields_data() + offset);
     }
     /** the number field at `offset` of kind `kind`, as the VM keeps a number: a whole one widened, a cell as it is */
     OBJECT_ACCESSOR vm_cell get_field(Int offset, int kind) const {
         OBJECT_CHECK_FIELD(offset, false);
-        return load_field((uint8_t*) data() + offset, kind);
+        return load_field((uint8_t*) fields_data() + offset, kind);
     }
     /** store a VM number into the number field at `offset`: cut to the kind's size, a cell as it is */
     OBJECT_ACCESSOR void put_field(Int offset, int kind, vm_cell value) {
         OBJECT_CHECK_FIELD(offset, false);
-        store_field((uint8_t*) data() + offset, kind, value);
+        store_field((uint8_t*) fields_data() + offset, kind, value);
     }
     OBJECT_ACCESSOR int64_t whole_field_at(Int offset, int kind) const { return get_field(offset, kind).i; }
     OBJECT_ACCESSOR void set_whole_field_at(Int offset, int kind, int64_t value) {
@@ -400,16 +432,16 @@ public:
 
     OBJECT_ACCESSOR sharp_object* object_at(Int i) const {
         OBJECT_CHECK(is_object_array(), "not an object array", i);
-        OBJECT_CHECK(i >= 0 && i < (Int) count, "index out of range", i);
-        return ((object*) data())[i].o;
+        OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
+        return ((object*) elements_data())[i].o;
     }
     /** stores a reference into element i, and tells the collector (THE WRITE BARRIER, below) */
     inline void set_object_at(Int i, sharp_object *value);
     /** the address of element i: i == length() is the end */
     OBJECT_ACCESSOR object* slot_at(Int i) const {
         OBJECT_CHECK(is_object_array(), "not an object array", i);
-        OBJECT_CHECK(i >= 0 && i <= (Int) count, "index out of range", i);
-        return (object*) data() + i;
+        OBJECT_CHECK(i >= 0 && i <= (Int) length(), "index out of range", i);
+        return (object*) elements_data() + i;
     }
 
     /**
@@ -433,28 +465,28 @@ public:
     /** element i as a whole number, whatever the element type (a decimal is cut toward zero) */
     OBJECT_ACCESSOR int64_t whole_at(Int i) const {
         OBJECT_CHECK(holds_numbers(), "not a number array", i);
-        OBJECT_CHECK(i >= 0 && i < (Int) count, "index out of range", i);
+        OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
         switch(type_bits()) {
-            case type_int8:   return ((int8_t*) data())[i];
-            case type_uint8:  return ((uint8_t*) data())[i];
-            case type_int16:  return ((int16_t*) data())[i];
-            case type_uint16: return ((uint16_t*) data())[i];
-            case type_int32:  return ((int32_t*) data())[i];
-            case type_uint32: return ((uint32_t*) data())[i];
-            case type_var:    return decimal_to_integer(((double*) data())[i]);
-            default:          return ((int64_t*) data())[i];
+            case type_int8:   return ((int8_t*) elements_data())[i];
+            case type_uint8:  return ((uint8_t*) elements_data())[i];
+            case type_int16:  return ((int16_t*) elements_data())[i];
+            case type_uint16: return ((uint16_t*) elements_data())[i];
+            case type_int32:  return ((int32_t*) elements_data())[i];
+            case type_uint32: return ((uint32_t*) elements_data())[i];
+            case type_var:    return decimal_to_integer(((double*) elements_data())[i]);
+            default:          return ((int64_t*) elements_data())[i];
         }
     }
     /** stores `value` cut to the element size, like a store from bytecode does */
     OBJECT_ACCESSOR void set_whole_at(Int i, int64_t value) {
         OBJECT_CHECK(holds_numbers(), "not a number array", i);
-        OBJECT_CHECK(i >= 0 && i < (Int) count, "index out of range", i);
+        OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
         switch(type_bits()) {
-            case type_int8: case type_uint8:   ((int8_t*) data())[i] = (int8_t) value; break;
-            case type_int16: case type_uint16: ((int16_t*) data())[i] = (int16_t) value; break;
-            case type_int32: case type_uint32: ((int32_t*) data())[i] = (int32_t) value; break;
-            case type_var:                     ((double*) data())[i] = (double) value; break;
-            default:                           ((int64_t*) data())[i] = value; break;
+            case type_int8: case type_uint8:   ((int8_t*) elements_data())[i] = (int8_t) value; break;
+            case type_int16: case type_uint16: ((int16_t*) elements_data())[i] = (int16_t) value; break;
+            case type_int32: case type_uint32: ((int32_t*) elements_data())[i] = (int32_t) value; break;
+            case type_var:                     ((double*) elements_data())[i] = (double) value; break;
+            default:                           ((int64_t*) elements_data())[i] = value; break;
         }
     }
     /** element i as a decimal, whatever the element type */
@@ -471,19 +503,19 @@ public:
     OBJECT_ACCESSOR T& element(Int i) const {
         OBJECT_CHECK(holds_numbers(), "not a number array", i);
         OBJECT_CHECK(sizeof(T) == (size_t) element_size(type_bits()), "T is not as big as one element", i);
-        OBJECT_CHECK(i >= 0 && i < (Int) count, "index out of range", i);
-        return ((T*) data())[i];
+        OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
+        return ((T*) elements_data())[i];
     }
     /** the first element of a number array: for memcpy, files, the native interface */
     template<class T>
     OBJECT_ACCESSOR T* elements() const {
         OBJECT_CHECK(holds_numbers(), "not a number array", 0);
-        return (T*) data();
+        return (T*) elements_data();
     }
     /** the text of a string, or the bytes of an _int8[] (or _uint8[]) as text */
     OBJECT_ACCESSOR std::string_view text() const {
         OBJECT_CHECK(holds_bytes() && holds_numbers(), "not a string or an _int8[]", 0);
-        return std::string_view(data(), count);
+        return std::string_view(elements_data(), array_length());
     }
 
     // ---- what the collector keeps in the header
@@ -506,8 +538,44 @@ public:
     OBJECT_ACCESSOR bool has_lock() const { return (read_bits() & LOCK_BIT) != 0; }
     OBJECT_ACCESSOR void note_lock() { set_bits(LOCK_BIT); }
 };
-static_assert(sizeof(sharp_object) == 16, "the header is 16 bytes on every machine; the data starts right behind it");
+static_assert(sizeof(sharp_object) == 8, "an instance's header is one word on every machine; its fields start right behind it");
 static_assert(__atomic_always_lock_free(sizeof(uint64_t), 0), "the collector's bits are set with one atomic instruction");
+static_assert((int) object_kind::instance == 0 && (int) object_kind::object_array == 1 && (int) object_kind::number_array == 2
+              && (int) object_kind::string == 3 && (int) object_kind::statics == 4,
+              "is_sized(): bits 28 and 29 of the kind are set for an array or a string, and for no other kind");
+
+/** an array or a string: the header word, then its count and a hash word - the data starts at +16 */
+struct alignas(8) sized_object : sharp_object {
+private:
+    uint32_t count;         // +8: elements or bytes
+    uint32_t hash_value;    // +12: a string's text hash, or an array's identity hash (0: not yet)
+
+    friend struct sharp_object;
+    friend struct object_layout;
+    friend struct object_heap;
+};
+static_assert(sizeof(sized_object) == 16, "the data of an array or a string starts at +16");
+
+OBJECT_ACCESSOR uint32_t sharp_object::array_length() const {
+    OBJECT_CHECK(is_sized(), "an instance has no count of its own: its length is its class's", 0);
+    return static_cast<const sized_object*>(this)->count;
+}
+
+OBJECT_ACCESSOR uint32_t sharp_object::length() const {
+    if(is_sized()) return static_cast<const sized_object*>(this)->count;
+    // an instance's or the statics' length is its class's: the same for every one of them
+    return (kind() == object_kind::statics ? class_static_words : class_instance_words)[class_id()];
+}
+
+OBJECT_ACCESSOR uint32_t sharp_object::kept_hash() const {
+    OBJECT_CHECK(is_sized(), "only a string keeps the hash of its text", 0);
+    return __atomic_load_n(&static_cast<const sized_object*>(this)->hash_value, __ATOMIC_RELAXED);
+}
+
+OBJECT_ACCESSOR void sharp_object::keep_hash(uint32_t hash) {
+    OBJECT_CHECK(is_string(), "only a string keeps the hash of its text", 0);
+    __atomic_store_n(&static_cast<sized_object*>(this)->hash_value, hash, __ATOMIC_RELAXED);
+}
 
 /*
  * THE OFFSETS THE MACHINE CODE AND THE INTERPRETER'S HOT PATHS USE
@@ -518,9 +586,14 @@ static_assert(__atomic_always_lock_free(sizeof(uint64_t), 0), "the collector's b
 struct object_layout {
     static constexpr int32_t class_word = (int32_t) offsetof(sharp_object, bits);
     static constexpr int32_t collector_word = (int32_t) offsetof(sharp_object, bits) + 4;
-    static constexpr int32_t count = (int32_t) offsetof(sharp_object, count);
-    static constexpr int32_t hash = (int32_t) offsetof(sharp_object, hash_value);
-    static constexpr int32_t data = (int32_t) sizeof(sharp_object);
+    static constexpr int32_t count = (int32_t) offsetof(sized_object, count);           // an array or a string only
+    static constexpr int32_t hash = (int32_t) offsetof(sized_object, hash_value);       // ... the same
+    static constexpr int32_t fields = (int32_t) sizeof(sharp_object);                    // an instance's or the statics' fields
+    static constexpr int32_t elements = (int32_t) sizeof(sized_object);                  // an array's elements, a string's bytes
+    static constexpr int32_t free_link = (int32_t) sizeof(sharp_object);                 // a free block's link to the next one
+    static constexpr uint64_t sized_kinds = sharp_object::SIZED_KINDS;
+    static_assert(fields == (int32_t) sharp_object::FIELDS_AT && elements == (int32_t) sharp_object::ELEMENTS_AT,
+                  "the accessors cast to the data at the offsets the machine code uses");
     static constexpr uint32_t class_bits = (uint32_t) sharp_object::CLASS_ID_BITS;
     static constexpr int element_type_shift = sharp_object::ELEMENT_TYPE_SHIFT;
     static constexpr uint32_t element_type_bits = (uint32_t) sharp_object::ELEMENT_TYPE_BITS;
@@ -529,11 +602,15 @@ struct object_layout {
     static constexpr uint32_t generation_bits = (uint32_t)(sharp_object::GENERATION_BITS >> 32);
     static constexpr uint32_t remembered_bit = (uint32_t)(sharp_object::REMEMBERED_BIT >> 32);
 };
-// where the data starts: slot i of an instance or object array is at +16 + 8 * i, element i of a
-// number array at +16 + its size * i
-constexpr int32_t OBJECT_DATA_OFFSET = object_layout::data;
-// length(): a 32-bit count
+// where the data starts - there are TWO places: the fields of an instance (and of the statics) at +8, the
+// elements of an array (and the bytes of a string) at +16: slot i of an object array is at +16 + 8 * i,
+// element i of a number array at +16 + its size * i. An instruction knows which it is dealing with.
+constexpr int32_t OBJECT_FIELDS_OFFSET = object_layout::fields;
+constexpr int32_t OBJECT_ELEMENTS_OFFSET = object_layout::elements;
+// length() of an array or a string: a 32-bit count (an instance has none: its length is its class's)
 constexpr int32_t OBJECT_COUNT_OFFSET = object_layout::count;
+// ... and "this object has a count": bits 28 and 29 of the class word (a 32-bit read of +0)
+constexpr uint32_t OBJECT_SIZED_KINDS_MASK = (uint32_t) object_layout::sized_kinds;
 // the 32-bit word whose low 24 bits are the class (class_id()) ...
 constexpr int32_t OBJECT_CLASS_OFFSET = object_layout::class_word;
 constexpr uint32_t OBJECT_CLASS_ID_MASK = object_layout::class_bits;
@@ -549,8 +626,7 @@ constexpr uint32_t OBJECT_KIND_MASK = object_layout::kind_bits;
 constexpr int32_t OBJECT_COLLECTOR_OFFSET = object_layout::collector_word;
 constexpr uint32_t OBJECT_GENERATION_BITS = object_layout::generation_bits;
 constexpr uint32_t OBJECT_REMEMBERED_BIT = object_layout::remembered_bit;
-constexpr int32_t OBJECT_HEADER_BYTES = (int32_t) sizeof(sharp_object);
-static_assert(OBJECT_DATA_OFFSET == OBJECT_HEADER_BYTES, "the data is right behind the header");
+static_assert(OBJECT_FIELDS_OFFSET == 8 && OBJECT_ELEMENTS_OFFSET == 16 && OBJECT_COUNT_OFFSET == 8 && object_layout::hash == 12, "the layout the JITs write by");
 
 /**
  * The data_type an object is of, as the language numbers it (std/reflect/data_type.sharp, the
@@ -684,7 +760,7 @@ inline void sharp_object::set_ref_field(Int offset, sharp_object *value) {
 }
 
 inline void sharp_object::set_object_at(Int i, sharp_object *value) {
-    OBJECT_CHECK(i < (Int) count, "index out of range", i);
+    OBJECT_CHECK(i < (Int) length(), "index out of range", i);
     object *slot = slot_at(i);
     slot->o = value;
     write_barrier(this, value, slot);
@@ -694,13 +770,30 @@ uint32_t next_identity_hash();                         // sharp_object.cpp
 
 inline uint32_t sharp_object::identity_hash() {
     OBJECT_CHECK(!is_string(), "a string keeps the hash of its text, not of its identity", 0);
-    uint32_t hash = __atomic_load_n(&hash_value, __ATOMIC_RELAXED);
+    if(is_sized()) {
+        // an array: the hash word, as it always was
+        uint32_t *at = &static_cast<sized_object*>(this)->hash_value;
+        uint32_t hash = __atomic_load_n(at, __ATOMIC_RELAXED);
+        if(hash != 0) return hash;
+        uint32_t expected = 0, made = next_identity_hash();
+        // two threads may ask at once: the first one's number is the object's
+        if(__atomic_compare_exchange_n(at, &expected, made, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return made;
+        return expected;
+    }
+    // an instance or statics: bits 37-63 of the header word, written once with a compare-and-swap that keeps every
+    // other bit (the collector sets its own with an atomic OR on the same word: a retry sees them)
+    uint64_t old = __atomic_load_n(&bits, __ATOMIC_RELAXED);
+    uint32_t hash = (uint32_t)((old >> IDENTITY_HASH_SHIFT) & IDENTITY_HASH_BITS);
     if(hash != 0) return hash;
-    uint32_t expected = 0, made = next_identity_hash();
-    // two threads may ask at once: the first one's number is the object's
-    if(__atomic_compare_exchange_n(&hash_value, &expected, made, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
-        return made;
-    return expected;
+    uint64_t made = next_identity_hash() & IDENTITY_HASH_BITS;
+    if(made == 0) made = 1;
+    while(true) {
+        if(__atomic_compare_exchange_n(&bits, &old, old | (made << IDENTITY_HASH_SHIFT), true, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            return (uint32_t) made;
+        // `old` is the word as it is now: a collector bit was set, or another thread made the hash first
+        hash = (uint32_t)((old >> IDENTITY_HASH_SHIFT) & IDENTITY_HASH_BITS);
+        if(hash != 0) return hash;
+    }
 }
 
 // (unsafe: counted, but never "out of memory" - for what the handling of an out of memory needs)

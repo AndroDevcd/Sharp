@@ -1,0 +1,293 @@
+mod suite.jit.optimizer_general;
+
+import ( std.testing, std.io )
+
+/**
+ * Four optimizations of -O, each of which must leave what a program can see as it was:
+ *
+ *   - algebraic simplification: `x - x`, `x ^ x`, `x & x`, `x | 0`, `x == x` ... (passes/values/immediates.sharp);
+ *   - a static that nothing changes is its number (passes/calls/constant_statics.sharp), and
+ *     `@unoptimized` on the field keeps it a field;
+ *   - tail recursion is a loop (passes/calls/tail_recursion.sharp): with -O a million levels do not run out of the stack
+ *     (without it a few hundred are the most; these tests use 300 so that they hold in both builds);
+ *   - loop unswitching: a test whose answer cannot change is made before the loop, not in it
+ *     (passes/control/loop_unswitching.sharp).
+ */
+
+// ---- algebraic simplification
+def identities(x: long, y: long) : long {
+    a : long = x - x;
+    b : long = x ^ x;
+    c : long = x & x;
+    d : long = x | x;
+    e : long = (x | 0) + (x ^ 0) + (x & -1) + (x << 0) + (x >> 0) + (0 | y) + (0 ^ y) + (-1 & y);
+    f : long = (x & 0) + (0 & y);
+    return a * 7 + b * 11 + c + d + e * 3 + f * 13;
+}
+
+def comparisons_with_itself(x: long) : long {
+    t : long = 0;
+    if(x == x) { t += 1; }
+    if(x <= x) { t += 2; }
+    if(x >= x) { t += 4; }
+    if(x != x) { t += 8; }
+    if(x < x) { t += 16; }
+    if(x > x) { t += 32; }
+    return t;
+}
+
+/** a decimal is not equal to itself when it is not a number: nothing here is simplified */
+def not_a_number_is_not_itself() : bool {
+    nothing := 0.0 / 0.0;
+    return nothing == nothing;
+}
+
+// ---- statics
+class limits {
+    static width : long = 80;
+    static ratio : double = 2.5;
+    static on : bool = true;
+    static counter : long = 0;
+    static never_written : long;
+    @unoptimized
+    static kept : long = 99;
+}
+
+/**
+ * A constructor that counts, and a global object made before `main`: the class's static part has not run
+ * when the object is made, so the constructor asks the compiler's own flag (`@static_init_flag`, 0 until
+ * the static part has run) and runs it. The flag is written once, with 1, and read before - it is not a constant.
+ */
+class counted {
+    static made : long = 0;
+    tag : long = 7;
+    counted() { made++; }
+}
+
+early_global : counted = new counted();
+
+def width_times(x: long) : long { return x * limits.width + limits.never_written; }
+def ratio_times(x: double) : double { return x * limits.ratio; }
+def when_on(x: long) : long { if(limits.on) { return x; } return 0 - x; }
+def bump() : long { limits.counter = limits.counter + 1; return limits.counter; }
+
+// ---- tail recursion
+def sum_to(n: long, total: long) : long {
+    if(n == 0) { return total; }
+    return sum_to(n - 1, total + n);
+}
+
+/** the new arguments read the old parameters: a and b trade places in every round */
+def trading(a: long, b: long, rounds: long) : long {
+    if(rounds == 0) { return a * 10 + b; }
+    return trading(b, a, rounds - 1);
+}
+
+def not_in_the_tail(n: long) : long {
+    if(n == 0) { return 0; }
+    return 1 + not_in_the_tail(n - 1);
+}
+
+def counted(n: long, hits: long) : long {
+    if(n <= 0) { return hits; }
+    if(n % 3 == 0) { return counted(n - 1, hits + 1); }
+    return counted(n - 1, hits);
+}
+
+def nothing_back(n: long, box: long[]) {
+    if(n == 0) { return; }
+    box[0] = box[0] + n;
+    nothing_back(n - 1, box);
+}
+
+// ---- unswitching
+def signed_sum(a: long[], flag: bool) : long {
+    s : long = 0;
+    for(i : long = 0; i < sizeof(a); i++) {
+        if(flag) { s += a[i]; } else { s -= a[i]; }
+    }
+    return s;
+}
+
+def odd_or_all(n: long, odd_only: bool) : long {
+    total : long = 0;
+    for(i : long = 0; i < n; i++) {
+        if(odd_only) {
+            if(i % 2 == 0) { continue; }
+        }
+        total += i;
+    }
+    return total;
+}
+
+def stops_at_once(n: long, stop: bool) : long {
+    count : long = 0;
+    for(i : long = 0; i < n; i++) {
+        if(stop) { break; }
+        count += 3;
+    }
+    return count;
+}
+
+/** the flag is written in the loop: it is not a test that can be made once */
+def flag_changes(n: long) : long {
+    flag : bool = true;
+    total : long = 0;
+    for(i : long = 0; i < n; i++) {
+        if(flag) { total += 1; } else { total += 100; }
+        if(i == 3) { flag = false; }
+    }
+    return total;
+}
+
+def two_tests(n: long, a: bool, b: bool) : long {
+    t : long = 0;
+    for(i : long = 0; i < n; i++) {
+        if(a) { t += 1; }
+        if(b) { t += 10; }
+        t += 100;
+    }
+    return t;
+}
+
+// ---- index strength
+def scaled_add(h: double[], w: double[], hb: long, row: long, x: double, n: long) {
+    for(j : long = 0; j < n; j++) { h[hb + j] += x * w[row + j]; }
+}
+
+/** the counter does not start at 0, and a start past the end runs no round at all (the sum `base + j` would wrap round) */
+def written_from(h: long[], offset: long, from: long, to: long) {
+    for(j : long = from; j < to; j++) { h[offset + j] = j + 100; }
+}
+
+def step_of_three(h: long[], offset: long, n: long) {
+    for(j : long = 0; j < n; j += 3) { h[offset + j] = 7; }
+}
+
+/** the counter is read by the body as well: it is counted as before */
+def position_and_counter(h: long[], offset: long, n: long) {
+    for(j : long = 0; j < n; j++) { h[offset + j] = j * 2; }
+}
+
+/** the counter is used after the loop */
+def where_it_stopped(h: long[], offset: long, n: long) : long {
+    j : long = 0;
+    while(j < n) { h[offset + j] = 5; j++; }
+    return j;
+}
+
+def tail_of(h: long[], n: long) : long {
+    total : long = 0;
+    for(j : long = 0; j < n; j++) { total += h[n - 1 - j]; }
+    return total;
+}
+
+def filled(count: long) : long[] {
+    made := new long[count];
+    for(i : long = 0; i < count; i++) { made[i] = i; }
+    return made;
+}
+
+tests "suite.jit.optimizer_general" {
+    test "x - x, x ^ x, x & x, x | 0 and the others" {
+        expect(identities(5, 15)).should_be(220);
+        expect(identities(0 - 5, 77)).should_be(608);
+    }
+    test "a number compared with itself" { expect(comparisons_with_itself(5)).should_be(7); }
+    test "not a number is not itself" { expect_false(not_a_number_is_not_itself()); }
+
+    test "statics that nothing writes are their numbers" {
+        expect(width_times(3)).named("a whole number").should_be(240);
+        expect(ratio_times(2.0)).named("a decimal").should_be(5.0);
+        expect(when_on(7)).named("a flag").should_be(7);
+    }
+    test "a static that is written stays a static" {
+        expect(bump()).should_be(1);
+        expect(bump()).should_be(2);
+    }
+    test "a static a constructor counts, with an object made before main" {
+        expect(early_global.tag).named("the global is used, so it is made").should_be(7);
+        expect(counted.made).should_be(1);
+    }
+    test "@unoptimized keeps the field a field" { expect(limits.kept).should_be(99); }
+
+    test "tail recursion" {
+        expect(sum_to(300, 0)).should_be(45150);
+        expect(counted(300, 0)).named("two calls, one of them in a branch").should_be(100);
+    }
+    test "the new arguments read the old parameters" {
+        expect(trading(3, 4, 300)).should_be(34);
+        expect(trading(3, 4, 301)).should_be(43);
+    }
+    test "a call that is not the last thing stays a call" { expect(not_in_the_tail(100)).should_be(100); }
+    test "a function that gives nothing back" {
+        box := new long[1];
+        nothing_back(300, box);
+        expect(box[0]).should_be(45150);
+    }
+
+    test "a test in a loop that cannot change is made once" {
+        data := new long[50];
+        for(i : long = 0; i < 50; i++) { data[i] = i * i; }
+        expect(signed_sum(data, true)).should_be(40425);
+        expect(signed_sum(data, false)).should_be(0 - 40425);
+        expect(signed_sum(new long[0], true)).named("no rounds").should_be(0);
+    }
+    test "a test with a continue or a break" {
+        expect(odd_or_all(100, true)).should_be(2500);
+        expect(odd_or_all(100, false)).should_be(4950);
+        expect(stops_at_once(10, true)).should_be(0);
+        expect(stops_at_once(10, false)).should_be(30);
+    }
+    test "a flag the loop changes" { expect(flag_changes(10)).should_be(604); }
+    test "two tests of one loop" {
+        expect(two_tests(5, true, false)).should_be(505);
+        expect(two_tests(5, true, true)).should_be(555);
+        expect(two_tests(5, false, false)).should_be(500);
+    }
+    test "positions stepped along" {
+        h := new double[10];
+        w := new double[10];
+        for(i : long = 0; i < 10; i++) { w[i] = i * 1.5; }
+        scaled_add(h, w, 2, 5, 2.0, 4);
+        expect(h[1]).named("before").should_be(0.0);
+        expect(h[2]).should_be(15.0);
+        expect(h[5]).should_be(24.0);
+        expect(h[6]).named("after").should_be(0.0);
+        scaled_add(h, w, 2, 5, 1.0, 4);
+        expect(h[3]).named("a second time adds").should_be(27.0);
+    }
+    test "a counter that starts late, steps by three, or has no round" {
+        a := new long[10];
+        written_from(a, 1, 2, 5);
+        expect(a[3]).should_be(102);
+        expect(a[5]).should_be(104);
+        expect(a[6]).should_be(0);
+        written_from(a, 6, 9223372036854775807, 3);
+        expect(a[6]).named("a start past the end: nothing").should_be(0);
+        written_from(a, 6, 4, 4);
+        expect(a[6]).named("start at the end: nothing").should_be(0);
+        b := new long[10];
+        step_of_three(b, 1, 7);
+        expect(b[1]).should_be(7);
+        expect(b[2]).should_be(0);
+        expect(b[4]).should_be(7);
+        expect(b[7]).should_be(7);
+    }
+    test "a counter the body reads, or the code after the loop does" {
+        a := new long[8];
+        position_and_counter(a, 2, 5);
+        expect(a[6]).should_be(8);
+        expect(where_it_stopped(a, 1, 4)).should_be(4);
+        expect(a[4]).should_be(5);
+        expect(tail_of(filled(6), 4)).named("a position that goes down").should_be(6);
+    }
+    test "a position past the end throws in the same round" {
+        a := new long[6];
+        thrown : bool = false;
+        try { written_from(a, 4, 0, 5); } catch(e: exception) { thrown = true; }
+        expect_true(thrown);
+        expect(a[4]).named("written before the throw").should_be(100);
+        expect(a[5]).should_be(101);
+    }
+}

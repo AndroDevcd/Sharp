@@ -18,50 +18,61 @@ using namespace asmjit;
 namespace x64jit {
 
 /**
- * Make a[i] ready: rcx = the index, rdx = the array's elements, and the index checked to be inside the
- * array (a null array goes to the null exception, an index outside it to the bounds exception). Nothing
- * is emitted when the last instruction left exactly that.
+ * Make a[i] ready: rcx = the index, and the index checked to be inside the array (a null array goes to the null
+ * exception, an index outside it to the bounds exception). The register that holds the array is given back - the
+ * array's own home when it has one ([REF-HOMES]: its address stays in a register while the function runs), else rax -
+ * and the element is at `[that + rcx * size + OBJECT_ELEMENTS_OFFSET]`: right behind the header, so nothing is worked out
+ * first. Nothing is emitted when the last instruction left exactly that.
  */
-void X64Generator::element_ready(Int array, Int index) {
-    const bool alreadyReady = known.checkedArray == array && known.elementsInRdx == array
-                              && known.indexInRcx == index;
+x86::Gp X64Generator::element_ready(Int array, Int index, x86::Gp &indexRegister) {
+    const int home = ref_home(array);
+    const x86::Gp base = home >= 0 ? ref_home_register(home) : rax;
+    const int indexHome = whole_home(index);
+    indexRegister = rcx;
+    const bool alreadyReady = known.checkedArray == array && known.indexInRcx == index
+                              && (home >= 0 || (known.objectInRax == array && known.raxObjectNotNull));
     if(alreadyReady) {
         if(tracking == 2) {
             verify_index(index);
-            verify_elements(array, true);
+            verify_elements(array, base);
         }
-        return;
+        if(indexHome >= 0) indexRegister = whole_home_register(indexHome);      // (rcx holds it too: the home always does)
+        return base;
     }
 
     // [PROVEN-ELEMENT] the compiler proved it: no null test, no length test. In check mode they are made, and a wrong
     // proof is a ud2 (a crash with a stack trace) instead of a wrong answer.
     if(is_proven_element()) {
         x86::Gp object = object_of_slot(array, false);
-        if(object.id() == rdx.id()) {
-            a.mov(rax, rdx);
-            object = rax;
+        if(home < 0 && object.id() == rdx.id()) a.mov(rax, rdx);
+        if(indexHome >= 0) {
+            // the index is in a register already: the element is addressed with it, and rcx is left alone
+            indexRegister = whole_home_register(indexHome);
+        } else if(known.indexInRcx != index) {
+            a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
         }
-        if(known.indexInRcx != index) a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
         if(unchecked_mode() == 2) {
-            a.test(rax, rax);
+            a.test(base, base);
             a.jz(factWasWrong);
-            a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
-            a.cmp(rcx, rdx);
+            a.mov(x86::edx, x86::dword_ptr(base, OBJECT_COUNT_OFFSET));
+            a.cmp(indexRegister, rdx);
             a.jae(factWasWrong);
+            known.objectInRdx = -1;             // (the test of the check mode reads the length through rdx)
         }
-        a.lea(rdx, x86::qword_ptr(rax, OBJECT_DATA_OFFSET));
-        known.objectInRax = array;
-        known.raxObjectNotNull = true;
-        known.fieldsInRcx = -1;
-        known.indexInRcx = index;
-        known.objectInRdx = -1;
-        known.elementsInRdx = array;
-        known.checkedArray = array;
-        return;
+        if(home < 0) {
+            known.objectInRax = array;
+            known.raxObjectNotNull = true;
+        }
+        if(indexHome < 0) {
+            known.fieldsInRcx = -1;
+            known.indexInRcx = index;
+            known.checkedArray = array;
+        }
+        return base;
     }
 
     x86::Gp object = object_of_slot(array, true);
-    if(object.id() == rdx.id()) {               // rdx is wanted for the elements: the object goes to rax
+    if(home < 0 && object.id() == rdx.id()) {   // the elements are reached through rax: the object goes there
         a.mov(rax, rdx);
         known.objectInRax = array;
         known.raxObjectNotNull = true;
@@ -73,18 +84,17 @@ void X64Generator::element_ready(Int array, Int index) {
         a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
     }
 
-    a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
+    a.mov(x86::edx, x86::dword_ptr(base, OBJECT_COUNT_OFFSET));
     a.cmp(rcx, rdx);                            // unsigned: a negative index is a huge one
     a.jae(request_slow_path(slow_bounds, pc));
     slowPaths.back().objectSlot = array;
 
-    a.lea(rdx, x86::qword_ptr(rax, OBJECT_DATA_OFFSET));   // where the elements start (no load: right behind the header)
-
+    // (no lea: the elements are right behind the header, so every access says `base + rcx * size + OBJECT_ELEMENTS_OFFSET`)
     known.fieldsInRcx = -1;
     known.indexInRcx = index;
-    known.objectInRdx = -1;
-    known.elementsInRdx = array;
+    known.objectInRdx = -1;                     // (the length went through rdx)
     known.checkedArray = array;
+    return base;
 }
 
 /** getf_s  d, s, field:   fp[d] = fp[s].obj.field */
@@ -117,11 +127,7 @@ void X64Generator::tracked_field_write() {
     x86::Gp number = slot_in_register(value, rdx);
     store_field(fields, (int32_t) fieldOffset, number, fieldKind);
 
-    if(valueGoesThroughRdx) {                   // what rdx held is gone
-        known.objectInRdx = -1;
-        known.elementsInRdx = -1;
-        known.checkedArray = -1;
-    }
+    if(valueGoesThroughRdx) known.objectInRdx = -1;     // what rdx held is gone
 }
 
 /** getobj_s  d, s, field:   fp[d].obj = fp[s].obj.field   (a reference field) */
@@ -130,10 +136,8 @@ void X64Generator::tracked_reference_field_read() {
     x86::Gp fields = fields_of_slot(object);
 
     a.mov(rdx, x86::qword_ptr(fields, (int32_t)(field * 8)));
-    a.mov(local_object(to), rdx);
+    store_object(to, rdx);
 
-    known.elementsInRdx = -1;
-    known.checkedArray = -1;
     slot_object_changed(to);                    // (to may be the slot the object came from: o = o.next)
     known.objectInRdx = to;                     // rdx now holds the new object of `to` (maybe null)
 }
@@ -142,11 +146,12 @@ void X64Generator::tracked_reference_field_read() {
 void X64Generator::tracked_element_read() {
     const Int to = triple1, array = triple2, index = triple3;
     const bool references = op == Opcode::AGETOBJ_S;
-    element_ready(array, index);
+    x86::Gp at = rcx;
+    const x86::Gp base = element_ready(array, index, at);
 
     if(references) {
-        a.mov(rax, x86::qword_ptr(rdx, rcx, 3));
-        a.mov(local_object(to), rax);
+        a.mov(rax, x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET));
+        store_object(to, rax);
         slot_object_changed(to);                // (if `to` was the array, its elements in rdx are old now)
         known.objectInRax = to;                 // rax holds the new object of `to` (maybe null)
         known.raxObjectNotNull = false;
@@ -156,18 +161,18 @@ void X64Generator::tracked_element_read() {
     if(op == Opcode::ALOAD64_S && decimal_home(to) >= 0) {
         // an element of a decimal array, straight into the slot's decimal home
         x86::Xmm home = decimal_home_register(decimal_home(to));
-        a.movsd(home, x86::qword_ptr(rdx, rcx, 3));
+        a.movsd(home, x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET));
         store_slot_decimal(to, home);
     } else {
         x86::Gp result = whole_result_register(to);
         switch(op) {
-            case Opcode::ALOAD8_S:   a.movsx(result, x86::byte_ptr(rdx, rcx)); break;
-            case Opcode::ALOADU8_S:  a.movzx(result.r32(), x86::byte_ptr(rdx, rcx)); break;
-            case Opcode::ALOAD16_S:  a.movsx(result, x86::word_ptr(rdx, rcx, 1)); break;
-            case Opcode::ALOADU16_S: a.movzx(result.r32(), x86::word_ptr(rdx, rcx, 1)); break;
-            case Opcode::ALOAD32_S:  a.movsxd(result, x86::dword_ptr(rdx, rcx, 2)); break;
-            case Opcode::ALOADU32_S: a.mov(result.r32(), x86::dword_ptr(rdx, rcx, 2)); break;
-            default:                 a.mov(result, x86::qword_ptr(rdx, rcx, 3)); break;
+            case Opcode::ALOAD8_S:   a.movsx(result, x86::byte_ptr(base, at, 0, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOADU8_S:  a.movzx(result.r32(), x86::byte_ptr(base, at, 0, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOAD16_S:  a.movsx(result, x86::word_ptr(base, at, 1, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOADU16_S: a.movzx(result.r32(), x86::word_ptr(base, at, 1, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOAD32_S:  a.movsxd(result, x86::dword_ptr(base, at, 2, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOADU32_S: a.mov(result.r32(), x86::dword_ptr(base, at, 2, OBJECT_ELEMENTS_OFFSET)); break;
+            default:                 a.mov(result, x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET)); break;
         }
         store_slot(to, result);
         if(result.id() == rax.id()) {
@@ -181,32 +186,30 @@ void X64Generator::tracked_element_read() {
 /** astore*_s a, i, v:   fp[a].obj[fp[i]] = fp[v] */
 void X64Generator::tracked_element_write() {
     const Int array = triple1, index = triple2, value = triple3;
-    element_ready(array, index);
+    x86::Gp at = rcx;
+    const x86::Gp base = element_ready(array, index, at);
 
     if(op == Opcode::ASTORE64_S && decimal_home(value) >= 0) {
         // a decimal that is at home in a register: from there, straight into the array
-        a.movsd(x86::qword_ptr(rdx, rcx, 3), decimal_home_register(decimal_home(value)));
+        a.movsd(x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET), decimal_home_register(decimal_home(value)));
         return;
     }
 
-    x86::Gp number = slot_in_register(value, rax);     // its home, or rax
+    x86::Gp number = slot_in_register(value, rdx);     // its home, or rdx (rax is the array)
     switch(op) {
-        case Opcode::ASTORE8_S:  a.mov(x86::byte_ptr(rdx, rcx), number.r8()); break;
-        case Opcode::ASTORE16_S: a.mov(x86::word_ptr(rdx, rcx, 1), number.r16()); break;
-        case Opcode::ASTORE32_S: a.mov(x86::dword_ptr(rdx, rcx, 2), number.r32()); break;
-        default:                 a.mov(x86::qword_ptr(rdx, rcx, 3), number); break;
+        case Opcode::ASTORE8_S:  a.mov(x86::byte_ptr(base, at, 0, OBJECT_ELEMENTS_OFFSET), number.r8()); break;
+        case Opcode::ASTORE16_S: a.mov(x86::word_ptr(base, at, 1, OBJECT_ELEMENTS_OFFSET), number.r16()); break;
+        case Opcode::ASTORE32_S: a.mov(x86::dword_ptr(base, at, 2, OBJECT_ELEMENTS_OFFSET), number.r32()); break;
+        default:                 a.mov(x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET), number); break;
     }
-    if(number.id() == rax.id()) {
-        known.objectInRax = -1;
-        known.raxObjectNotNull = false;
-    }
+    if(number.id() == rdx.id()) known.objectInRdx = -1;     // what rdx held is gone
 }
 
 /** movobj_s d, s  (fp[d].obj = fp[s].obj)  and  returnobj_s s  (the same into slot 0) */
 void X64Generator::tracked_object_copy(Int to, Int from) {
     if(known.objectInRdx == from) {
         if(tracking == 2) verify_object(rdx, from);
-        a.mov(local_object(to), rdx);
+        store_object(to, rdx);
         slot_object_changed(to);
         known.objectInRdx = to;
         return;
@@ -218,7 +221,7 @@ void X64Generator::tracked_object_copy(Int to, Int from) {
         known.objectInRax = from;
         known.raxObjectNotNull = false;
     }
-    a.mov(local_object(to), rax);
+    store_object(to, rax);
     const bool notNull = known.raxObjectNotNull;
     slot_object_changed(to);
     known.objectInRax = to;                     // rax holds the object of both slots now

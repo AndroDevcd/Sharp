@@ -1,0 +1,200 @@
+mod backend.optimizer.passes.control;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/**
+ * INT COUNTERS: a loop counter that cannot pass the end of an `int` is not cut to 32 bits
+ *
+ *      for(i : int = 0; i < 1000000000; i++) { ... }
+ *
+ * The step of a 32-bit counter is cut back to 32 bits as it is stored (passes/values/repeated_cuts.sharp
+ * keeps it to one cut):
+ *
+ *      int_immediate add %3, %0, 1             the counter + 1
+ *      convert narrow %3, %3 (as int)          cut to 32 bits
+ *      copy          %0, %3 (as int)           the counter again
+ *
+ * or, once copies are followed, `convert narrow %0, %3 (as int)` for the last two, or the same three on
+ * the counter itself (`add %0, %0, 1`, `convert narrow %0, %0`).
+ *
+ * Every other loop pass is written for the counter that is only `add %0, %0, 1` (the formula for a sum,
+ * a loop that does nothing, the range checks of an array): none of them sees a loop in this. And in the
+ * code that is run it is two instructions more in every round - an `int` loop took three times as long
+ * as the same loop on a `long`.
+ *
+ * Here the cut is taken out where it cannot change anything. The test of the loop says the counter is
+ * below a number that fits 32 bits when the step is made, so the step cannot pass the end:
+ *
+ *      i < K     (K a constant, at most 2147483647)         then  i + 1  fits
+ *      i <= K    (K at most 2147483646)
+ *      i > K     (K at least -2147483648, counting down)    then  i - 1  fits
+ *      i >= K    (K at least -2147483647)
+ *
+ * or, when K is not a constant but the test compares two 32-bit numbers (the generator says so in the
+ * compare's `detail`: `i < n` with an `int` n), the strict tests alone: i < n <= 2147483647 and i > n >= -2147483648.
+ * (`i <= n` may be the largest `int` itself, and `i + 1` is then no `int`.)
+ *
+ * Which makes the step `add %0, %0, 1` as for a `long`, and the passes after it see the same loop.
+ *
+ * WHAT HAS TO HOLD, for a loop whose header is only constants and the test `counter < bound`, as
+ * passes/control/dead_loops.sharp has it:
+ *
+ *  - the one place the loop writes the counter is this step: nothing else (a second step, a `break` value,
+ *    a nested loop's `i++` on the same slot) can have moved it since the test, so the test holds
+ *    when the step is made. The step is not in a loop inside this one, where it could be made many
+ *    times for one test;
+ *  - the loop does not write the bound. (A bound that is not a constant and not known to be 32 bits is not
+ *    looked at: it may be a `long` the counter would wrap before it reached, and no loop would end then);
+ *  - nothing reads the temporary the step goes through when the counter is stored again.
+ *
+ * A counter is a 32-bit number to begin with - what a program stored in it was cut as it was stored.
+ *
+ *      C++ comparison: none; LLVM does the same from the type's `nsw` flag (no signed wrap).
+ */
+def uncut_int_counters(analyses: function_analyses) : long {
+    code := analyses.code;
+    if(code.tries.size() > 0) { return 0; }
+    done : long = 0;
+    for(round : long = 0; round < 16; round++) {
+        if(!uncut_one_counter(analyses)) { return done; }
+        done++;
+    }
+    return done;
+}
+
+/** one loop's counter step loses its cut: 1 when one did */
+def uncut_one_counter(analyses: function_analyses) : bool {
+    code := analyses.code;
+    graph := analyses.graph();
+    forest := find_loops(graph);
+    if(forest.valid == 0) { return false; }
+    for(l : long = 0; l < forest.count; l++) {
+        if(!uncut_counter_of_loop(analyses, code, graph, forest, l)) { continue; }
+        analyses.changed();
+        return true;
+    }
+    return false;
+}
+
+const INT_MOST : long = 2147483647;
+const INT_LEAST : long = 0 - 2147483647 - 1;
+
+/** the counter step of loop `l` is made without a cut, if it can be: true when it was */
+def uncut_counter_of_loop(analyses: function_analyses, code: ir_function, graph: flow_graph, forest: loop_forest, l: long) : bool {
+    header : long = forest.headers.at(l);
+    // ---- the header: constants, then `counter <op> bound` and the jump that leaves
+    if(graph.ends[header] - graph.starts[header] < 2 || graph.jumps_to[header] < 0 || forest.has(l, graph.jumps_to[header])) { return false; }
+    leave_at : long = graph.ends[header] - 1;
+    leave := code.instructions.at(leave_at);
+    test := code.instructions.at(leave_at - 1);
+    if(leave.kind != IR_JUMP_UNLESS || test.kind != IR_INT_COMPARE || test.target != leave.first) { return false; }
+    up : bool = test.number == CMP_LT || test.number == CMP_LE;
+    if(!up && test.number != CMP_GT && test.number != CMP_GE) { return false; }
+    counter : long = test.first;
+    bound : long = test.second;
+    if(counter < 0 || bound < 0 || counter == bound || counter == test.target) { return false; }
+    if(code.slot_kinds.at(counter) != SLOT_INT || code.slot_kinds.at(bound) != SLOT_INT) { return false; }
+    known : bool = false;
+    limit : long = 0;
+    both_32 : bool = test.detail == NARROW_I32;
+    for(i : long = graph.starts[header]; i < leave_at - 1; i++) {
+        at := code.instructions.at(i);
+        if(at.kind == IR_LABEL || at.kind == IR_LINE || at.kind == IR_NOP) { continue; }
+        if(at.kind != IR_INT_CONSTANT || at.target == counter || at.target < 0) { return false; }
+        if(at.target == bound) { known = true; limit = at.number; }
+    }
+    if(known) {
+        // (the test passes with the counter on this side of the limit, and one step then stays inside 32 bits)
+        if(test.number == CMP_LT && limit > INT_MOST) { return false; }
+        if(test.number == CMP_LE && limit >= INT_MOST) { return false; }
+        if(test.number == CMP_GT && limit < INT_LEAST) { return false; }
+        if(test.number == CMP_GE && limit <= INT_LEAST) { return false; }
+    } else {
+        // a bound of 32 bits, a number the loop does not write: the strict tests keep the step inside it
+        if(!both_32 || bound == test.target || (test.number != CMP_LT && test.number != CMP_GT)) { return false; }
+    }
+
+    // ---- the loop: the one step of the counter, and nothing else that writes it or the bound
+    step_at : long = 0 - 1;
+    step_block : long = 0 - 1;
+    for(m : long = 0; m < forest.size(l); m++) {
+        b : long = forest.members.at(forest.first_member.at(l) + m);
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
+            made := code.instructions.at(i);
+            written : long = slot_written(made);
+            if(written == bound && b != header) { return false; }
+            if(made.kind == IR_INT_IMMEDIATE && made.first == counter && made.detail == 1
+               && made.number == (up ? ARITH_ADD : ARITH_SUB)) {
+                if(step_at >= 0) { return false; }
+                step_at = i;
+                step_block = b;
+            }
+        }
+    }
+    if(step_at < 0 || step_block == header) { return false; }
+    for(l2 : long = 0; l2 < forest.count; l2++) {
+        if(l2 != l && forest.has(l2, step_block) && forest.size(l2) < forest.size(l)) { return false; }
+    }
+
+    // ---- the step, and what follows it in the block: the cut, and the counter stored
+    step := code.instructions.at(step_at);
+    held : long = step.target;                  // the slot with the counter + 1: the counter itself, or a temporary
+    group := new number_list();                 // what comes out: the cut and the store
+    cut_seen : bool = false;
+    stored : bool = held == counter;
+    last : long = step_at;
+    for(i : long = step_at + 1; i < graph.ends[step_block] && !(stored && held != counter); i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LINE || made.kind == IR_NOP) { continue; }
+        if(made.kind == IR_CONVERT && made.number == CONVERT_NARROW && made.first == held && (made.target == held || made.target == counter)) {
+            if(made.detail != NARROW_I32) { return false; }
+            cut_seen = true;
+            if(made.target == counter) { stored = true; }       // cut straight into the counter
+            group.add(i);
+            last = i;
+            continue;
+        }
+        if(made.kind == IR_COPY && made.target == counter && made.first == held) {
+            if(made.number != NARROW_NONE && made.number != NARROW_I32) { return false; }
+            if(made.number == NARROW_I32) { cut_seen = true; }
+            if(held != counter) { stored = true; }
+            group.add(i);
+            last = i;
+            continue;
+        }
+        break;
+    }
+    if(!stored || !cut_seen) { return false; }
+
+    // ---- the counter is written by this and nothing else in the loop (the temporary is not read afterwards)
+    for(m : long = 0; m < forest.size(l); m++) {
+        b : long = forest.members.at(forest.first_member.at(l) + m);
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
+            if(i == step_at || slot_written(code.instructions.at(i)) != counter) { continue; }
+            if(!in_numbers(group, i)) { return false; }
+        }
+    }
+    if(held != counter) {
+        live := analyses.live();
+        after := live.out_of(step_block);
+        into_handlers := live.live_into_handlers(step_block);
+        for(i : long = graph.ends[step_block] - 1; i > last; i--) { step_back(code.instructions.at(i), after, into_handlers); }
+        if(after.has(held)) { return false; }
+    }
+
+    // ---- `add counter, counter, 1`, and the cut and the store are gone
+    step.target = counter;
+    remove_instructions(code, group);
+    return true;
+}
+
+def in_numbers(numbers: number_list, value: long) : bool {
+    for(k : long = 0; k < numbers.count; k++) {
+        if(numbers.at(k) == value) { return true; }
+    }
+    return false;
+}

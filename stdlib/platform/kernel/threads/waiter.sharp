@@ -112,6 +112,20 @@ mutate waiter {
      * before it. Its zero means nothing: for differences (deadlines, timeouts)
      * only. The time of day is vm.time_in_nanoseconds() / `now()`.
      */
+    /**
+     * The thread itself sleeps `ms` milliseconds (a part of one is fine) of REAL time, also in a test
+     * with a time of its own, where thread.sleep() is over at once: for a loop of the library that
+     * looks again and again (a poll, a worker). For the insides of the library only; a program calls
+     * thread.sleep().
+     */
+    static def sleep_os_thread(ms: double) {
+        micros : long = (ms * 1000) as long;
+        asm {
+            loadl ebx, [micros]
+            sleep ebx
+        }
+    }
+
     static def now_mills() : double {
         now : long = 0;
 

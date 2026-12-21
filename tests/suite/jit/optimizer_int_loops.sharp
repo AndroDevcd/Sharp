@@ -1,0 +1,123 @@
+mod suite.jit.optimizer_int_loops;
+
+import ( std.testing, std.io )
+
+/**
+ * Loops on a 32-bit `int`. The step of an `int` counter and the sum of an `int` accumulator are cut to 32
+ * bits, and the optimizer (-O) works with that: a counter that cannot pass the end of an `int` is stepped
+ * like a `long` (passes/control/int_counters.sharp), a loop that does nothing is not run, an `int` sum
+ * becomes its formula and is cut once (passes/control/loop_closed_form.sharp).
+ *
+ * The answers below are what the loops give when they are run as written, 32-bit wrap-around included
+ * (a sum of a hundred million numbers does not fit an `int`). They must be the same with and without -O.
+ */
+
+def sum_plain(n: int) : int {
+    total : int = 0;
+    for(i : int = 0; i < n; i++) { total += i; }
+    return total;
+}
+
+def sum_squares(n: int) : int {
+    total : int = 0;
+    for(i : int = 0; i < n; i++) { total += i * i; }
+    return total;
+}
+
+def sum_steps(n: int) : int {
+    total : int = 100;
+    for(i : int = 0; i < n; i++) { total -= i * 3 + 1; }
+    return total;
+}
+
+def two_sums(n: int) : int {
+    a : int = 0;
+    b : int = 1;
+    for(i : int = 0; i < n; i++) { a += i; b += 2 * i + 1; }
+    return a * 31 + b;
+}
+
+/** the cut values go into a `long`, which adds them as they are: not the formula of an `int` */
+def cut_values_into_long(n: int) : long {
+    total : long = 0;
+    for(i : int = 0; i < n; i++) {
+        t : int = i * 100000;
+        total += t;
+    }
+    return total;
+}
+
+def count_down(n: int) : int {
+    total : int = 0;
+    for(i : int = n; i > 0; i--) { total += i; }
+    return total;
+}
+
+def counter_after(n: int) : int {
+    i : int = 0;
+    for(; i < n; i++) { }
+    return i;
+}
+
+/** the loop writes its own bound */
+def moving_bound(n: int) : int {
+    rounds : int = 0;
+    limit : int = n;
+    for(i : int = 0; i < limit; i++) { limit--; rounds++; }
+    return rounds;
+}
+
+/** a counter against a `long` bound that is larger than any `int`: the step wraps, as written, and `break` leaves */
+def wraps_before_the_bound() : int {
+    rounds : int = 0;
+    bound : long = 4000000000;
+    for(i : int = 2147483645; i < bound; i++) {
+        rounds++;
+        if(rounds > 6) { break; }
+    }
+    return rounds;
+}
+
+/** `<=` against the largest `int` is true for every `int`: the counter wraps to the smallest */
+def counter_wraps_at_the_largest() : int {
+    wrapped : int = 0;
+    rounds : int = 0;
+    for(i : int = 2147483646; i <= 2147483647; i++) {
+        rounds++;
+        if(i < 0) { wrapped = i; }
+        if(rounds > 3) { break; }
+    }
+    return wrapped;
+}
+
+/** a loop that does nothing, once with a constant bound and once with a variable one */
+def empty_loops(n: int) : int {
+    for(i : int = 0; i < 1000000000; i++) { }
+    for(j : int = 0; j < n; j++) { }
+    return 7;
+}
+
+tests "suite.jit.optimizer_int_loops" {
+    test "sums that wrap around 32 bits" {
+        expect(sum_plain(100000000)).named("plain").should_be(887459712);
+        expect(sum_squares(100000000)).named("squares").should_be(0 - 1452071552);
+        expect(sum_steps(100000000)).named("steps").should_be(1532588260);
+        expect(two_sums(100000000)).named("two sums").should_be(0 - 678600575);
+        expect(sum_plain(3000000)).named("smaller").should_be(0 - 1127226208);
+    }
+    test "sums that do not wrap" {
+        expect(sum_plain(1000)).should_be(499500);
+        expect(sum_squares(100)).should_be(328350);
+        expect(sum_plain(0)).named("no rounds").should_be(0);
+        expect(sum_plain(1)).named("one round").should_be(0);
+    }
+    test "cut values added into a long" {
+        expect(cut_values_into_long(100000000)).should_be(8662010998784);
+    }
+    test "counting down" { expect(count_down(100000000)).should_be(987459712); }
+    test "the counter read after the loop" { expect(counter_after(100000000)).should_be(100000000); }
+    test "a loop that moves its own bound" { expect(moving_bound(100000000)).should_be(50000000); }
+    test "a counter that wraps before a bound beyond the largest int" { expect(wraps_before_the_bound()).should_be(7); }
+    test "a counter that wraps at the largest int" { expect(counter_wraps_at_the_largest()).should_be(0 - 2147483647); }
+    test "loops that do nothing" { expect(empty_loops(2000000000)).should_be(7); }
+}

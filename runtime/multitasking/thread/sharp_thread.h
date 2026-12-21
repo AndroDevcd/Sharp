@@ -83,6 +83,7 @@ struct sharp_thread {
     fiber *readyHead, *readyTail;   // ready fibers bound to this thread (FIFO)
     bool parked;                    // asleep in sched_next_task() waiting for a fiber
     uInt pickCount;                 // fibers picked so far, used to mix in unbound fibers fairly
+    uInt lastWaitMicros;            // how long this thread had nothing to run the last time, until a fiber came (scheduler.cpp)
 #ifdef COROUTINE_DEBUGGING
     Int timeSleeping, switched, skipped,
             actualSleepTime, contextSwitchTime, timeLocking;

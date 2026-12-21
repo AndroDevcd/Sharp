@@ -292,8 +292,8 @@ void ArmGenerator::function_value_call(Int argumentCount) {
     // ---- the function value's two parts: V0 = the address, PC = what it captured
     m.p_load(PA, SP, valueSlot + 8);
     m.p_jump_if_zero(PA, raise);                            // null
-    m.v_load(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + function_value_address_offset()));
-    m.p_load(PC, PA, (int32_t) (OBJECT_DATA_OFFSET + function_value_captured_offset()));
+    m.v_load(V0, PA, (int32_t) (OBJECT_FIELDS_OFFSET + function_value_address_offset()));
+    m.p_load(PC, PA, (int32_t) (OBJECT_FIELDS_OFFSET + function_value_captured_offset()));
     m.v_constant(V1, 0);
     m.v_compare(V1, V0, V1, LE);
     m.v_jump_if_not_zero(V1, raise);                        // no function has address 0 or less ...

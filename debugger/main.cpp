@@ -33,7 +33,7 @@
 #include <thread>
 
 #define SDB_NAME "sdb"
-#define SDB_VERSION "0.3.4"
+#define SDB_VERSION "0.3.5"
 
 static void sdb_help() {
     cout << "Usage: " << SDB_NAME << " [options] program [the program's arguments]" << endl;
@@ -164,7 +164,7 @@ int main(int argc, const char* argv[]) {
         else if(opt("-nojit")) {
             // sdb never compiles to machine code
         }
-        else if(opt("-mem") || opt("-maxlmt") || opt("-stack") || opt("-istack") || opt("-gcstress")) {
+        else if(opt("-mem") || opt("-youngmem") || opt("-maxlmt") || opt("-stack") || opt("-istack") || opt("-gcstress")) {
             // a VM option with a value: both go to the VM as they are
             forVm.push_back(argv[i]);
             if(i + 1 < argc) forVm.push_back(argv[++i]);
@@ -208,6 +208,8 @@ int main(int argc, const char* argv[]) {
     // (commands from a file are for reading back: they get the plain view)
     string whyNot;
     options.fullView = !plain && !scripted && options.machinePort == 0 && view_can_be_full(whyNot);
+    // (a person at a terminal who gets the plain view without having asked for it is told why)
+    if(!whyNot.empty()) cout << SDB_NAME << ": the plain view (text that scrolls): " << whyNot << endl;
     if(options.machinePort != 0 && !machine_connect(options.machinePort)) {
         sdb_error("nothing listens on port " + std::to_string(options.machinePort) + " of this computer: -machine is for an editor that started sdb");
     }

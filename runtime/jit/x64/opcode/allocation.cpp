@@ -27,8 +27,8 @@ namespace x64jit {
  *
  *      block = thread->heap.free_blocks[c]     the free list of the thread's page of that class
  *      none left                               -> the runtime (it takes another page)
- *      thread->heap.free_blocks[c] = the next free block (the block's first word)
- *      the header: two words - the class and the kind, then the length   (worked out here, once)
+ *      thread->heap.free_blocks[c] = the next free block (the block's second word)
+ *      the header: one word - the class and the kind                     (worked out here, once)
  *      the fields = 0
  *
  * No C++ call, so the VM registers in their CPU registers are not saved and loaded around it
@@ -58,29 +58,26 @@ bool X64Generator::emit_new_class_inline(Int classAddress, Label slow, Label don
 
     // the header as create_object() leaves it: the first word (class, element type, kind, young)
     // and the second (the length, and an identity hash not made yet: 0)
-    static_assert(OBJECT_HEADER_BYTES == 16 && OBJECT_COUNT_OFFSET == 8,
-                  "the inline newclass writes the header as two words - and a free block's first word is "
-                  "the link to the next one (memory/object_heap.h)");
+    static_assert(OBJECT_FIELDS_OFFSET == 8 && object_layout::free_link == 8,
+                  "the inline newclass writes the header as one word, the fields come right behind it - and a free "
+                  "block's second word is the link to the next one (memory/object_heap.h)");
     uint64_t firstWord = object_heap::header_bits(object_kind::instance, type_class, (uint32_t) sc->address);
-    uint64_t secondWord = (uint64_t) fields;        // count = the words of fields, hash_value = 0
 
     x86::Mem list = x86::qword_ptr(THREAD, (int32_t)(offsetof(sharp_thread, heap) + offsetof(heap_cache, free_blocks) + sizeof(void*) * c));
 
     a.mov(rax, list);                               // block = the thread's free list of class c
     a.test(rax, rax);
     a.jz(slow);
-    a.mov(rcx, x86::qword_ptr(rax));                // the list = the next free block
+    a.mov(rcx, x86::qword_ptr(rax, object_layout::free_link));      // the list = the next free block
     a.mov(list, rcx);
 
-    a.mov(rcx, firstWord);                          // the class, the kind ...
+    a.mov(rcx, firstWord);                          // the class, the kind, young: the whole header
     a.mov(x86::qword_ptr(rax), rcx);
-    a.mov(rcx, secondWord);                         // ... the length
-    a.mov(x86::qword_ptr(rax, OBJECT_COUNT_OFFSET), rcx);
 
     if(fields > 0) {                                // every field starts as zero bits
         a.xor_(x86::ecx, x86::ecx);
         for(size_t i = 0; i < fields; i++)
-            a.mov(x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + sizeof(object) * i)), rcx);
+            a.mov(x86::qword_ptr(rax, (int32_t)(OBJECT_FIELDS_OFFSET + sizeof(object) * i)), rcx);
     }
     a.jmp(done);
     return true;

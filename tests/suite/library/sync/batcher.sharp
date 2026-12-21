@@ -1,0 +1,111 @@
+mod suite.library.sync.batcher;
+
+import (
+    std.testing,
+    std.io,
+    std.sync
+)
+
+/**
+ * std.sync: batcher<t>. Only what holds for every schedule is asserted: every piece is in exactly one batch, no
+ * batch is larger than it may be, and the pieces of one lane come in the order they were added.
+ */
+
+class piece {
+    number : long;
+    piece(number: long) { self->number = number; }
+}
+
+class tally {
+    done : atomic_int = new atomic_int();
+    batches : atomic_int = new atomic_int();
+    largest : atomic_int = new atomic_int();
+    out_of_order : atomic_int = new atomic_int();
+    failures : atomic_int = new atomic_int();
+    seen : atomic_int[] = slots(2000);
+
+    static def slots(count: long) : atomic_int[] {
+        made := new atomic_int[count];
+        for(i : long = 0; i < count; i++) { made[i] = new atomic_int(); }
+        return made;
+    }
+}
+
+/** wait (at most two seconds) until `count` pieces are done */
+def wait_for_done(counted: tally, count: long) {
+    for(i : long = 0; i < 400 && counted.done.read() < count; i++) { thread.sleep(5); }
+}
+
+tests "suite.library.sync.batcher" {
+    test "every piece is done once, in batches no larger than said" {
+        counted := new tally();
+        lanes := new batcher<piece>(3, 1, 50, { waiting: list<piece> ->
+            counted.batches.increment();
+            counted.largest.raise_to(waiting.size());
+            foreach(one in waiting) { counted.seen[one.number].increment(); counted.done.increment(); }
+        });
+        for(i : long = 0; i < 1000; i++) { lanes.add(new piece(i)); }
+        wait_for_done(counted, 1000);
+        expect(counted.done.read()).named("pieces done").should_be(1000);
+        twice : long = 0;
+        for(i : long = 0; i < 1000; i++) { if(counted.seen[i].read() != 1) { twice++; } }
+        expect(twice).named("pieces not done exactly once").should_be(0);
+        expect_true(counted.largest.read() <= 50);
+        expect_true(counted.batches.read() >= 20);
+        expect(lanes.stop().size()).named("left when it was stopped").should_be(0);
+    }
+
+    test "one lane does the pieces in the order they came, and pieces that come together are one batch" {
+        counted := new tally();
+        last := new atomic_int(0 - 1);
+        lanes := new batcher<piece>(1, 20, 500, { waiting: list<piece> ->
+            counted.batches.increment();
+            foreach(one in waiting) {
+                if(one.number != last.read() + 1) { counted.out_of_order.increment(); }
+                last.write(one.number);
+                counted.done.increment();
+            }
+        });
+        for(i : long = 0; i < 200; i++) { lanes.add(new piece(i)); }
+        wait_for_done(counted, 200);
+        expect(counted.done.read()).named("pieces done").should_be(200);
+        expect(counted.out_of_order.read()).named("pieces out of their order").should_be(0);
+        // (added within the window of the first: far fewer batches than pieces)
+        expect_true(counted.batches.read() <= 20);
+        lanes.stop();
+    }
+
+    test "a batch that throws is reported and the next one is done" {
+        counted := new tally();
+        lanes := new batcher<piece>(1, 0, 1, { waiting: list<piece> ->
+            if(waiting.at(0).number == 0) { throw new illegal_state_exception("the first batch fails"); }
+            counted.done.increment();
+        });
+        lanes.on_failure { counted.failures.increment(); };
+        lanes.add(new piece(0));
+        lanes.add(new piece(1));
+        wait_for_done(counted, 1);
+        expect(counted.failures.read()).named("failures reported").should_be(1);
+        expect(counted.done.read()).named("batches done after it").should_be(1);
+        lanes.stop();
+    }
+
+    test "stop: nothing more is taken in, and what was never taken is given back" {
+        gate := new atomic_int(0);
+        counted := new tally();
+        lanes := new batcher<piece>(1, 0, 1, { waiting: list<piece> ->
+            counted.done.increment();
+            for(i : long = 0; i < 400 && gate.read() == 0; i++) { thread.sleep(5); }
+        });
+        lanes.add(new piece(0));
+        wait_for_done(counted, 1);              // the lane is inside the first batch, held there
+        lanes.add(new piece(1));
+        lanes.add(new piece(2));
+        expect(lanes.size()).named("waiting behind the batch that runs").should_be(2);
+        gate.write(1);
+        left := lanes.stop();
+        expect_true(left.size() + counted.done.read() == 3);
+        expect_throws<illegal_state_exception>() { lanes.add(new piece(3)); };
+        expect_throws<illegal_argument_exception>() { new batcher<piece>(0, 1, 1, { waiting: list<piece> -> }); };
+    }
+}

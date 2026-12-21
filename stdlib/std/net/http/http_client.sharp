@@ -398,6 +398,27 @@ class http_line {
         if(secure != null) { secure!!.set_timeout(milliseconds); }
     }
 
+    /** the longest one read may wait (the reads alone: what a write may take stays as it was) */
+    private def apply_read_timeout(milliseconds: long) {
+        if(plain != null) { plain!!.set_read_timeout(milliseconds); }
+        if(secure != null) { secure!!.set_timeout(milliseconds); }
+    }
+
+    /**
+     * set_timeout() for the reads alone, and set_write_timeout() for the writes: a server gives a connection the
+     * same two times for every request, and each is then told to the system once - not twice around every answer.
+     */
+    def set_read_timeout(milliseconds: long) {
+        arrived = false;
+        patience = milliseconds;
+        apply_read_timeout(milliseconds);
+    }
+
+    def set_write_timeout(milliseconds: long) {
+        if(plain != null) { plain!!.set_write_timeout(milliseconds); }
+        else if(secure != null) { secure!!.set_timeout(milliseconds); }
+    }
+
     /**
      * Everything read from now on must be there `milliseconds` from now (0: no deadline): a read that would pass it gives up with
      * socket_timeout, however the single reads are timed. The defence against a peer that sends a byte at a time.
@@ -467,7 +488,7 @@ class http_line {
         if(deadline != 0) {
             left : long = (deadline - nano_time()) / 1000000;
             if(left <= 0) { throw new socket_timeout("the peer did not send what was expected in time"); }
-            apply_timeout(patience > 0 && patience < left ? patience : left);
+            apply_read_timeout(patience > 0 && patience < left ? patience : left);
         }
         held = wire.read(16384);
         at = 0;

@@ -778,13 +778,15 @@ tests "suite.library.sql.postgres_server" {
 
     tests "adversarial" {
         test "the server cuts the connection in the middle of a result" {
+            // (`show`, here and in the test of a message cut off: a statement the connection sends the simple way, one
+            //  message - the server of the test then closes a connection it has read everything of, on every system)
             server := server_started();
-            rule := numbered_rule("select cut");
+            rule := numbered_rule("show cut");
             for(i : long = 0; i < 5; i++) { rule.row(two_values("" + i, "x")); }
             server.add(rule);
             server.config().cut_after_rows = 2;
             c := connected(server);
-            rows := new db_rows(c.query("select cut", no_values()), null);
+            rows := new db_rows(c.query("show cut", no_values()), null);
             expect_true(rows.next());
             expect_true(rows.next());
             try {
@@ -794,7 +796,7 @@ tests "suite.library.sql.postgres_server" {
                 expect(problem.get_message()).should_contain("closed");
             }
             expect_false(c.is_open());
-            expect_throws<db_connection_lost>() { c.query("select cut", no_values()); };
+            expect_throws<db_connection_lost>() { c.query("show cut", no_values()); };
             server.stop();
         }
 
@@ -834,11 +836,11 @@ tests "suite.library.sql.postgres_server" {
 
         test "a message cut off in its body is a lost connection" {
             server := server_started();
-            server.add(numbered_rule("select cutoff").row(two_values("1", "x")));
+            server.add(numbered_rule("show cutoff").row(two_values("1", "x")));
             server.config().truncate_message = true;
             c := connected(server);
             try {
-                read_all(c, "select cutoff", no_values());
+                read_all(c, "show cutoff", no_values());
                 expect(false, "should throw");
             } catch(problem: db_connection_lost) {
                 expect(problem.get_message()).should_contain("10 of 96 bytes");
@@ -877,10 +879,11 @@ tests "suite.library.sql.postgres_server" {
 
         test "a value the type cannot hold is a protocol error that names the column" {
             server := server_started();
-            server.add(fake_rule.of("select oops").column("count", 23).row(one_value("not a number")));
+            // (a statement the connection sends the simple way, where every value comes as text: `show`, not `select`)
+            server.add(fake_rule.of("show oops").column("count", 23).row(one_value("not a number")));
             c := connected(server);
             try {
-                read_all(c, "select oops", no_values());
+                read_all(c, "show oops", no_values());
                 expect(false, "should throw");
             } catch(problem: db_protocol_error) {
                 expect(problem.get_message()).should_contain("count");

@@ -83,7 +83,7 @@ class socket_readiness {
      */
     def wait(milliseconds: long) : long {
         if(count == 0) {
-            if(milliseconds > 0) { thread.sleep_real(milliseconds); }
+            if(milliseconds > 0) { std.io.fiber#waiter.sleep_os_thread(milliseconds); }
             return 0;
         }
         if(socket_system.is_windows()) { return windows_sockets.WSAPoll(records, count as uint, milliseconds as int); }

@@ -12,6 +12,7 @@
 // All the functions are pure (no static state): the VM runs many threads. Secrets on the stack and in buffers are wiped when done.
 //
 #include "../native_areas.h"
+#include "../../memory/tracing_collector.h"
 #include "../../native_library/sharp_native.h"
 #include <cstdint>
 #include <cstdlib>
@@ -76,6 +77,20 @@ void reply_none(int64_t answer) {
 }
 
 void wipe(void *p, size_t n) { if(n > 0) crypto_wipe(p, n); }
+
+/**
+ * The bytes of an array, COPIED out of it - for the functions that are slow on purpose (bcrypt, scrypt, Argon2,
+ * PBKDF2: tens of milliseconds to seconds). Such a function works on the copy inside a gc_safe_region, so the
+ * collector does not wait for it: without that, every collection of a program that checks a password at that
+ * moment waited for the whole of the hash, and with it every thread of the program. (The copy is wiped: it may
+ * be a password.)
+ */
+struct held_bytes {
+    bytes_t bytes;
+    explicit held_bytes(const buf &from) : bytes(from.p, from.p + from.n) {}
+    ~held_bytes() { wipe(bytes.data(), bytes.size()); }
+    buf view() const { buf b = { bytes.empty() ? nullptr : bytes.data(), bytes.size() }; return b; }
+};
 
 // ---------------------------------------------------------------- hash kinds
 // 1 sha1, 2 sha224, 3 sha256, 4 sha384, 5 sha512, 6 sha512/224, 7 sha512/256, 8-11 sha3-224/256/384/512, 12 shake128, 13 shake256, 14 blake2b, 15 blake2s
@@ -597,7 +612,11 @@ void op_native_area_crypto(Int which) {
         uint64_t iterations = (uint64_t) n2 & 0xFFFFFFFFull, dklen = (uint64_t) n2 >> 32;
         if(iterations < 1 || dklen < 1 || dklen > (1u << 26)) fail("pbkdf2: iterations at least 1, key length 1 to 64 MiB");
         bytes_t out;
-        pbkdf2(n1, a, b, iterations, (size_t) dklen, out);
+        {
+            held_bytes password(a), salt(b);
+            gc_safe_region computing;
+            pbkdf2(n1, password.view(), salt.view(), iterations, (size_t) dklen, out);
+        }
         reply(1, out);
         return;
     }
@@ -814,10 +833,14 @@ void op_native_area_crypto(Int which) {
         void *work = malloc((size_t) n1 * 1024);
         if(work == nullptr) fail("argon2: out of memory for the memory size asked for");
         crypto_argon2_config cfg = { kind, (uint32_t) n1, passes, lanes };
-        crypto_argon2_inputs in = { a.p, b.p, (uint32_t) a.n, (uint32_t) b.n };
-        crypto_argon2_extras ex = { c.p, d.p, (uint32_t) c.n, (uint32_t) d.n };
         bytes_t out(taglen);
-        crypto_argon2(out.data(), taglen, work, cfg, in, ex);
+        {
+            held_bytes password(a), salt(b), secret(c), associated(d);
+            crypto_argon2_inputs in = { password.view().p, salt.view().p, (uint32_t) a.n, (uint32_t) b.n };
+            crypto_argon2_extras ex = { secret.view().p, associated.view().p, (uint32_t) c.n, (uint32_t) d.n };
+            gc_safe_region computing;
+            crypto_argon2(out.data(), taglen, work, cfg, in, ex);
+        }
         // (the work area is wiped by Monocypher itself)
         free(work);
         reply(1, out);
@@ -833,7 +856,12 @@ void op_native_area_crypto(Int which) {
         std::vector<char> setting(b.p, b.p + b.n);
         setting.push_back(0);
         char output[64];
-        char *r = _crypt_blowfish_rn(pass.data(), setting.data(), output, sizeof output);
+        char *r = nullptr;
+        {
+            // (works on the two copies made above: the collector does not wait for it)
+            gc_safe_region computing;
+            r = _crypt_blowfish_rn(pass.data(), setting.data(), output, sizeof output);
+        }
         wipe(pass.data(), pass.size());
         if(r == nullptr || strlen(output) != 60) { reply_none(-1); return; }
         bytes_t out(output, output + 60);
@@ -857,7 +885,11 @@ void op_native_area_crypto(Int which) {
         if(dklen < 1 || dklen > (1u << 26)) fail("scrypt: the key is 1 byte to 64 MiB");
         if(n1 < 2) fail("scrypt: N is at least 2");
         bytes_t out;
-        scrypt(a, b, (uint64_t) n1, r, p, (size_t) dklen, out);
+        {
+            held_bytes password(a), salt(b);
+            gc_safe_region computing;
+            scrypt(password.view(), salt.view(), (uint64_t) n1, r, p, (size_t) dklen, out);
+        }
         reply(1, out);
         return;
     }

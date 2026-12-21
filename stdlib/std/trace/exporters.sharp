@@ -437,7 +437,7 @@ class batch_processor : span_processor {
     def loop() {
         last : long = nano_time() / 1000000;
         while(running.read()) {
-            thread.sleep_real(2);
+            std.io.fiber#waiter.sleep_os_thread(2);
             now : long = nano_time() / 1000000;
             if(queued() >= batch_size || (now - last >= interval_ms && queued() > 0)) {
                 drain(false);
