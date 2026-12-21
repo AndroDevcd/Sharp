@@ -148,6 +148,25 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     }
     if(roots > 0) { report.changed++; }     // (which functions' calls were redirected is not kept: at least one)
 
+    // ---- a static number nothing changes is that number (once, before inlining: the static part of a class is a
+    // function of its own until then; passes/calls/constant_statics.sharp)
+    if(settings.runs("constant-statics")) {
+        started : long = now();
+        touched := new number_list();
+        folded : long = fold_constant_statics(layout, chosen, touched);
+        report.took("constant-statics", started);
+        if(folded > 0) {
+            report.count("constant-statics", folded, 0);
+            for(k : long = 0; k < touched.count; k++) {
+                at : long = touched.at(k);
+                kept.at(at).changed();
+                show_trace(passes, chosen.at(at).ir!!, "constant-statics");
+                run_local_passes(kept.at(at), passes, report);
+                changed.replace(at, 1);
+            }
+        }
+    }
+
     // ---- a function with a common way and a rare one (a loop, a throw): the rare way becomes a function
     // of its own, and the rest a hot part the inliner copies in instead of the whole (split_functions.sharp).
     // Before inlining, which uses the hot parts; the rare parts are functions like any other from here on
@@ -440,6 +459,40 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- a function that returns the call of itself is a loop (before the loop passes below, which then see it)
+    if(settings.runs("tail-recursion")) {
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            before : long = chosen.at(i).ir!!.instructions.size();
+            looped : long = eliminate_tail_calls(chosen.at(i), kept.at(i));
+            report.took("tail-recursion", started);
+            if(looped > 0) {
+                report.count("tail-recursion", looped, before - chosen.at(i).ir!!.instructions.size());
+                show_trace(passes, chosen.at(i).ir!!, "tail-recursion");
+                run_local_passes(kept.at(i), passes, report);
+                changed.replace(i, 1);
+            }
+        }
+    }
+
+    // ---- the counter of an `int` loop that cannot pass the end of an `int` is not cut to 32 bits at every step
+    // (before the loop passes below: none of them sees a loop whose step is cut)
+    if(settings.runs("int-counters")) {
+        for(i : long = 0; i < chosen.size(); i++) {
+            code : ir_function = chosen.at(i).ir!!;
+            before : long = code.instructions.size();
+            started : long = now();
+            uncut : long = uncut_int_counters(kept.at(i));
+            report.took("int-counters", started);
+            if(uncut > 0) {
+                report.count("int-counters", uncut, before - code.instructions.size());
+                show_trace(passes, code, "int-counters");
+                run_local_passes(kept.at(i), passes, report);
+                changed.replace(i, 1);
+            }
+        }
+    }
+
     // ---- what is the same in every round of a loop is computed before it. In rounds: what left an
     // inner loop may leave the outer one too, once the value passes have tidied up behind it
     if(settings.runs("loop-invariants")) {
@@ -451,6 +504,24 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 if(moved == 0) { break; }
                 report.count("loop-invariants", moved, 0);
                 show_trace(passes, chosen.at(i).ir!!, "loop-invariants");
+                run_local_passes(kept.at(i), passes, report);
+                changed.replace(i, 1);
+            }
+        }
+    }
+
+    // ---- a test in a loop that has the same answer in every round is made once, in front of it (after the
+    // invariants moved: a condition made from numbers that do not change is then a slot the loop does not write)
+    if(settings.runs("loop-unswitching")) {
+        for(i : long = 0; i < chosen.size(); i++) {
+            code : ir_function = chosen.at(i).ir!!;
+            before : long = code.instructions.size();
+            started : long = now();
+            switched : long = unswitch_loops(kept.at(i));
+            report.took("loop-unswitching", started);
+            if(switched > 0) {
+                report.count("loop-unswitching", switched, before - code.instructions.size());
+                show_trace(passes, code, "loop-unswitching");
                 run_local_passes(kept.at(i), passes, report);
                 changed.replace(i, 1);
             }
@@ -656,7 +727,8 @@ const PASS_DEAD_STORES  : long = 5;
 const PASS_DEAD_CODE    : long = 6;
 const PASS_JUMPS        : long = 7;
 const PASS_UNREACHABLE  : long = 8;
-const LOCAL_PASSES      : long = 9;
+const PASS_CUTS        : long = 9;
+const LOCAL_PASSES      : long = 10;
 
 /** which local passes run, decided once from the settings (-n<name>), with their names for -Oreport */
 class local_passes {
@@ -681,6 +753,7 @@ class local_passes {
         names[PASS_DEAD_CODE] = "dead-code";
         names[PASS_JUMPS] = "jump-cleanup";
         names[PASS_UNREACHABLE] = "unreachable-code";
+        names[PASS_CUTS] = "repeated-cuts";
         on = new long[LOCAL_PASSES];
         for(p : long = 0; p < LOCAL_PASSES; p++) { on[p] = settings.runs(names[p]); }
         numbers = settings.runs("copy-propagation");
@@ -755,5 +828,6 @@ def run_local_pass(pass: long, analyses: function_analyses, passes: local_passes
     if(pass == PASS_DEAD_STORES) { return remove_dead_stores(analyses); }
     if(pass == PASS_DEAD_CODE) { return remove_dead_code(analyses); }
     if(pass == PASS_JUMPS) { return clean_up_jumps(analyses); }
+    if(pass == PASS_CUTS) { return remove_repeated_cuts(analyses); }
     return remove_unreachable_code(analyses);
 }

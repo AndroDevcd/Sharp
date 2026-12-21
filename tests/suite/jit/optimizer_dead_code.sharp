@@ -8,7 +8,8 @@ import ( std.testing )
  *     every number operator, once inlined), so `a := 7; a += x;` in a loop keeps no object;
  *   - dead-code, marked per write: a value written into a reused slot that nothing reads goes, even
  *     where the same slot holds something needed elsewhere;
- *   - dead-loops: a counting loop (`i < n`, `i++`) that provably ends and does nothing.
+ *   - dead-loops: a counting loop (`i < n`, `i++`) that provably ends and does nothing - on a `long`
+ *     and on an `int`, whose step is cut to 32 bits after the add.
  *
  * What a program can see must not change. These are the cases that must KEEP their work: a loop whose
  * counter or sum is read afterwards, whose bound moves, that calls or writes a field, that may raise,
@@ -99,6 +100,37 @@ def failing_cast(thing: animal) : bool {
     }
 }
 
+/** an `int` counter: the same loop, its step cut to 32 bits. A constant bound that fits: it may go entirely */
+def int_unused_loop() : int {
+    for(i : int = 0; i < 1000000000; i++) { }
+    return 3;
+}
+
+/** an `int` counter read after the loop: the loop must run */
+def int_counter_after() : int {
+    i : int = 0;
+    for(; i < 1000; i++) { }
+    return i;
+}
+
+/** an `int` counter and a bound that is not a constant of the loop: it stays, and ends where it should */
+def int_variable_bound(rounds: int) : int {
+    last : int = 0;
+    for(i : int = 0; i < rounds; i++) { last = i; }
+    return last;
+}
+
+/** an `int` sum nobody reads beside one somebody does */
+def int_sums(rounds: int) : int {
+    waste : int = 0;
+    total : int = 0;
+    for(i : int = 0; i < rounds; i++) {
+        waste += i * 3;
+        total += i;
+    }
+    return total;
+}
+
 /** a reused temporary: a dead value and a needed one in turn */
 def reused(rounds: long) : long {
     total : long = 0;
@@ -126,4 +158,9 @@ tests "suite.jit.optimizer_dead_code" {
     test "a cast that fails still fails" { expect_false(failing_cast(new animal())); }
     test "a cast that holds" { expect_true(failing_cast(new dog())); }
     test "a dead value beside a needed one" { expect(reused(100)).should_be(4950); }
+    test "an int loop that does nothing" { expect(int_unused_loop()).should_be(3); }
+    test "an int counter read after the loop" { expect(int_counter_after()).should_be(1000); }
+    test "an int loop with a variable bound" { expect(int_variable_bound(10)).should_be(9); }
+    test "an int loop whose bound is zero" { expect(int_variable_bound(0)).should_be(0); }
+    test "an int sum nobody reads beside one somebody does" { expect(int_sums(100)).should_be(4950); }
 }

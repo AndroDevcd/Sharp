@@ -1,0 +1,69 @@
+mod backend.optimizer.passes.values;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/**
+ * REPEATED CUTS: a value cut to 32 bits that has just been cut to 32 bits is not cut again
+ *
+ * Whole-number arithmetic is done in 64 bits. The result of a 32-bit `int` is cut back to 32 bits
+ * (`convert narrow`), and a value stored in an `int` variable is cut as it is stored (`copy ... (as
+ * int)`). One `i++` on an `int` is both:
+ *
+ *      int_immediate add %3, %0, 1
+ *      convert narrow %3, %3 (as int)          the result of the add, cut
+ *      copy          %0, %3 (as int)           stored in the variable: cut again - it is the same cut
+ *
+ * The second cut cannot change anything: the value in %3 was cut a moment ago and nothing wrote it since.
+ * It becomes a plain copy (which copy propagation then follows), and a copy of a slot to itself goes
+ * as dead stores know. Every cut costs a processor instruction, and in a loop it is made every round.
+ *
+ * What is known is kept for one basic block, from where a slot was cut to where anything writes it
+ * (a slot copied from a cut one is cut too). Only a cut to the same width counts: a cut to 8 bits is
+ * not one to 32. Across a jump nothing is known: where blocks meet, one of them may not have cut it.
+ *
+ *      C++ comparison: none; the C++ optimizer cut after every instruction that needed it.
+ */
+def remove_repeated_cuts(analyses: function_analyses) : long {
+    code := analyses.code;
+    graph := analyses.graph();
+    width := new long[code.slot_count() + 1];       // per slot: the cut (NARROW_...) its value has been through
+    since := new long[code.slot_count() + 1];       // ... and in which block (1 + the block): another block knows nothing of it
+    changes : long = 0;
+    for(b : long = 0; b < graph.block_count(); b++) {
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
+            made := code.instructions.at(i);
+            if(made.kind == IR_CONVERT && made.number == CONVERT_NARROW && made.first >= 0 && made.target >= 0) {
+                if(made.detail != NARROW_NONE && since[made.first] == b + 1 && width[made.first] == made.detail) {
+                    made.kind = IR_COPY;                // cut already: a plain copy of it
+                    made.number = NARROW_NONE;
+                    made.detail = 0;
+                    changes++;
+                }
+                width[made.target] = made.kind == IR_COPY ? width[made.first] : made.detail;
+                since[made.target] = b + 1;
+                continue;
+            }
+            if(made.kind == IR_COPY && made.first >= 0 && made.target >= 0) {
+                known : long = since[made.first] == b + 1 ? width[made.first] : NARROW_NONE;
+                if(made.number != NARROW_NONE && made.number == known) {
+                    made.number = NARROW_NONE;          // (the value is cut already)
+                    changes++;
+                    width[made.target] = known;
+                } else if(made.number != NARROW_NONE) {
+                    width[made.target] = made.number;
+                } else {
+                    width[made.target] = known;
+                }
+                since[made.target] = b + 1;
+                continue;
+            }
+            written : long = slot_written(made);
+            if(written >= 0) { since[written] = 0; }
+        }
+    }
+    return changes;
+}

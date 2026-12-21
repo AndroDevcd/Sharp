@@ -243,12 +243,13 @@ class ir_builder {
     }
 
     /** target = left <operation> right, for IR_INT_BINARY, IR_DECIMAL_BINARY and the two compares */
-    def binary(kind: long, operation: long, target: long, left: long, right: long) {
+    def binary(kind: long, operation: long, target: long, left: long, right: long) : ir_instruction {
         made := emit(kind);
         made.number = operation;
         made.target = target as int;
         made.first = left as int;
         made.second = right as int;
+        return made;
     }
 
     /** target = a field of the object in `holder` */

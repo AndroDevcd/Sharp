@@ -21,6 +21,38 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Compiler
+        * `-O` four more optimizations:
+            - **A static that nothing changes is a constant.** `static scale : long = 10` that is written once, by
+              its class's static part with a known number, and by nothing else in the program, is read as `10`: no load, and
+              the loop passes see a number (`for(i : long = 0; i < config.size; i++)`, `if(config.verbose)`). A static
+              that is never written is 0. `@unoptimized` on the field (or on its class) keeps it a field - for a program
+              that changes it in a way the code does not show (`std.reflect`, a native library). Module-level variables
+              take no annotation, so they are always folded when nothing writes them. `-nconstant-statics` leaves it out.
+            - **Tail recursion is a loop.** A function that returns the call of itself
+              (`return factorial(n - 1, acc * n)`) reuses its frame: no stack to run out of (a million levels), no call
+              and return in each round, and the loop passes see it. The stack trace of an exception no longer shows
+              every level. A call that does something with the result (`1 + f(n - 1)`), and a function with a `try` or a
+              `lock`, are left as they are. `-ntail-recursion` leaves it out.
+            - **A test in a loop that cannot change is made once.** `for(...) { if(flag) { a } else { b } }` with a `flag`
+              the loop never writes becomes `if(flag) { for(...) { a } } else { for(...) { b } }`: each copy has no test
+              in it, and the checks of an array are taken out of each. For an innermost loop of at most 80
+              instructions; at most three loops of a function. `-nloop-unswitching` leaves it out.
+            - **Algebraic simplification.** `x - x`, `x ^ x` are 0, `x & x` and `x | x` are x, `x | 0`, `x ^ 0`,
+              `x & -1`, `x << 0`, `x >> 0` are x, `x & 0` is 0, and a whole number compared with itself is known
+              (`x == x` is 1, `x < x` is 0): what inlining and generic code leave behind. Decimals are left alone
+              (NaN is not equal to itself).
+        * `-O` and the `int` loop: a loop on a 32-bit `int` is now optimized like the same loop on a `long`. The
+          step of an `int` counter and the sum of an `int` accumulator are cut to 32 bits, and every loop
+          pass only knew the plain `long` step: `for(i : int = 0; i < 1000000000; i++) { }` was run to the end
+          (570 ms, 4 ms now) and a function that adds up `int`s was a loop for a billion rounds (580 ms, 4 ms
+          now, the same wrapped result). Three changes: a cut that repeats the one just made is dropped; a counter
+          that cannot pass the end of an `int` (its bound is a constant that fits, or an `int` the test compares
+          it with, for `<` and `>`) is stepped without a cut, which also lets the range checks of an array be
+          taken out of such a loop; and the formula for a sum is made for an `int` accumulator and cut once.
+          A loop bounded by `sizeof(array)` or `<=` with a variable keeps the cut (the length of an array can
+          be more than an `int`, and the bound may be the largest one), and a sum of cut values added into a
+          `long` stays a loop. `-nint-counters` and `-nrepeated-cuts` leave the two passes out.
     # Standard library
         * **Breaking:** a thread has one sleep: `thread.sleep(milliseconds)` or `thread.sleep(duration.of_seconds(2))`.
           `thread.sleep_real` and `thread.sleep_micros` are gone; for less than a millisecond write

@@ -1,0 +1,182 @@
+mod backend.optimizer.passes.calls;
+
+import (
+    std.io,
+    backend.annotations,
+    backend.types.declarations,
+    backend.types.program,
+    backend.finalizer.ir,
+    backend.finalizer.bytecode,
+    backend.finalizer.layout,
+    backend.optimizer.analysis,
+    backend.optimizer.passes.values
+)
+
+/**
+ * CONSTANT STATICS: a static number that nothing ever changes is a constant
+ *
+ *      static scale : long = 10;
+ *      def scaled(x: long) : long { return x * scale; }        get_static %1, scale     ->   int_constant %1, 10
+ *
+ * A `static` that is written once - by its class's static part, which runs before `main`, with a number
+ * known while compiling - and by nothing else in the program (or by nothing at all: it stays 0) holds that
+ * number for as long as the program runs. A read of it is then the number: no load from memory, and what
+ * constant propagation, unrolling and the loop passes can do with a constant (`for(i : int = 0; i < N;
+ * i++)` with `static N = 1000` is a loop of a known count).
+ *
+ * WHAT STOPS IT
+ *
+ *  - a second write anywhere (a function that sets it, a lambda, a static part of another class), or one
+ *    whose value is not a number written there (`static x : long = compute()`);
+ *  - the field is `localized` (one for each fiber), or not a number, or one the COMPILER made (its name begins with
+ *    `@`): `@static_init_flag` is 0 until the static part has run and exists to be read before it is written - a
+ *    constructor asks it, and calls the static part when it says no;
+ *  - an `asm` block of the program loads the class's static area (`movg`): what it writes cannot be seen;
+ *  - `@unoptimized` on the field or on a class around it. THIS IS THE WAY OUT for a program that changes the
+ *    field in a way no instruction shows - `std.reflect` setting it by its name, a native library - and wants
+ *    the field to stay a field. (The write the static part makes stays in the code: reflection reads it.)
+ *
+ * Not changed: the reads in a static part itself (they may run before the write of the field they read: the
+ * order of the static parts is the program's, and a read that early sees 0).
+ *
+ * Whole program, so it runs once, before inlining: the static part of a class is a function of its own then.
+ *
+ *      Java comparison: the JIT trusts a `static final` field the same way. Here there is no `final`: what
+ *      nothing writes after start-up is found out.
+ */
+class static_facts {
+    writes : long = 0;                    // every IR_SET_STATIC of the field in the program
+    constant_write : long = 0;            // ... of which one, in a static part, of a known number
+    is_decimal : long = 0;
+    whole : long = 0;
+    real : double = 0;
+    text : string? = null;                // (a decimal constant keeps the text it was written as)
+    foldable : long = 0;                  // decided: 1 when its reads are the number
+}
+
+def fold_constant_statics(layout: program_layout, chosen: list<function_layout>, changed: number_list) : long {
+    prog : sharp_program = layout.analysed.prog;
+    facts := new hash_map<string, static_facts>();
+    tainted := new hash_map<string, static_facts>();          // class addresses whose static area an asm block loads
+    everything_tainted : bool = false;
+    movg : long = asm_spec_number("movg");
+
+    // ---- every write of every static of the program, in every function with code (also the ones left alone)
+    for(f : long = 0; f < layout.functions.size(); f++) {
+        owner := layout.functions.at(f);
+        if(owner.ir == null) { continue; }
+        code : ir_function = owner.ir!!;
+        for(i : long = 0; i < code.instructions.size(); i++) {
+            made := code.instructions.at(i);
+            if(made.kind == IR_ASM && made.number == movg) {
+                if(made.arguments == null || made.arguments!!.count == 0) { everything_tainted = true; }
+                else { tainted.put("" + made.arguments!!.at(0), new static_facts()); }
+                continue;
+            }
+            if(made.kind != IR_SET_STATIC || made.declaration == null) { continue; }
+            entry := facts_of(facts, made);
+            entry.writes++;
+            if(owner.made_from == MADE_STATIC_INIT && owner.ir!!.left_alone == 0) { note_constant_write(code, i, made, entry); }
+        }
+    }
+    if(everything_tainted) { return 0; }
+
+    // ---- the reads that become numbers
+    total : long = 0;
+    for(c : long = 0; c < chosen.size(); c++) {
+        owner := chosen.at(c);
+        if(owner.made_from == MADE_STATIC_INIT || owner.made_from == MADE_PLATFORM_STATIC_INIT) { continue; }
+        code : ir_function = owner.ir!!;
+        here : long = 0;
+        for(i : long = 0; i < code.instructions.size(); i++) {
+            made := code.instructions.at(i);
+            if(made.kind != IR_GET_STATIC || made.declaration == null || made.target < 0) { continue; }
+            entry := facts.at(static_key(made));
+            if(entry == null) { entry = new static_facts(); }      // never written anywhere: 0
+            if(!may_fold(prog, made, entry!!, tainted, code)) { continue; }
+            made.declaration = null;
+            made.first = 0 - 1;
+            made.detail = 0;
+            if(entry!!.is_decimal == 1) {
+                made.kind = IR_DECIMAL_CONSTANT;
+                made.real = entry!!.real;
+                made.text = entry!!.text;
+            } else {
+                made.kind = IR_INT_CONSTANT;
+                made.number = entry!!.whole;
+            }
+            here++;
+        }
+        if(here > 0) {
+            changed.add(c);
+            total = total + here;
+        }
+    }
+    return total;
+}
+
+def static_key(made: ir_instruction) : string {
+    return "" + made.detail + ":" + made.declaration!!.address;
+}
+
+def facts_of(facts: hash_map<string, static_facts>, made: ir_instruction) : static_facts {
+    key : string = static_key(made);
+    found := facts.at(key);
+    if(found != null) { return found!!; }
+    made_one := new static_facts();
+    facts.put(key, made_one);
+    return made_one;
+}
+
+/** the write `code[i]` is `set_static %v` where %v was given a known number in the same run of instructions: noted */
+def note_constant_write(code: ir_function, i: long, made: ir_instruction, entry: static_facts) {
+    kind : long = kind_of_field(made.declaration!!);
+    if(kind == SLOT_REF) { return; }
+    for(k : long = i - 1; k >= 0; k--) {
+        before := code.instructions.at(k);
+        if(before.kind == IR_LABEL || is_jump(before) == 1 || before.kind == IR_RETURN || before.kind == IR_CALL
+           || before.kind == IR_CALL_VALUE || before.kind == IR_THROW) { return; }
+        if(slot_written(before) != made.second) { continue; }
+        if(before.kind == IR_INT_CONSTANT && kind == SLOT_INT) {
+            entry.constant_write = 1;
+            entry.is_decimal = 0;
+            entry.whole = narrowed(before.number, made.number);
+        } else if(before.kind == IR_DECIMAL_CONSTANT && kind == SLOT_DEC) {
+            entry.constant_write = 1;
+            entry.is_decimal = 1;
+            entry.real = before.real;
+            entry.text = before.text;
+        }
+        return;
+    }
+}
+
+/** may this read of a static be its number? (`entry` says what is written; the rest says what is left alone) */
+def may_fold(prog: sharp_program, made: ir_instruction, entry: static_facts, tainted: hash_map<string, static_facts>, code: ir_function) : bool {
+    field := made.declaration!!;
+    kind : long = kind_of_field(field);
+    if(kind == SLOT_REF || field.has(FLAG_LOCALIZED) || tainted.at("" + made.detail) != null) { return false; }
+    if(sizeof(field.name.data) > 0 && field.name.data!![0] == 64) { return false; }       // @: made by the compiler
+    // the slot that receives it must be of the kind of the number
+    if(code.slot_kinds.at(made.target) != kind) { return false; }
+    if(entry.writes > 1) { return false; }
+    if(entry.writes == 1 && entry.constant_write == 0) { return false; }
+    if(entry.writes == 0) {
+        entry.is_decimal = kind == SLOT_DEC ? 1 : 0;       // never written: the number a new static holds, 0
+        entry.whole = 0;
+        entry.real = 0;
+    }
+    if(entry.is_decimal != (kind == SLOT_DEC ? 1 : 0)) { return false; }
+    return !left_alone_by_mark(prog, field);
+}
+
+/** `@unoptimized` on the field, or on a class around it */
+def left_alone_by_mark(prog: sharp_program, field: sharp_declaration) : bool {
+    if(has_library_mark(prog, field, MARK_UNOPTIMIZED) == 1) { return true; }
+    around : sharp_class? = field.owner;
+    for(up : long = 0; up < 64 && around != null; up++) {
+        if(has_library_mark(prog, around!!, MARK_UNOPTIMIZED) == 1) { return true; }
+        around = around!!.owner;
+    }
+    return false;
+}
