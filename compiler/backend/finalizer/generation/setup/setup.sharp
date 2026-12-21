@@ -115,8 +115,14 @@ def field_start_value(g: generator, field: sharp_field) : long {
         if(constructor.owner == null || constructor.address < 0) { g.stop("a start object", field.unit, field.node); }
         made : long = g.b.temp(SLOT_REF);
         if(constructor.makes_a_string() == 1) {
-            // `name : string;` starts as the empty string, which string() returns (no object is made first)
-            g.b.call(made, constructor, new number_list(), CALL_HOW_DIRECT);
+            // `name : string;` starts as the empty string - the ONE shared empty string, not a new one for every object
+            // (16 bytes for each unset field of each object). Nothing can be written into a string with no bytes, and
+            // the program never changes a string; a program that locks on or compares by identity a string it never gave a
+            // value should give it one (`new string()` is still a string of its own)
+            text := g.b.emit(IR_TEXT);
+            text.target = made as int;
+            text.number = g.layout.strings.number_of("");
+            text.detail = TEXT_SHARED;
             return made;
         }
         g.b.new_object(made, constructor.owner!!);

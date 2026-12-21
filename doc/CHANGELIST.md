@@ -22,6 +22,10 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Compiler
+        * `name : string;` with no value starts as ONE shared empty string, not a new empty string for every object: an
+          object with two unset string fields is 24 bytes, not 56. Nothing can be written into a string with no bytes, and
+          the program never changes a string. (A program that locks on a string it never gave a value, or compares two of
+          them by identity, should give it one: `new string()` is still a string of its own.)
         * A source file that does not exist no longer makes the compiler look hung: to suggest the nearest name
           (`did you mean main.sharp`) it read every file of the whole tree below the folder before looking at how many
           there were, so a mistyped path under `/mnt/c/Users` or `C:\` read a whole drive. It lists the one folder
