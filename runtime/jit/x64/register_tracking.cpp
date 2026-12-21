@@ -278,7 +278,7 @@ x86::Gp X64Generator::fields_of_slot(Int slot) {
         return rcx;
     }
     x86::Gp object = object_of_slot(slot, true);
-    a.lea(rcx, x86::qword_ptr(object, OBJECT_DATA_OFFSET));   // (no load: the fields are right behind the header)
+    a.lea(rcx, x86::qword_ptr(object, OBJECT_FIELDS_OFFSET));   // (no load: the fields are right behind the header)
     known.fieldsInRcx = slot;
     known.indexInRcx = -1;              // rcx held that before
     known.checkedArray = -1;
@@ -297,7 +297,7 @@ void X64Generator::verify_object(const x86::Gp &reg, Int slot) {
 void X64Generator::verify_fields(Int slot) {
     a.push(rax);
     a.mov(rax, local_object(slot));
-    a.add(rax, OBJECT_DATA_OFFSET);
+    a.add(rax, OBJECT_FIELDS_OFFSET);
     a.cmp(rcx, rax);
     a.pop(rax);                         // (pop leaves the flags alone)
     a.jne(factWasWrong);
@@ -346,7 +346,7 @@ void X64Generator::emit_rebuild_stubs() {
             a.mov(rcx, local_object(f.fieldsInRcx));
             a.test(rcx, rcx);
             a.jz(factWasWrong);
-            a.add(rcx, OBJECT_DATA_OFFSET);
+            a.add(rcx, OBJECT_FIELDS_OFFSET);
         } else if(f.indexInRcx >= 0) {
             a.emit(x86::Inst::kIdMov, rcx, slot_operand(f.indexInRcx));
         }

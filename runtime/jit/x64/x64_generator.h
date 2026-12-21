@@ -293,7 +293,7 @@ private:
     asmjit::x86::Gp object_of_slot(Int slot, bool mustNotBeNull);
     asmjit::x86::Gp fields_of_slot(Int slot);
     // the register that holds the array, and in `indexRegister` the one that holds the index (the index's own home when
-    // the element is proven and it has one, else rcx): the element is [array + index * size + OBJECT_DATA_OFFSET]
+    // the element is proven and it has one, else rcx): the element is [array + index * size + OBJECT_ELEMENTS_OFFSET]
     asmjit::x86::Gp element_ready(Int array, Int index, asmjit::x86::Gp &indexRegister);
     // the slot forms of objects and arrays, written to use and keep what is known (opcode/tracked_slot_forms.cpp)
     void tracked_field_read();              // getf_s

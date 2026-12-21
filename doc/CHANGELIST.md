@@ -95,6 +95,16 @@ not know the language: what can be done now, or what behaves differently.
           `set_write_timeout`; `set_timeout` sets both). `http_server` tells the system each once for a connection,
           not twice around every answer.
     # Virtual machine
+        * **A class instance has an 8-byte header, not 16.** An instance (and the statics of a class) no longer carries a
+          count and a hash word: its length is its class's, and its identity hash is kept in the spare bits of the header
+          word (27 bits). Arrays and strings keep their 16 bytes - they have a count of their own. Every instance with 16 bytes
+          of fields or more is 8 bytes smaller: a class with one `long` or a boxed number 16 bytes (was 24), `point` of two
+          `int`s 16 (24), a record of a few references and numbers 8 less. One whole customer order (the customer with an
+          address, four line items, five strings): 528 bytes, 10% less, and 13% less than the same graph in Java 21 (608).
+          Nothing in a program changes; the free-block mark of the heap moved into the header word (an instance's second
+          word is now a field), the class's word count is a table by class id, and compiled code reaches fields at +8 and
+          elements at +16 (`OBJECT_FIELDS_OFFSET`, `OBJECT_ELEMENTS_OFFSET`; `OBJECT_DATA_OFFSET` is gone). The native
+          interface does not show the layout and is not changed.
         * Machine code (x64): fewer instructions for a loop over arrays - the loop of `y[j] += k * x[j]` was 19 instructions
           for each element and is 11 (C++ one at a time: 7), the loop over a layer of a network 22 and now 13. An element is
           addressed as `[array + index * size + 16]`, with the array's address and the index taken from their registers (no

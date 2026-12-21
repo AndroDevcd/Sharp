@@ -23,12 +23,12 @@ emit_result ArmGenerator::emit_objects() {
         case Opcode::MOVN:      // ptr = ptr->o->byte_address(b)
             load_object_or_throw(PA);
             m.p_store(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
-            m.p_add(PTR, PA, (int32_t) (OBJECT_DATA_OFFSET + raw));     // the reference field at byte b
+            m.p_add(PTR, PA, (int32_t) (OBJECT_FIELDS_OFFSET + raw));     // the reference field at byte b
             return emitted;
         case Opcode::MOVND:     // ptr = ptr->o->slot_address(regs[a])
             load_object_or_throw(PA);
             m.p_store(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
-            m.p_add(PA, PA, OBJECT_DATA_OFFSET);
+            m.p_add(PA, PA, OBJECT_ELEMENTS_OFFSET);
             load_register(V0, single);
             m.v_to_pointer(PB, V0);
             m.p_add_scaled(PTR, PA, PB, 3);

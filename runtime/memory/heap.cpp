@@ -88,12 +88,21 @@ void work_out_object_sizes() {
     if(vm.mf.classes > (Int) OBJECT_CLASS_ID_MASK + 1)
         throw vm_exception("the program has " + to_string((long long) vm.mf.classes) + " classes; an object can name at most "
                            + to_string((long long) OBJECT_CLASS_ID_MASK + 1));
+    // the length of an instance and of the statics is not in the object: it is its class's, by the class id in the header
+    // (sharp_object::length()). Two small tables, worked out here once.
+    uint32_t *instanceWords = new uint32_t[(size_t) vm.mf.classes + 1]();
+    uint32_t *staticWords = new uint32_t[(size_t) vm.mf.classes + 1]();
     for(Int i = 0; i < vm.mf.classes; i++) {
         sharp_class *sc = vm.classes + i;
         // (its fields' words: build_number_slot_maps worked them out from the fields' offsets just before)
+        // an instance is its header word and its fields: 8 bytes less than an array of the same bytes
         sc->object_bytes = (uint32_t)(sizeof(sharp_object) + sizeof(object) * (size_t)(sc->instanceWords > 0 ? sc->instanceWords : 0));
         sc->size_class = size_class_of(sc->object_bytes);
+        instanceWords[i] = (uint32_t)(sc->instanceWords > 0 ? sc->instanceWords : 0);
+        staticWords[i] = (uint32_t)(sc->staticWords > 0 ? sc->staticWords : 0);
     }
+    class_instance_words = instanceWords;
+    class_static_words = staticWords;
 }
 
 // ---------------------------------------------------------------------------------

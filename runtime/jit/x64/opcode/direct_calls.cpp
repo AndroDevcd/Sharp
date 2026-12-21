@@ -231,8 +231,8 @@ void X64Generator::function_value_call(Int argumentCount) {
     a.mov(rax, x86::qword_ptr(SP, valueSlot + 8));
     a.test(rax, rax);
     a.jz(raise);                                        // null
-    a.mov(rcx, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + function_value_captured_offset())));
-    a.mov(rax, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + function_value_address_offset())));
+    a.mov(rcx, x86::qword_ptr(rax, (int32_t)(OBJECT_FIELDS_OFFSET + function_value_captured_offset())));
+    a.mov(rax, x86::qword_ptr(rax, (int32_t)(OBJECT_FIELDS_OFFSET + function_value_address_offset())));
     a.test(rax, rax);
     a.jle(raise);                                       // no function has address 0 or less ...
     a.cmp(rax, (int32_t)vm.mf.methods);

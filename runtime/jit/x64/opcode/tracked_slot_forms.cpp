@@ -21,7 +21,7 @@ namespace x64jit {
  * Make a[i] ready: rcx = the index, and the index checked to be inside the array (a null array goes to the null
  * exception, an index outside it to the bounds exception). The register that holds the array is given back - the
  * array's own home when it has one ([REF-HOMES]: its address stays in a register while the function runs), else rax -
- * and the element is at `[that + rcx * size + OBJECT_DATA_OFFSET]`: right behind the header, so nothing is worked out
+ * and the element is at `[that + rcx * size + OBJECT_ELEMENTS_OFFSET]`: right behind the header, so nothing is worked out
  * first. Nothing is emitted when the last instruction left exactly that.
  */
 x86::Gp X64Generator::element_ready(Int array, Int index, x86::Gp &indexRegister) {
@@ -89,7 +89,7 @@ x86::Gp X64Generator::element_ready(Int array, Int index, x86::Gp &indexRegister
     a.jae(request_slow_path(slow_bounds, pc));
     slowPaths.back().objectSlot = array;
 
-    // (no lea: the elements are right behind the header, so every access says `base + rcx * size + OBJECT_DATA_OFFSET`)
+    // (no lea: the elements are right behind the header, so every access says `base + rcx * size + OBJECT_ELEMENTS_OFFSET`)
     known.fieldsInRcx = -1;
     known.indexInRcx = index;
     known.objectInRdx = -1;                     // (the length went through rdx)
@@ -150,7 +150,7 @@ void X64Generator::tracked_element_read() {
     const x86::Gp base = element_ready(array, index, at);
 
     if(references) {
-        a.mov(rax, x86::qword_ptr(base, at, 3, OBJECT_DATA_OFFSET));
+        a.mov(rax, x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET));
         store_object(to, rax);
         slot_object_changed(to);                // (if `to` was the array, its elements in rdx are old now)
         known.objectInRax = to;                 // rax holds the new object of `to` (maybe null)
@@ -161,18 +161,18 @@ void X64Generator::tracked_element_read() {
     if(op == Opcode::ALOAD64_S && decimal_home(to) >= 0) {
         // an element of a decimal array, straight into the slot's decimal home
         x86::Xmm home = decimal_home_register(decimal_home(to));
-        a.movsd(home, x86::qword_ptr(base, at, 3, OBJECT_DATA_OFFSET));
+        a.movsd(home, x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET));
         store_slot_decimal(to, home);
     } else {
         x86::Gp result = whole_result_register(to);
         switch(op) {
-            case Opcode::ALOAD8_S:   a.movsx(result, x86::byte_ptr(base, at, 0, OBJECT_DATA_OFFSET)); break;
-            case Opcode::ALOADU8_S:  a.movzx(result.r32(), x86::byte_ptr(base, at, 0, OBJECT_DATA_OFFSET)); break;
-            case Opcode::ALOAD16_S:  a.movsx(result, x86::word_ptr(base, at, 1, OBJECT_DATA_OFFSET)); break;
-            case Opcode::ALOADU16_S: a.movzx(result.r32(), x86::word_ptr(base, at, 1, OBJECT_DATA_OFFSET)); break;
-            case Opcode::ALOAD32_S:  a.movsxd(result, x86::dword_ptr(base, at, 2, OBJECT_DATA_OFFSET)); break;
-            case Opcode::ALOADU32_S: a.mov(result.r32(), x86::dword_ptr(base, at, 2, OBJECT_DATA_OFFSET)); break;
-            default:                 a.mov(result, x86::qword_ptr(base, at, 3, OBJECT_DATA_OFFSET)); break;
+            case Opcode::ALOAD8_S:   a.movsx(result, x86::byte_ptr(base, at, 0, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOADU8_S:  a.movzx(result.r32(), x86::byte_ptr(base, at, 0, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOAD16_S:  a.movsx(result, x86::word_ptr(base, at, 1, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOADU16_S: a.movzx(result.r32(), x86::word_ptr(base, at, 1, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOAD32_S:  a.movsxd(result, x86::dword_ptr(base, at, 2, OBJECT_ELEMENTS_OFFSET)); break;
+            case Opcode::ALOADU32_S: a.mov(result.r32(), x86::dword_ptr(base, at, 2, OBJECT_ELEMENTS_OFFSET)); break;
+            default:                 a.mov(result, x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET)); break;
         }
         store_slot(to, result);
         if(result.id() == rax.id()) {
@@ -191,16 +191,16 @@ void X64Generator::tracked_element_write() {
 
     if(op == Opcode::ASTORE64_S && decimal_home(value) >= 0) {
         // a decimal that is at home in a register: from there, straight into the array
-        a.movsd(x86::qword_ptr(base, at, 3, OBJECT_DATA_OFFSET), decimal_home_register(decimal_home(value)));
+        a.movsd(x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET), decimal_home_register(decimal_home(value)));
         return;
     }
 
     x86::Gp number = slot_in_register(value, rdx);     // its home, or rdx (rax is the array)
     switch(op) {
-        case Opcode::ASTORE8_S:  a.mov(x86::byte_ptr(base, at, 0, OBJECT_DATA_OFFSET), number.r8()); break;
-        case Opcode::ASTORE16_S: a.mov(x86::word_ptr(base, at, 1, OBJECT_DATA_OFFSET), number.r16()); break;
-        case Opcode::ASTORE32_S: a.mov(x86::dword_ptr(base, at, 2, OBJECT_DATA_OFFSET), number.r32()); break;
-        default:                 a.mov(x86::qword_ptr(base, at, 3, OBJECT_DATA_OFFSET), number); break;
+        case Opcode::ASTORE8_S:  a.mov(x86::byte_ptr(base, at, 0, OBJECT_ELEMENTS_OFFSET), number.r8()); break;
+        case Opcode::ASTORE16_S: a.mov(x86::word_ptr(base, at, 1, OBJECT_ELEMENTS_OFFSET), number.r16()); break;
+        case Opcode::ASTORE32_S: a.mov(x86::dword_ptr(base, at, 2, OBJECT_ELEMENTS_OFFSET), number.r32()); break;
+        default:                 a.mov(x86::qword_ptr(base, at, 3, OBJECT_ELEMENTS_OFFSET), number); break;
     }
     if(number.id() == rdx.id()) known.objectInRdx = -1;     // what rdx held is gone
 }

@@ -35,13 +35,13 @@ emit_result X64Generator::emit_objects() {
         case Opcode::MOVN:      // ptr = ptr->o->byte_address(b)
             load_object_or_throw();
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
-            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + raw)));     // the reference field at byte b
+            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_FIELDS_OFFSET + raw)));     // the reference field at byte b
             return emitted;
         case Opcode::MOVND:     // ptr = ptr->o->slot_address(regs[a])
             load_object_or_throw();
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
             load_vm_register(rcx, single);
-            a.lea(PTR, x86::qword_ptr(rax, rcx, 3, OBJECT_DATA_OFFSET));
+            a.lea(PTR, x86::qword_ptr(rax, rcx, 3, OBJECT_ELEMENTS_OFFSET));
             return emitted;
         case Opcode::POPOBJ_2:  // ptr = &pop_stack_object
             a.lea(PTR, stack_object());
