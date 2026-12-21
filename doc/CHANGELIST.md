@@ -42,6 +42,11 @@ not know the language: what can be done now, or what behaves differently.
               `x & -1`, `x << 0`, `x >> 0` are x, `x & 0` is 0, and a whole number compared with itself is known
               (`x == x` is 1, `x < x` is 0): what inlining and generic code leave behind. Decimals are left alone
               (NaN is not equal to itself).
+            - **A position `base + j` in a loop steps along.** In `for(j : long = 0; j < n; j++) { h[hb + j] += x * w[row + j]; }`
+              the two sums are no longer made again in every round: each is a counter of its own, set once in front of
+              the loop, and `j` (read by nothing else) is not counted any more - the loop tests the first position
+              against `hb + n`. Only for the fast loop of the array guards, whose checks say that no sum wraps round, and the
+              loop is left before the sums are made when no round would run. `-nindex-strength` leaves it out.
         * `-O` and the `int` loop: a loop on a 32-bit `int` is now optimized like the same loop on a `long`. The
           step of an `int` counter and the sum of an `int` accumulator are cut to 32 bits, and every loop
           pass only knew the plain `long` step: `for(i : int = 0; i < 1000000000; i++) { }` was run to the end
@@ -90,6 +95,14 @@ not know the language: what can be done now, or what behaves differently.
           `set_write_timeout`; `set_timeout` sets both). `http_server` tells the system each once for a connection,
           not twice around every answer.
     # Virtual machine
+        * Machine code (x64): fewer instructions for a loop over arrays - the loop of `y[j] += k * x[j]` was 19 instructions
+          for each element and is 11 (C++ one at a time: 7), the loop over a layer of a network 22 and now 13. An element is
+          addressed as `[array + index * size + 16]`, with the array's address and the index taken from their registers (no
+          `lea` first, no copy of the index); the address of an array that a loop reads or writes stays in a CPU register of
+          its own for the whole function (it is a copy: the slot in memory is always right, and every store the code makes to
+          a slot's object writes the copy too); a decimal add or multiply that has the answer as one of its operands is
+          computed in that operand's register, and on a processor with AVX the three-register forms leave out the copy of
+          the left side.
         * `sharp -youngmem <size>`: how much new memory the program makes between two garbage collections (8M unless
           said). More is fewer collections, each a little longer - for a program of many threads, a server above all.
           The memory limit is always the young memory and a quarter more at least: with no `-mem` it is raised to

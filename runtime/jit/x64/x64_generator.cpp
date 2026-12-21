@@ -489,7 +489,21 @@ int X64Generator::decimal_home(Int slot) {
 x86::Gp X64Generator::whole_home_register(int home) { return WHOLE_HOME[home]; }
 x86::Xmm X64Generator::decimal_home_register(int home) { return DECIMAL_HOME[home]; }
 
+int X64Generator::ref_home(Int slot) {
+    for(int i = 0; i < refHomeCount; i++) if(refHomes[i] == slot) return i;
+    return -1;
+}
+
+x86::Gp X64Generator::ref_home_register(int home) { return WHOLE_HOME[wholeHomeCount + home]; }
+
+void X64Generator::store_object(Int slot, const x86::Gp &from) {
+    a.mov(local_object(slot), from);
+    int home = ref_home(slot);
+    if(home >= 0 && ref_home_register(home).id() != from.id()) a.mov(ref_home_register(home), from);
+}
+
 void X64Generator::load_slot_homes() {
+    for(int i = 0; i < refHomeCount; i++) a.mov(ref_home_register(i), local_object(refHomes[i]));
     for(int i = 0; i < wholeHomeCount; i++) a.mov(WHOLE_HOME[i], local_number(wholeHomes[i]));
     for(int i = 0; i < decimalHomeCount; i++) a.movsd(DECIMAL_HOME[i], local_number(decimalHomes[i]));
 }
@@ -501,6 +515,8 @@ void X64Generator::load_slot_homes() {
  * it; its home is not loaded.
  */
 void X64Generator::load_parameter_homes() {
+    for(int i = 0; i < refHomeCount; i++)
+        if(refHomes[i] <= function->fpOffset) a.mov(ref_home_register(i), local_object(refHomes[i]));
     for(int i = 0; i < wholeHomeCount; i++)
         if(wholeHomes[i] <= function->fpOffset) a.mov(WHOLE_HOME[i], local_number(wholeHomes[i]));
     for(int i = 0; i < decimalHomeCount; i++)
@@ -508,6 +524,8 @@ void X64Generator::load_parameter_homes() {
 }
 
 void X64Generator::sync_slot_home(Int slot) {
+    int reference = ref_home(slot);
+    if(reference >= 0) a.mov(ref_home_register(reference), local_object(slot));
     int home = whole_home(slot);
     if(home >= 0) a.mov(WHOLE_HOME[home], local_number(slot));
     home = decimal_home(slot);
@@ -643,7 +661,7 @@ void X64Generator::store_slot_constant(Int slot, uint64_t bits) {
  * heaviest that are mostly whole numbers and the four heaviest that are mostly decimals win.
  */
 void X64Generator::pick_slot_homes() {
-    wholeHomeCount = decimalHomeCount = 0;
+    wholeHomeCount = decimalHomeCount = refHomeCount = 0;
     vmRegistersAtHome = true;
     static const bool wanted = [] {
         const char *text = getenv("SHARP_X64_SLOT_HOMES");
@@ -666,17 +684,19 @@ void X64Generator::pick_slot_homes() {
             for(Int q = target; q <= at; q++) if(depth[(size_t)q] < 3) depth[(size_t)q]++;
     }
 
-    struct weight { double whole = 0, decimal = 0, either = 0; };
+    struct weight { double whole = 0, decimal = 0, either = 0, ref = 0; };
+    bool refsAllowed = homesOwnSlots;       // [REF-HOMES] (not when the debugger needs memory right after every instruction)
     std::vector<weight> weights;
     double now = 1;
     double reloads = 0;         // how often the homes are read again: once per call into the function, and after every call out of it
     double borders = 1;         // [SIX-HOMES] how often compiled code is entered or left: this call, and every call out of it
     double throughRegisters = 0;    // [SIX-HOMES] the instructions that are no slot form: they may use ebx or cmt
-    auto use = [&](Int slot, int kind) {         // kind 0: either, 1: whole, 2: decimal
+    auto use = [&](Int slot, int kind) {         // kind 0: either, 1: whole, 2: decimal, 3: the array a slot holds
         if(slot < 0 || slot > 1000) return;
         if((size_t)slot >= weights.size()) weights.resize((size_t)slot + 1);
         if(kind == 1) weights[(size_t)slot].whole += now;
         else if(kind == 2) weights[(size_t)slot].decimal += now;
+        else if(kind == 3) weights[(size_t)slot].ref += now;
         else weights[(size_t)slot].either += now;
     };
     for(Int at = 0; at < count; at += instruction_length(GET_OP(code[at]))) {
@@ -696,6 +716,12 @@ void X64Generator::pick_slot_homes() {
             // a number written through sp or the fiber's stack could be one of our slots: no homes
             case Opcode::SMOVR: case Opcode::ISADD: case Opcode::DISADD: case Opcode::MOV_ABS:
                 return;
+            // `ptr` points at a slot's object, or at the stack: a later write through it changes a slot in a way store_object
+            // does not see [REF-HOMES]
+            case Opcode::MOVL: case Opcode::MOVSL: case Opcode::TLS_MOVL:
+                refsAllowed = false;
+                throughRegisters += now;
+                break;
             case Opcode::ADD_S: case Opcode::SUB_S: case Opcode::MUL_S: case Opcode::AND_S:
             case Opcode::OR_S: case Opcode::XOR_S: case Opcode::SHL_S: case Opcode::SHR_S:
                 use(GET_Ba(word), 1); use(GET_Bb(word), 1); use(GET_Bc(word), 1);
@@ -721,15 +747,15 @@ void X64Generator::pick_slot_homes() {
                 break;
             case Opcode::ALOAD8_S: case Opcode::ALOADU8_S: case Opcode::ALOAD16_S: case Opcode::ALOADU16_S:
             case Opcode::ALOAD32_S: case Opcode::ALOADU32_S: case Opcode::ALOAD64_S:
-                use(GET_Ba(word), 0); use(GET_Bc(word), 1);
+                use(GET_Ba(word), 0); use(GET_Bb(word), 3); use(GET_Bc(word), 1);
                 break;
             case Opcode::ASTORE8_S: case Opcode::ASTORE16_S: case Opcode::ASTORE32_S: case Opcode::ASTORE64_S:
-                use(GET_Bb(word), 1); use(GET_Bc(word), 0);
+                use(GET_Ba(word), 3); use(GET_Bb(word), 1); use(GET_Bc(word), 0);
                 break;
             case Opcode::GETF_S: use((word >> 11u) & BA_MAX, 0); break;      // (unsigned operands: see decode())
             case Opcode::PUTF_S: use((word >> 25u) & BA_MAX, 0); break;
             case Opcode::SIZEOF_S: use(GET_Ba(word), 1); break;
-            case Opcode::AGETOBJ_S: use(GET_Bc(word), 1); break;
+            case Opcode::AGETOBJ_S: use(GET_Bb(word), 3); use(GET_Bc(word), 1); break;
             case Opcode::JNZ_S: case Opcode::JZ_S: use(GET_Da(word), 1); break;
             case Opcode::IAND_S: case Opcode::IOR_S: case Opcode::IXOR_S: case Opcode::ISHL_S: case Opcode::ISHR_S:
             case Opcode::IDIV_S: case Opcode::IMOD_S:
@@ -803,6 +829,7 @@ void X64Generator::pick_slot_homes() {
         }
     }
 
+    if(!refsAllowed) for(weight &w : weights) w.ref = 0;
     for(int round = 0; round < wholeLimit + DECIMAL_HOME_COUNT; round++) {
         int best = -1;
         // a home saves a read per use and costs one per reload: it must be used clearly more often than
@@ -810,16 +837,18 @@ void X64Generator::pick_slot_homes() {
         double bestTotal = 1.5 + 0.5 * reloads;
         for(size_t slot = 0; slot < weights.size(); slot++) {
             const weight &w = weights[slot];
-            double total = w.whole + w.decimal + w.either;
-            bool asDecimal = w.decimal > w.whole;
-            if(asDecimal ? decimalHomeCount >= DECIMAL_HOME_COUNT : wholeHomeCount >= wholeLimit) continue;
+            double total = w.whole + w.decimal + w.either + w.ref;
+            bool asRef = w.ref > w.whole + w.decimal + w.either;
+            bool asDecimal = !asRef && w.decimal > w.whole;
+            if(asDecimal ? decimalHomeCount >= DECIMAL_HOME_COUNT : wholeHomeCount + refHomeCount >= wholeLimit) continue;
             if(total > bestTotal) { bestTotal = total; best = (int)slot; }
         }
         if(best < 0) break;
         weight &w = weights[(size_t)best];
-        if(w.decimal > w.whole) decimalHomes[decimalHomeCount++] = best;
+        if(w.ref > w.whole + w.decimal + w.either) refHomes[refHomeCount++] = best;
+        else if(w.decimal > w.whole) decimalHomes[decimalHomeCount++] = best;
         else wholeHomes[wholeHomeCount++] = best;
-        w.whole = w.decimal = w.either = 0;
+        w.whole = w.decimal = w.either = w.ref = 0;
     }
 }
 

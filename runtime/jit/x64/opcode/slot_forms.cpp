@@ -166,13 +166,29 @@ emit_result X64Generator::emit_slot_forms() {
         case Opcode::DADD_S: case Opcode::DSUB_S: case Opcode::DMUL_S: case Opcode::DDIV_S: {
             InstId inst = op == Opcode::DADD_S ? x86::Inst::kIdAddsd : op == Opcode::DSUB_S ? x86::Inst::kIdSubsd
                         : op == Opcode::DMUL_S ? x86::Inst::kIdMulsd : x86::Inst::kIdDivsd;
-            x86::Xmm result = decimal_result_register(triple1, triple3);
-            bool inPlace = result.id() != xmm0.id() && triple1 == triple2;
-            if(!inPlace) {
-                x86::Xmm left = slot_in_decimal_register(triple2, result);
-                if(left.id() != result.id()) a.movaps(result, left);
+            // `s = t + s` and `s = t * s`: the answer is the same the other way round, and then it is worked out in
+            // s's own home - no copy through xmm0 and back
+            Int left = triple2, right = triple3;
+            if((op == Opcode::DADD_S || op == Opcode::DMUL_S) && triple1 == triple3 && decimal_home(triple1) >= 0) {
+                left = triple3;
+                right = triple2;
             }
-            a.emit(inst, result, slot_decimal_operand(triple3));
+            x86::Xmm result = decimal_result_register(triple1, right);
+            bool inPlace = result.id() != xmm0.id() && triple1 == left;
+            if(!inPlace) {
+                x86::Xmm from = slot_in_decimal_register(left, result);
+                static const bool threeRegisters = CpuInfo::host().hasFeature(CpuFeatures::X86::kAVX);
+                if(from.id() != result.id() && threeRegisters) {
+                    // the three-register form: result = left op right, no copy of left first
+                    InstId vex = op == Opcode::DADD_S ? x86::Inst::kIdVaddsd : op == Opcode::DSUB_S ? x86::Inst::kIdVsubsd
+                               : op == Opcode::DMUL_S ? x86::Inst::kIdVmulsd : x86::Inst::kIdVdivsd;
+                    a.emit(vex, result, from, slot_decimal_operand(right));
+                    store_slot_decimal(triple1, result);
+                    return emitted;
+                }
+                if(from.id() != result.id()) a.movaps(result, from);
+            }
+            a.emit(inst, result, slot_decimal_operand(right));
             store_slot_decimal(triple1, result);
             return emitted;
         }
@@ -328,13 +344,13 @@ emit_result X64Generator::emit_slot_forms() {
             if(tracking != 0) { tracked_element_read(); return emitted; }      // [REG-TRACK]
             slot_element_or_throw(triple2, triple3);
             a.mov(rax, x86::qword_ptr(rax, rcx, 3, OBJECT_DATA_OFFSET));
-            a.mov(local_object(triple1), rax);
+            store_object(triple1, rax);
             return emitted;
         case Opcode::GETOBJ_S:
             if(tracking != 0) { tracked_reference_field_read(); return emitted; }   // [REG-TRACK]
             slot_object_or_throw(triple2);
             a.mov(rdx, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple3 * 8)));
-            a.mov(local_object(triple1), rdx);
+            store_object(triple1, rdx);
             return emitted;
 
         // ================================================================ the second group
@@ -404,7 +420,7 @@ emit_result X64Generator::emit_slot_forms() {
         case Opcode::RETURNOBJ_S:
             if(tracking != 0) { tracked_object_copy(0, single); return emitted; }        // [REG-TRACK]
             a.mov(rax, local_object(single));
-            a.mov(local_object(0), rax);
+            store_object(0, rax);
             return emitted;
 
         // ---- fp[a] = fp[b] op <second word>
@@ -453,7 +469,7 @@ emit_result X64Generator::emit_slot_forms() {
         case Opcode::MOVOBJ_S:      // fp[a].obj = fp[b].obj
             if(tracking != 0) { tracked_object_copy(triple1, triple2); return emitted; }   // [REG-TRACK]
             a.mov(rax, local_object(triple2));
-            a.mov(local_object(triple1), rax);
+            store_object(triple1, rax);
             return emitted;
 
         // ================================================================ the third group: a constant operand

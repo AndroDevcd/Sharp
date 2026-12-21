@@ -1,0 +1,277 @@
+mod backend.optimizer.passes.control;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/**
+ * INDEX STRENGTH: `a[base + j]` steps its position along, it does not add it up in every round
+ *
+ *      for(j : long = 0; j < n; j++) { h[hb + j] += x * w[row + j]; }
+ *
+ * The positions `hb + j` and `row + j` are worked out again in every round: a load of `hb`, an add, and the same for `row`,
+ * and `j` counts on next to them. A position that is the counter plus something the loop does not change goes up by
+ * the counter's step each round, so it can be a counter itself:
+ *
+ *          u = hb + j                      made once, in front of the loop
+ *          v = row + j
+ *          last = hb + n
+ *          while(u < last) {               `j < n`, in the positions' terms
+ *              h[u] += x * w[v];
+ *              u = u + 1;  v = v + 1;      the step of `j`, once for each position
+ *          }
+ *
+ * Nothing in the loop reads `j` any more, so it is not counted at all: the loop is `u < last` and two steps, where it was
+ * `j < n`, one step, and an add and a load for each position. The registers that held the two sums hold the positions;
+ * `hb` and `row` are not used in the loop at all (what the array guards of passes/control/array_guards.sharp ask for,
+ * the loop's elements without a test, is the same).
+ *
+ * WHAT IT NEEDS. Only the FAST loop of array_guards.sharp, the copy whose elements are proved to be inside the arrays
+ * (`in_range`): that guard has said `0 <= base <= length` and `n + base <= length`, so no sum below wraps round. The loop is
+ * a header (`j < n`, counting up) and one block of body that ends with the jump back - nothing else in it jumps or has a
+ * label, so every round runs all of it. The counter `j` is written only by its step, and is read only by that step, by the
+ * test, and by the sums `position = base + j` (made once each, read only after they are made, and nowhere after the
+ * loop); `base` and `n` are not written in the loop; and some element that is proved reads the position.
+ *
+ * ZERO ROUNDS. The loop is left before the sums are made when `j >= n`: with no round run, the counter may be anything
+ * at all, and `base + j` could wrap round. With `j < n` and the guard's numbers every sum is small.
+ *
+ *      C++ comparison: induction variable strength reduction and elimination (LLVM's IndVarSimplify and
+ *      LoopStrengthReduce); the compiler does it for pointers, here the position is a number the machine code uses with
+ *      the array's address.
+ */
+const MOST_STRENGTHENED_LOOPS : long = 4;
+const MOST_POSITIONS : long = 6;
+
+def reduce_index_strength(analyses: function_analyses) : long {
+    code := analyses.code;
+    if(code.tries.size() > 0 || code.instructions.size() > MOST_FUNCTION_SIZE_FOR_GUARDS) { return 0; }
+    done : long = 0;
+    for(round : long = 0; round < MOST_STRENGTHENED_LOOPS; round++) {
+        if(!reduce_one_loop(analyses)) { return done; }
+        done++;
+    }
+    return done;
+}
+
+/** one loop's positions are stepped: true when one loop was changed (the analyses are then out of date) */
+def reduce_one_loop(analyses: function_analyses) : bool {
+    graph := analyses.graph();
+    forest := find_loops(graph);
+    if(forest.valid == 0 || forest.count == 0) { return false; }
+    for(l : long = 0; l < forest.count; l++) {
+        innermost : bool = true;
+        for(m : long = 0; m < forest.count; m++) {
+            if(m != l && forest.has(l, forest.headers.at(m)) == 1) { innermost = false; }
+        }
+        if(innermost && reduce_loop(analyses, graph, forest, l)) {
+            analyses.changed();
+            return true;
+        }
+    }
+    return false;
+}
+
+def reduce_loop(analyses: function_analyses, graph: flow_graph, forest: loop_forest, l: long) : bool {
+    code := analyses.code;
+    header : long = forest.headers.at(l);
+    first : long = forest.first_block(l);
+    last : long = forest.last_block(l);
+    // ---- a header and one block of body, in this order
+    if(first != header || last != first + 1 || forest.size(l) != 2) { return false; }
+    body : long = last;
+    if(graph.ends[last] - graph.starts[first] > MOST_GUARDED_LOOP_SIZE) { return false; }
+    top := code.instructions.at(graph.starts[header]);
+    if(top.kind != IR_LABEL) { return false; }
+    header_label : long = top.number;
+    if(graph.ends[header] - graph.starts[header] < 2) { return false; }
+    leave_at : long = graph.ends[header] - 1;
+    leave := code.instructions.at(leave_at);
+    if(leave.kind != IR_JUMP_UNLESS || graph.falls_to[header] != body) { return false; }
+    if(graph.jumps_to[header] < 0 || forest.has(l, graph.jumps_to[header]) == 1) { return false; }
+    exit_block : long = graph.jumps_to[header];
+    back_at : long = graph.ends[body] - 1;
+    back := code.instructions.at(back_at);
+    if(back.kind != IR_JUMP || back.number != header_label) { return false; }
+    // (no jump from outside lands on the header: the sums are made in front of it, on the way in)
+    for(i : long = 0; i < code.instructions.size(); i++) {
+        if(i >= graph.starts[first] && i < graph.ends[last]) { continue; }
+        outside := code.instructions.at(i);
+        for(k : long = 0; k < targets_of(outside); k++) {
+            if(target_of(outside, k) == header_label) { return false; }
+        }
+    }
+    // (nothing but straight code in the body)
+    for(i : long = graph.starts[body]; i < back_at; i++) {
+        inside := code.instructions.at(i);
+        if(inside.kind == IR_LABEL || targets_of(inside) > 0) { return false; }
+    }
+
+    // ---- the step of the counter: the last thing in the body
+    step_at : long = 0 - 1;
+    for(i : long = back_at - 1; i >= graph.starts[body] && step_at < 0; i--) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LINE || made.kind == IR_NOP) { continue; }
+        step_at = i;
+    }
+    if(step_at < 0) { return false; }
+    step := code.instructions.at(step_at);
+    if(step.kind != IR_INT_IMMEDIATE || step.number != ARITH_ADD || step.first != step.target || step.detail < 1) { return false; }
+    j : long = step.target;
+    if(code.slot_kinds.at(j) != SLOT_INT) { return false; }
+
+    // ---- the test: `j < limit`, written either way round
+    test_at : long = 0 - 1;
+    for(i : long = leave_at - 1; i >= graph.starts[header] && test_at < 0; i--) {
+        if(slot_written(code.instructions.at(i)) == leave.first) { test_at = i; }
+    }
+    if(test_at < 0) { return false; }
+    test := code.instructions.at(test_at);
+    if(test.kind != IR_INT_COMPARE || test.target != leave.first || test.detail == NARROW_I32 || test.first == test.second) { return false; }
+    j_first : bool = test.first == j && test.number == CMP_LT;
+    if(!j_first && !(test.second == j && test.number == CMP_GT)) { return false; }
+    limit : long = test.first;
+    if(j_first) { limit = test.second; }
+    if(limit < 0 || limit == j || test.target == j || code.slot_kinds.at(limit) != SLOT_INT) { return false; }
+    limit_value : long = constant_before(code, graph.starts[header], test_at, limit);
+    limit_is_constant : bool = limit_value != NOT_A_CONSTANT;
+
+    // ---- what the loop writes: the counter only by its step, the limit only as the header's constant, `base` not at all
+    written := new slot_set(code.slot_count());
+    times_written := new long[code.slot_count() + 1];
+    body_writes := new long[code.slot_count() + 1];
+    for(i : long = graph.starts[first]; i < graph.ends[last]; i++) {
+        target : long = slot_written(code.instructions.at(i));
+        if(target < 0) { continue; }
+        written.add(target);
+        times_written[target] = times_written[target] + 1;
+        if(i >= graph.starts[body]) { body_writes[target] = body_writes[target] + 1; }
+    }
+    if(times_written[j] != 1) { return false; }
+    // (a limit the loop writes is the number the header makes just before the test: whatever the body does to its slot,
+    //  the header makes it again before it is read)
+    if(written.has(limit) == 1 && !limit_is_constant) { return false; }
+    // (j is read by the step and the test and nothing else in the header)
+    for(i : long = graph.starts[header]; i < leave_at; i++) {
+        if(i != test_at && reads_slot(code.instructions.at(i), j) == 1) { return false; }
+    }
+
+    // ---- the positions: `t = base + j`, made once in the body, read only after it
+    live := analyses.live();
+    after := live.out_of(body);
+    header_in := new slot_set(code.slot_count());
+    header_in.load(live.live_in, header * live.width);
+    def_at := new number_list();
+    for(i : long = graph.starts[body]; i < step_at; i++) {
+        made := code.instructions.at(i);
+        if(made.kind != IR_INT_BINARY || made.number != ARITH_ADD || made.detail != 0) { continue; }
+        plus : long = 0 - 1;
+        if(made.first == j) { plus = made.second; } else if(made.second == j) { plus = made.first; }
+        t : long = made.target;
+        if(plus < 0 || plus == j || t == plus || t == j || code.slot_kinds.at(t) != SLOT_INT || code.slot_kinds.at(plus) != SLOT_INT) { continue; }
+        if(written.has(plus) == 1 || body_writes[t] != 1 || after.has(t) == 1 || header_in.has(t) == 1) { continue; }
+        // (it is not read before it is made: what the header reads of that slot it made itself)
+        read_early : bool = false;
+        for(k : long = graph.starts[body]; k <= i; k++) {
+            if(reads_slot(code.instructions.at(k), t) == 1) { read_early = true; }
+        }
+        if(read_early) { continue; }
+        // (and an element that is proved to be inside its array reads it: the guard of array_guards.sharp has said
+        //  what `plus` is, and the sums below cannot wrap round)
+        proved : bool = false;
+        for(k : long = i + 1; k < step_at; k++) {
+            at := code.instructions.at(k);
+            if((at.kind == IR_GET_ELEMENT || at.kind == IR_SET_ELEMENT) && at.in_range == 1 && at.second == t) { proved = true; }
+        }
+        if(!proved || def_at.count >= MOST_POSITIONS) { continue; }
+        def_at.add(i);
+    }
+    if(def_at.count == 0) { return false; }
+
+    // ---- the counter is read by the step, the test and these sums only, and nowhere after the loop
+    for(i : long = graph.starts[body]; i < step_at; i++) {
+        if(reads_slot(code.instructions.at(i), j) == 1 && !in_numbers(def_at, i)) { return false; }
+    }
+    exit_live := new slot_set(code.slot_count());
+    exit_live.load(live.live_in, exit_block * live.width);
+    if(exit_live.has(j) == 1) { return false; }
+
+    // ---- in front of the loop: leave at once when no round runs; the positions and the last one
+    pre := new list<ir_instruction>();
+    limit_slot : long = limit;
+    if(limit_is_constant) {
+        limit_slot = new_int_slot(code);
+        pre.add(constant_instruction(limit_slot, limit_value));
+    }
+    refuse_if(code, pre, CMP_GE, j, limit_slot, leave.number);
+    positions := new number_list();         // the new counters, one for each sum
+    for(k : long = 0; k < def_at.count; k++) {
+        made := code.instructions.at(def_at.at(k));
+        plus : long = made.first;
+        if(made.first == j) { plus = made.second; }
+        positions.add(sum_of(code, pre, ARITH_ADD, plus, j));
+    }
+    first_made := code.instructions.at(def_at.at(0));
+    first_plus : long = first_made.first;
+    if(first_made.first == j) { first_plus = first_made.second; }
+    last_position : long = sum_of(code, pre, ARITH_ADD, first_plus, limit_slot);
+
+    // ---- in the loop: the first position is what is tested, the sums are gone and their readers read the counters
+    if(j_first) { test.first = positions.at(0) as int; test.second = last_position as int; }
+    else { test.second = positions.at(0) as int; test.first = last_position as int; }
+    for(k : long = 0; k < def_at.count; k++) {
+        t : long = code.instructions.at(def_at.at(k)).target;
+        for(i : long = def_at.at(k) + 1; i < step_at; i++) {
+            rename_reads_of(code.instructions.at(i), t, positions.at(k));
+        }
+    }
+    // (the header's number for the limit is read by nothing now: it goes)
+    drop_at : long = 0 - 1;
+    if(limit_is_constant && exit_live.has(limit) == 0) {
+        reads : bool = false;
+        for(i : long = graph.starts[first]; i < graph.ends[last]; i++) {
+            // (the test and the jump after it may use the same slot for the answer: the test no longer reads the limit)
+            if(i != test_at && i != leave_at && reads_slot(code.instructions.at(i), limit) == 1) { reads = true; }
+        }
+        for(i : long = graph.starts[header]; i < test_at && !reads; i++) {
+            made := code.instructions.at(i);
+            if(made.kind == IR_INT_CONSTANT && made.target == limit) { drop_at = i; }
+        }
+        if(reads) { drop_at = 0 - 1; }
+    }
+    made_list := new list<ir_instruction>();
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
+        if(i == graph.starts[first]) {
+            for(k : long = 0; k < pre.size(); k++) { made_list.add(pre.at(k)); }
+        }
+        if(i == step_at) {
+            for(k : long = 0; k < positions.count; k++) {
+                stepped := new ir_instruction(IR_INT_IMMEDIATE);
+                stepped.target = positions.at(k) as int;
+                stepped.first = positions.at(k) as int;
+                stepped.number = ARITH_ADD;
+                stepped.detail = step.detail;
+                made_list.add(stepped);
+            }
+            continue;
+        }
+        if(i == drop_at || in_numbers(def_at, i)) { continue; }
+        made_list.add(code.instructions.at(i));
+    }
+    code.instructions = made_list;
+    return true;
+}
+
+/** every read of `from` in the instruction becomes a read of `to` */
+def rename_reads_of(made: ir_instruction, from: long, to: long) {
+    k : long = 0;
+    read : long = slot_read(made, 0);
+    while(read >= 0) {
+        if(read == from) { replace_slot_read(made, k, to); }
+        k++;
+        read = slot_read(made, k);
+    }
+}

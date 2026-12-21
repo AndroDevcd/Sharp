@@ -150,6 +150,44 @@ def two_tests(n: long, a: bool, b: bool) : long {
     return t;
 }
 
+// ---- index strength
+def scaled_add(h: double[], w: double[], hb: long, row: long, x: double, n: long) {
+    for(j : long = 0; j < n; j++) { h[hb + j] += x * w[row + j]; }
+}
+
+/** the counter does not start at 0, and a start past the end runs no round at all (the sum `base + j` would wrap round) */
+def written_from(h: long[], offset: long, from: long, to: long) {
+    for(j : long = from; j < to; j++) { h[offset + j] = j + 100; }
+}
+
+def step_of_three(h: long[], offset: long, n: long) {
+    for(j : long = 0; j < n; j += 3) { h[offset + j] = 7; }
+}
+
+/** the counter is read by the body as well: it is counted as before */
+def position_and_counter(h: long[], offset: long, n: long) {
+    for(j : long = 0; j < n; j++) { h[offset + j] = j * 2; }
+}
+
+/** the counter is used after the loop */
+def where_it_stopped(h: long[], offset: long, n: long) : long {
+    j : long = 0;
+    while(j < n) { h[offset + j] = 5; j++; }
+    return j;
+}
+
+def tail_of(h: long[], n: long) : long {
+    total : long = 0;
+    for(j : long = 0; j < n; j++) { total += h[n - 1 - j]; }
+    return total;
+}
+
+def filled(count: long) : long[] {
+    made := new long[count];
+    for(i : long = 0; i < count; i++) { made[i] = i; }
+    return made;
+}
+
 tests "suite.jit.optimizer_general" {
     test "x - x, x ^ x, x & x, x | 0 and the others" {
         expect(identities(5, 15)).should_be(220);
@@ -206,5 +244,50 @@ tests "suite.jit.optimizer_general" {
         expect(two_tests(5, true, false)).should_be(505);
         expect(two_tests(5, true, true)).should_be(555);
         expect(two_tests(5, false, false)).should_be(500);
+    }
+    test "positions stepped along" {
+        h := new double[10];
+        w := new double[10];
+        for(i : long = 0; i < 10; i++) { w[i] = i * 1.5; }
+        scaled_add(h, w, 2, 5, 2.0, 4);
+        expect(h[1]).named("before").should_be(0.0);
+        expect(h[2]).should_be(15.0);
+        expect(h[5]).should_be(24.0);
+        expect(h[6]).named("after").should_be(0.0);
+        scaled_add(h, w, 2, 5, 1.0, 4);
+        expect(h[3]).named("a second time adds").should_be(27.0);
+    }
+    test "a counter that starts late, steps by three, or has no round" {
+        a := new long[10];
+        written_from(a, 1, 2, 5);
+        expect(a[3]).should_be(102);
+        expect(a[5]).should_be(104);
+        expect(a[6]).should_be(0);
+        written_from(a, 6, 9223372036854775807, 3);
+        expect(a[6]).named("a start past the end: nothing").should_be(0);
+        written_from(a, 6, 4, 4);
+        expect(a[6]).named("start at the end: nothing").should_be(0);
+        b := new long[10];
+        step_of_three(b, 1, 7);
+        expect(b[1]).should_be(7);
+        expect(b[2]).should_be(0);
+        expect(b[4]).should_be(7);
+        expect(b[7]).should_be(7);
+    }
+    test "a counter the body reads, or the code after the loop does" {
+        a := new long[8];
+        position_and_counter(a, 2, 5);
+        expect(a[6]).should_be(8);
+        expect(where_it_stopped(a, 1, 4)).should_be(4);
+        expect(a[4]).should_be(5);
+        expect(tail_of(filled(6), 4)).named("a position that goes down").should_be(6);
+    }
+    test "a position past the end throws in the same round" {
+        a := new long[6];
+        thrown : bool = false;
+        try { written_from(a, 4, 0, 5); } catch(e: exception) { thrown = true; }
+        expect_true(thrown);
+        expect(a[4]).named("written before the throw").should_be(100);
+        expect(a[5]).should_be(101);
     }
 }

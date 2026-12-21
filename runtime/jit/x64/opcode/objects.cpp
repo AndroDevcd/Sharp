@@ -75,7 +75,7 @@ emit_result X64Generator::emit_objects() {
         case Opcode::POPL:      // (fp+a)->obj = pop
             a.mov(rax, stack_object());
             pop_stack_slot();
-            a.mov(local_object(single), rax);
+            store_object(single, rax);
             return emitted;
         case Opcode::POPOBJ: {  // *ptr = pop   (ptr must not be null)
             a.test(PTR, PTR);
@@ -104,11 +104,11 @@ emit_result X64Generator::emit_objects() {
         }
         case Opcode::SMOVR_3:   // (fp+a)->obj = *ptr
             load_object_or_null();
-            a.mov(local_object(single), rax);
+            store_object(single, rax);
             return emitted;
         case Opcode::RETURNOBJ: // fp->obj = *ptr
             load_object_or_null();
-            a.mov(local_object(0), rax);
+            store_object(0, rax);
             return emitted;
         case Opcode::DEL:       // *ptr = null
             a.mov(x86::qword_ptr(PTR), 0);

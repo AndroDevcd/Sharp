@@ -617,6 +617,21 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- the fast loop of a guard: a position `base + j` is stepped along (after the guards, which say that the sums cannot
+    // wrap round; before rotation, which wants the loop as the guards leave it)
+    if(settings.runs("index-strength")) {
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            stepped : long = reduce_index_strength(kept.at(i));
+            report.took("index-strength", started);
+            if(stepped > 0) {
+                report.count("index-strength", stepped, 0);
+                show_trace(passes, chosen.at(i).ir!!, "index-strength");
+                changed.replace(i, 1);
+            }
+        }
+    }
+
     // ---- loops: the test to the bottom
     if(settings.runs("loop-rotation")) {
         for(i : long = 0; i < chosen.size(); i++) {
