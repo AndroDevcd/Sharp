@@ -157,9 +157,11 @@ def check_source_files(files: list<string>) {
 /**
  * A source file that is not there: the error, with the nearest names of the
  * .sharp files in the folder it was looked for in (`main.sharp` for
- * `mian.sharp`). Only the files directly in that folder are offered, and a
- * folder with very many files below it is not searched (the listing reads
- * the whole tree below it).
+ * `mian.sharp`). Only the files directly in that folder are offered, and they are
+ * listed ONE LEVEL (`ls`, `dir`): never the tree below the folder. (It was the whole
+ * tree, read before anything was asked about its size: a mistyped path under
+ * `/mnt/c/Users` or `C:` read every file of the drive, and the compiler looked hung.) When the folder
+ * cannot be listed that way, the message comes without suggestions.
  */
 def report_missing_source(written: string) {
     folder : string = ".";
@@ -169,19 +171,15 @@ def report_missing_source(written: string) {
     try {
         listed := new file(folder);
         if(listed.is_directory()) {
-            names := new list<string>();
-            paths := file_natives.tree_files(listed.absolute_path());
-            paths_object : object = paths;
-            if(paths_object != null && sizeof(paths) < 20000) {
-                listed_folder : string = listed.absolute_path();
-                foreach(path in paths) {
-                    if(!path.ends_with(".sharp")) { continue; }
-                    if(std.io#path.parent(path) != listed_folder) { continue; }
-                    names.add(new file(path).name());
+            listed_names := directory_listing.names_from_shell(listed.absolute_path());
+            if(listed_names != null) {
+                names := new list<string>();
+                foreach(name in listed_names!!) {
+                    if(name.ends_with(".sharp")) { names.add(name); }
                 }
+                own_name : string = new file(written).name();
+                hint = did_you_mean(closest_names(own_name, names, 3));
             }
-            own_name : string = new file(written).name();
-            hint = did_you_mean(closest_names(own_name, names, 3));
         }
     } catch(e: throwable) {
         hint = "";      // the folder cannot be listed: the message without suggestions

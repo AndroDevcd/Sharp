@@ -22,6 +22,10 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Compiler
+        * A source file that does not exist no longer makes the compiler look hung: to suggest the nearest name
+          (`did you mean main.sharp`) it read every file of the whole tree below the folder before looking at how many
+          there were, so a mistyped path under `/mnt/c/Users` or `C:\` read a whole drive. It lists the one folder
+          now, with no suggestion when it cannot.
         * `-O` four more optimizations:
             - **A static that nothing changes is a constant.** `static scale : long = 10` that is written once, by
               its class's static part with a known number, and by nothing else in the program, is read as `10`: no load, and
