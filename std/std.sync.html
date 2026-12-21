@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.1</span>
+    <span class="version">0.8.3</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -80,13 +80,40 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.sync</p>
 <h1>std.sync <small>module</small></h1>
-<p class="contents"><a href="#barrier_broken_exception">barrier_broken_exception</a> <a href="#cancel_hook">cancel_hook</a> <a href="#chan_node">chan_node</a> <a href="#context">context</a> <a href="#context_cancelled_exception">context_cancelled_exception</a> <a href="#count_down_latch">count_down_latch</a> <a href="#cyclic_barrier">cyclic_barrier</a> <a href="#deadline_exceeded_exception">deadline_exceeded_exception</a> <a href="#deadline_timer">deadline_timer</a> <a href="#default_case">default_case</a> <a href="#error_group">error_group</a> <a href="#event">event</a> <a href="#event_case">event_case</a> <a href="#flight">flight</a> <a href="#key_entry">key_entry</a> <a href="#keyed_mutex">keyed_mutex</a> <a href="#keyed_shard">keyed_shard</a> <a href="#map_shard">map_shard</a> <a href="#node_queue">node_queue</a> <a href="#object_pool">object_pool</a> <a href="#once">once</a> <a href="#once_gate">once_gate</a> <a href="#once_value">once_value</a> <a href="#receive_case">receive_case</a> <a href="#rw_lock">rw_lock</a> <a href="#select_case">select_case</a> <a href="#select_channel">select_channel</a> <a href="#select_run">select_run</a> <a href="#select_ticket">select_ticket</a> <a href="#selector">selector</a> <a href="#send_case">send_case</a> <a href="#sharded_map">sharded_map</a> <a href="#single_flight">single_flight</a> <a href="#sync_support">sync_support</a> <a href="#task_body">task_body</a> <a href="#timer_case">timer_case</a> <a href="#wait_group">wait_group</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#barrier_broken_exception">barrier_broken_exception</a> <a href="#batcher">batcher</a> <a href="#cancel_hook">cancel_hook</a> <a href="#chan_node">chan_node</a> <a href="#context">context</a> <a href="#context_cancelled_exception">context_cancelled_exception</a> <a href="#count_down_latch">count_down_latch</a> <a href="#cyclic_barrier">cyclic_barrier</a> <a href="#deadline_exceeded_exception">deadline_exceeded_exception</a> <a href="#deadline_timer">deadline_timer</a> <a href="#default_case">default_case</a> <a href="#error_group">error_group</a> <a href="#event">event</a> <a href="#event_case">event_case</a> <a href="#flight">flight</a> <a href="#key_entry">key_entry</a> <a href="#keyed_mutex">keyed_mutex</a> <a href="#keyed_shard">keyed_shard</a> <a href="#map_shard">map_shard</a> <a href="#node_queue">node_queue</a> <a href="#object_pool">object_pool</a> <a href="#once">once</a> <a href="#once_gate">once_gate</a> <a href="#once_value">once_value</a> <a href="#receive_case">receive_case</a> <a href="#rw_lock">rw_lock</a> <a href="#select_case">select_case</a> <a href="#select_channel">select_channel</a> <a href="#select_run">select_run</a> <a href="#select_ticket">select_ticket</a> <a href="#selector">selector</a> <a href="#send_case">send_case</a> <a href="#sharded_map">sharded_map</a> <a href="#single_flight">single_flight</a> <a href="#sync_support">sync_support</a> <a href="#task_body">task_body</a> <a href="#timer_case">timer_case</a> <a href="#wait_group">wait_group</a> <a href="#functions">functions</a></p>
 <section class="type" id="barrier_broken_exception">
 <h2><span class="kind">class</span> barrier_broken_exception</h2>
 <p class="meta"><code>base illegal_state_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/cyclic_barrier.sharp">source</a></p>
 <p>Thrown by cyclic_barrier when a party gave up (time out, cancellation, a failing barrier action) or reset() was called while others waited.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="barrier_broken_exception.barrier_broken_exception"><div class="sig">public <b>barrier_broken_exception</b>(message: string?) -&gt; base(message)</div></div>
+</div>
+</section>
+<section class="type" id="batcher">
+<h2><span class="kind">class</span> batcher&lt;t&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sync/batcher.sharp">source</a></p>
+<p>batcher&lt;t&gt; - MANY SMALL PIECES OF WORK DONE TOGETHER: whoever has one hands it in and goes on; a few threads take what has gathered and do all of it in one go.</p>
+<p>USAGE class lookup { slug : string; asked : http_exchange; }</p>
+<div class="code"><pre class="sharp">reads := new batcher&lt;lookup&gt;(4, 2, 500, { waiting: list&lt;lookup&gt; -&gt;
+    // ONE statement for all of them, then each gets its answer
+    found := articles_of(slugs_of(waiting));
+    foreach(one in waiting) { one.asked.json(found.at(one.slug)); one.asked.send(); }
+});</pre></div>
+<div class="code"><pre class="sharp">server.GET(&quot;/articles/{slug}&quot;) { it.answer_later(); reads.add(new lookup(it.path(&quot;slug&quot;), it)); };</pre></div>
+<p>WHY. A statement to a database costs a wait and the server&#x27;s work to start it, whatever it asks for: a hundred requests for one article each are a hundred of both - or ONE statement that asks for a hundred articles. Under load there is always something waiting when a thread is free, so the batches fill by themselves and nothing waits on a clock; with little to do a piece of work waits at most <code>window</code> milliseconds for company.</p>
+<div class="code"><pre class="sharp">new batcher&lt;t&gt;(lanes, window, most, work)
+    lanes     how many threads do the work (each takes its own batch: as many as the work has connections for)
+    window    the longest the oldest piece waits for others to join it, in milliseconds (0: not at all)
+    most      the most pieces of one batch
+    work      what is done with a batch: it gets at least one piece and at most `most`, in the order they came</pre></div>
+<p>RULES - add() never waits for the work and never runs it: it hands the piece in and returns. - A piece is in exactly one batch. Pieces are taken in the order they were added; with several lanes the batches themselves run side by side, so two pieces of different batches may finish in either order. - What <code>work</code> throws is the batcher&#x27;s to report (on_failure, else it is printed) and the lane goes on with the next batch: the pieces of that batch are the work&#x27;s own to finish - it answers them before it throws, or catches. - stop() lets the lanes finish what they are doing and end; what was added and not taken is given back by it.</p>
+<p>Java equivalent: a BlockingQueue drained with drainTo by worker threads. Go: goroutines reading a channel into a slice.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="batcher.batcher"><div class="sig"><b>batcher</b>(lanes: long, window: double, most: long, work: (list&lt;t&gt;)())</div></div>
+<div class="fn" id="batcher.add"><div class="sig">def <b>add</b>(piece: t)</div><p>hand a piece in: it is done with the next batch</p></div>
+<div class="fn" id="batcher.on_failure"><div class="sig">def <b>on_failure</b>(handler: (throwable)()) : batcher&lt;t&gt;</div><p>what a batch&#x27;s work threw is given to this (and the lane goes on); without it, it is printed</p></div>
+<div class="fn" id="batcher.size"><div class="sig">def <b>size</b>() : long</div></div>
+<div class="fn" id="batcher.stop"><div class="sig">def <b>stop</b>() : list&lt;t&gt;</div><p>No more batches: the lanes finish the ones they are doing and end. Returns what was added and never taken (for the caller to finish in its own way). add() throws from now on.</p></div>
 </div>
 </section>
 <section class="type" id="cancel_hook">

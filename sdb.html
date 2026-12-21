@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.1</span>
+    <span class="version">0.8.3</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -69,7 +69,8 @@ sdb [options]                                       the program that sdb.json na
 <ul class="plainlist"><li><b>Left:</b> what the program prints, above; what you type and what sdb answers, below.</li><li><b>Right:</b> the source around the current line (<code>→</code> the line about to run, <code>●</code> a breakpoint), the variables that can be named there, and the calls that led there. All three follow <code>frame</code>, <code>thread</code> and <code>fiber</code>.</li><li><b>Last line:</b> why the program stopped, or that it is running.</li></ul>
 <div class="scroll"><table class="cmds"><tr><th>Key</th><th>Does</th></tr><tr><td>Enter</td><td>Give the line</td></tr><tr><td>Tab</td><td>Finish a command typed in part (<code>con</code> → <code>continue</code>); when several fit, they are listed</td></tr><tr><td>Left, Right</td><td>Move in the line; what you type goes in at the cursor. Ctrl+Left / Ctrl+Right: a word at a time</td></tr><tr><td>Home, End (Ctrl+A, Ctrl+E)</td><td>To the start, the end of the line</td></tr><tr><td>Backspace, Delete</td><td>Take away the character before, under the cursor. Ctrl+U: all before it; Ctrl+K: all after</td></tr><tr><td>Up, Down</td><td>The lines given before</td></tr><tr><td>PageUp, PageDown</td><td>Scroll the sdb box</td></tr><tr><td>Ctrl+L</td><td>Draw the screen again</td></tr><tr><td>Ctrl+D</td><td>On an empty line: quit</td></tr><tr><td>Ctrl+C</td><td>While the program runs: stop it where it is. Twice, when nothing stops: end sdb</td></tr></table></div>
 <p>While the program runs the keyboard is the program&#x27;s. When sdb ends the terminal comes back as it was, with the last of what the program printed.</p>
-<p><b>The plain view</b> is text that scrolls: one line for each stop, the same text every time. It is what a pipe, a commands file (<code>-x</code>), a small terminal and Windows get, and what <code>-plain</code> or <code>&quot;view&quot;: &quot;plain&quot;</code> in <code>sdb.json</code> ask for.</p>
+<p><b>The plain view</b> is text that scrolls: one line for each stop, the same text every time. It is what a pipe, a commands file (<code>-x</code>) and a small terminal get, and what <code>-plain</code> or <code>&quot;view&quot;: &quot;plain&quot;</code> in <code>sdb.json</code> ask for. At a terminal that gets it without having asked, sdb says why in its first line.</p>
+<p>On Windows the full-screen view takes Windows Terminal or the console window of Windows 10 and later. The terminal of Git Bash is a pipe to a Windows program, so sdb is plain there.</p>
 <div class="code"><pre>at the start of the program: app#main  notebook.sharp:43   (thread 0, fiber 0)
 -&gt;    43      println(&quot;loading notes...&quot;);
 (sdb) break app#fill
@@ -196,9 +197,9 @@ sdb -profile -profile-out &lt;folder&gt; shop               where the report goe
 <div class="scroll"><table class="cmds"><tr><th></th><th>Linux / WSL</th><th>Windows</th></tr><tr><td>Build</td><td><code>python3 build-scripts/build.py sdb</code></td><td><code>python build-scripts\build.py sdb</code></td></tr><tr><td>Test</td><td><code>python3 test.py debugger</code> (it runs <code>debugger/tests/run.sh</code>)</td><td><code>bash debugger/tests/run_windows.sh</code> (Git Bash)</td></tr></table></div>
 <p>A release builds sdb for both systems and installs it beside <code>sharp</code> (<code>build-scripts/release.py</code>).</p>
 <p>The machine mode is tested from the CLion plugin: <code>SdbClientWithRealSdbTest</code> holds a whole session with the Windows <code>sdb.exe</code>. On Linux it has no automated test yet.</p>
-<p>The full-screen view has no automated test. It is checked by running sdb inside <code>tmux</code>, sending keys and reading the screen back (<code>tmux capture-pane -p</code>).</p>
+<p>The full-screen view has no automated test. It is checked by running sdb inside <code>tmux</code>, sending keys and reading the screen back (<code>tmux capture-pane -p</code>); on Windows by hand, in a console.</p>
 <h2 id="not-there-yet">Not there yet</h2>
-<ul class="plainlist"><li>The full-screen view on Windows (sdb uses the plain view there).</li><li>Assigning one object to another with <code>set</code>.</li><li>Evaluating expressions, and conditions on breakpoints.</li></ul>
+<ul class="plainlist"><li>Assigning one object to another with <code>set</code>.</li><li>Evaluating expressions, and conditions on breakpoints.</li></ul>
     </main>
 </div></div>
 

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.1</span>
+    <span class="version">0.8.3</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -80,7 +80,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.sql</p>
 <h1>std.sql <small>module</small></h1>
-<p class="contents"><a href="#databases">databases</a> <a href="#db_bytes">db_bytes</a> <a href="#db_column">db_column</a> <a href="#db_connection">db_connection</a> <a href="#db_connection_lost">db_connection_lost</a> <a href="#db_cursor">db_cursor</a> <a href="#db_driver">db_driver</a> <a href="#db_error">db_error</a> <a href="#db_isolation">db_isolation</a> <a href="#db_lease">db_lease</a> <a href="#db_outcome">db_outcome</a> <a href="#db_pool">db_pool</a> <a href="#db_pool_error">db_pool_error</a> <a href="#db_pool_settings">db_pool_settings</a> <a href="#db_pool_stats">db_pool_stats</a> <a href="#db_pooled">db_pooled</a> <a href="#db_prepared">db_prepared</a> <a href="#db_protocol_error">db_protocol_error</a> <a href="#db_query">db_query</a> <a href="#db_row">db_row</a> <a href="#db_rows">db_rows</a> <a href="#db_runner">db_runner</a> <a href="#db_settings">db_settings</a> <a href="#db_stream">db_stream</a> <a href="#db_timeout">db_timeout</a> <a href="#db_transaction">db_transaction</a> <a href="#db_value">db_value</a> <a href="#my_column">my_column</a> <a href="#my_reader">my_reader</a> <a href="#mysql_connection">mysql_connection</a> <a href="#mysql_cursor">mysql_cursor</a> <a href="#mysql_driver">mysql_driver</a> <a href="#mysql_prepared">mysql_prepared</a> <a href="#mysql_protocol">mysql_protocol</a> <a href="#mysql_statement">mysql_statement</a> <a href="#pg_connection">pg_connection</a> <a href="#pg_cursor">pg_cursor</a> <a href="#pg_driver">pg_driver</a> <a href="#pg_error_fields">pg_error_fields</a> <a href="#pg_field">pg_field</a> <a href="#pg_message">pg_message</a> <a href="#pg_notification">pg_notification</a> <a href="#pg_prepared">pg_prepared</a> <a href="#pg_protocol">pg_protocol</a> <a href="#pg_reader">pg_reader</a> <a href="#pg_scram">pg_scram</a> <a href="#pg_statement">pg_statement</a> <a href="#pg_types">pg_types</a> <a href="#sqlite_connection">sqlite_connection</a> <a href="#sqlite_cursor">sqlite_cursor</a> <a href="#sqlite_driver">sqlite_driver</a> <a href="#sqlite_more">sqlite_more</a> <a href="#sqlite_prepared">sqlite_prepared</a></p>
+<p class="contents"><a href="#databases">databases</a> <a href="#db_batch">db_batch</a> <a href="#db_batch_runner">db_batch_runner</a> <a href="#db_batching">db_batching</a> <a href="#db_bytes">db_bytes</a> <a href="#db_column">db_column</a> <a href="#db_connection">db_connection</a> <a href="#db_connection_lost">db_connection_lost</a> <a href="#db_cursor">db_cursor</a> <a href="#db_driver">db_driver</a> <a href="#db_error">db_error</a> <a href="#db_held_cursor">db_held_cursor</a> <a href="#db_held_row">db_held_row</a> <a href="#db_isolation">db_isolation</a> <a href="#db_lease">db_lease</a> <a href="#db_outcome">db_outcome</a> <a href="#db_pool">db_pool</a> <a href="#db_pool_error">db_pool_error</a> <a href="#db_pool_settings">db_pool_settings</a> <a href="#db_pool_stats">db_pool_stats</a> <a href="#db_pooled">db_pooled</a> <a href="#db_prepared">db_prepared</a> <a href="#db_protocol_error">db_protocol_error</a> <a href="#db_query">db_query</a> <a href="#db_row">db_row</a> <a href="#db_rows">db_rows</a> <a href="#db_runner">db_runner</a> <a href="#db_settings">db_settings</a> <a href="#db_statement">db_statement</a> <a href="#db_stream">db_stream</a> <a href="#db_timeout">db_timeout</a> <a href="#db_transaction">db_transaction</a> <a href="#db_value">db_value</a> <a href="#my_column">my_column</a> <a href="#my_reader">my_reader</a> <a href="#mysql_connection">mysql_connection</a> <a href="#mysql_cursor">mysql_cursor</a> <a href="#mysql_driver">mysql_driver</a> <a href="#mysql_prepared">mysql_prepared</a> <a href="#mysql_protocol">mysql_protocol</a> <a href="#mysql_statement">mysql_statement</a> <a href="#pg_connection">pg_connection</a> <a href="#pg_cursor">pg_cursor</a> <a href="#pg_driver">pg_driver</a> <a href="#pg_error_fields">pg_error_fields</a> <a href="#pg_field">pg_field</a> <a href="#pg_message">pg_message</a> <a href="#pg_notification">pg_notification</a> <a href="#pg_prepared">pg_prepared</a> <a href="#pg_protocol">pg_protocol</a> <a href="#pg_reader">pg_reader</a> <a href="#pg_scram">pg_scram</a> <a href="#pg_statement">pg_statement</a> <a href="#pg_types">pg_types</a> <a href="#sqlite_connection">sqlite_connection</a> <a href="#sqlite_cursor">sqlite_cursor</a> <a href="#sqlite_driver">sqlite_driver</a> <a href="#sqlite_more">sqlite_more</a> <a href="#sqlite_prepared">sqlite_prepared</a></p>
 <section class="type" id="databases">
 <h2><span class="kind">class</span> databases</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
@@ -97,6 +97,43 @@ databases.register(new my_driver());</pre></div>
 <div class="fn" id="databases.open-3"><div class="sig">static def <b>open</b>(settings: db_settings) : db_pool</div></div>
 <div class="fn" id="databases.open-4"><div class="sig">static def <b>open</b>(settings: db_settings, pool: db_pool_settings) : db_pool</div></div>
 <div class="fn" id="databases.register"><div class="sig">static def <b>register</b>(driver: db_driver)</div><p>make a driver known by its name (and replace one of the same name)</p></div>
+</div>
+</section>
+<section class="type" id="db_batch">
+<h2><span class="kind">class</span> db_batch</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_query.sharp">source</a></p>
+<p>SEVERAL STATEMENTS IN ONE ROUND TRIP (pool.batch(), or the batch() of a connection held with with_connection)</p>
+<div class="code"><pre class="sharp">batch := pool.batch();
+batch.sql(&quot;select * from articles order by id desc limit ? offset ?&quot;).with(10).with(0);
+batch.sql(&quot;select count(*) from articles&quot;);
+answers := batch.run();                 // one result for each statement, in the order they were added
+page := answers[0].list();
+total := answers[1].first_row()!!.integer_at(0);</pre></div>
+<p>A statement waits for the server&#x27;s answer, and that wait - there and back, the server woken twice - is most of what a small statement costs. A batch sends all its statements together and reads all the answers together: PostgreSQL gets them as one pipeline. Two statements a request needs anyway cost one wait and not two.</p>
+<p>ALL OR NOTHING. The statements of a batch are one transaction (unless the connection is in one already, whose part they then are): when one fails, the ones after it are not run, nothing the batch changed stays, and run() throws that statement&#x27;s db_error. So a batch is also the way to make several changes with one wait for the disk.</p>
+<p>The results are read whole before run() returns: a batch is for statements with small answers. A driver that cannot send statements together (SQLite, MySQL here) runs them one after the other, in a transaction: the same meaning, without the gain.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_batch.db_batch"><div class="sig"><b>db_batch</b>(pool: db_pool?, lease: db_lease?)</div></div>
+<div class="fn" id="db_batch.run"><div class="sig">def <b>run</b>() : list&lt;db_rows&gt;</div><p>run them all; the result of each, in the order they were added (an empty list for an empty batch)</p></div>
+<div class="fn" id="db_batch.size"><div class="sig">def <b>size</b>() : long</div></div>
+<div class="fn" id="db_batch.sql"><div class="sig">def <b>sql</b>(text: string) : db_query</div><p>one more statement: give it its values with with(...) as any other; it is run by run()</p></div>
+</div>
+</section>
+<section class="type" id="db_batch_runner">
+<h2><span class="kind">class</span> db_batch_runner</h2>
+<p class="meta"><code>: db_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_query.sharp">source</a></p>
+<p>what a statement of a batch has for a runner: it is run by its batch, not by itself</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_batch_runner.run_execute"><div class="sig">override def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: long) : db_outcome</div></div>
+<div class="fn" id="db_batch_runner.run_query"><div class="sig">override def <b>run_query</b>(text: string, args: db_value[], timeout_ms: long) : db_rows</div></div>
+</div>
+</section>
+<section class="type" id="db_batching">
+<h2><span class="kind">interface</span> db_batching</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+<p>A connection that can send SEVERAL STATEMENTS TO THE SERVER AT ONCE and read their answers in one go (PostgreSQL: a pipeline). One round trip for all of them, and one transaction when none is open: when a statement fails the ones after it are not run and nothing the batch changed stays. Returns a cursor for each statement, all of them read already (db_held_cursor); throws the db_error of the statement that failed, with that statement&#x27;s text. A driver that cannot is asked one statement after the other (db_lease.run_batch).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_batching.run_batch"><div class="sig">def <b>run_batch</b>(statements: db_statement[]) : db_cursor[]</div></div>
 </div>
 </section>
 <section class="type" id="db_bytes">
@@ -224,6 +261,27 @@ db_pool_error        no connection could be had: the pool is closed, or the wait
 <div class="fn" id="db_error.of"><div class="sig">static def <b>of</b>(sqlstate: string, code: long, severity: string, server_message: string) : db_error</div><p>an error with its fields; the message is &quot;&lt;server message&gt; (SQLSTATE &lt;state&gt;)&quot;</p></div>
 </div>
 </section>
+<section class="type" id="db_held_cursor">
+<h2><span class="kind">class</span> db_held_cursor</h2>
+<p class="meta"><code>: db_cursor</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>a result that was read whole already (a statement of a batch): its rows are handed out from memory</p>
+<h3>Functions</h3><div>
+<div class="fn" id="db_held_cursor.db_held_cursor"><div class="sig"><b>db_held_cursor</b>(names: db_column[], rows: list&lt;db_held_row&gt;, result: db_outcome)</div></div>
+<div class="fn" id="db_held_cursor.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="db_held_cursor.columns"><div class="sig">override def <b>columns</b>() : db_column[]</div></div>
+<div class="fn" id="db_held_cursor.fetch"><div class="sig">override def <b>fetch</b>() : db_value[]?</div></div>
+<div class="fn" id="db_held_cursor.outcome"><div class="sig">override def <b>outcome</b>() : db_outcome</div></div>
+</div>
+</section>
+<section class="type" id="db_held_row">
+<h2><span class="kind">class</span> db_held_row</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_value.sharp">source</a></p>
+<p>the values of one row that is held (a list cannot hold arrays themselves)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>values</code></td><td><code>db_value[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_held_row.db_held_row"><div class="sig"><b>db_held_row</b>(values: db_value[])</div></div>
+</div>
+</section>
 <section class="type" id="db_isolation">
 <h2><span class="kind">class</span> db_isolation</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
@@ -236,9 +294,10 @@ db_pool_error        no connection could be had: the pool is closed, or the wait
 <section class="type" id="db_lease">
 <h2><span class="kind">class</span> db_lease</h2>
 <p class="meta"><code>: db_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_query.sharp">source</a></p>
-<p>A CONNECTION HELD: what pool.with_connection { c -&gt; } gives. Statements run on this one connection, one at a time; a transaction can be begun on it. It goes back to the pool when the block ends (never keep it past that).</p>
+
 <h3>Functions</h3><div>
 <div class="fn" id="db_lease.db_lease"><div class="sig"><b>db_lease</b>(entry: db_pooled, default_timeout_ms: long)</div></div>
+<div class="fn" id="db_lease.batch"><div class="sig">def <b>batch</b>() : db_batch</div><p>several statements in one round trip on this connection (db_batch)</p></div>
 <div class="fn" id="db_lease.begin_transaction"><div class="sig">def <b>begin_transaction</b>(level: long, read_only: bool) : db_transaction</div><p>Begin a transaction on this connection and hand it over; the caller ends it with commit() or rollback() (<code>transaction { }</code> does that for a block). Only one at a time: savepoints nest inside it.</p></div>
 <div class="fn" id="db_lease.begin_transaction-2"><div class="sig">def <b>begin_transaction</b>() : db_transaction</div></div>
 <div class="fn" id="db_lease.cancel"><div class="sig">def <b>cancel</b>() : bool</div><p>ask the server to stop the statement this connection is running (from another thread); false when it cannot</p></div>
@@ -252,6 +311,7 @@ db_pool_error        no connection could be had: the pool is closed, or the wait
 <div class="fn" id="db_lease.next_savepoint"><div class="sig">def <b>next_savepoint</b>() : string</div></div>
 <div class="fn" id="db_lease.ping"><div class="sig">def <b>ping</b>() : bool</div></div>
 <div class="fn" id="db_lease.run"><div class="sig">def <b>run</b>(text: string) : long</div><p>run SQL that takes no values (several statements are fine where the server allows them); the rows changed</p></div>
+<div class="fn" id="db_lease.run_batch"><div class="sig">def <b>run_batch</b>(statements: db_statement[]) : list&lt;db_rows&gt;</div><p>(for db_batch) run the statements together where the driver can, else one after the other in a transaction</p></div>
 <div class="fn" id="db_lease.run_execute"><div class="sig">override def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: long) : db_outcome</div></div>
 <div class="fn" id="db_lease.run_query"><div class="sig">override def <b>run_query</b>(text: string, args: db_value[], timeout_ms: long) : db_rows</div></div>
 <div class="fn" id="db_lease.run_query_then"><div class="sig">def <b>run_query_then</b>(text: string, args: db_value[], timeout_ms: long, then: ()()?) : db_rows</div><p>(for the pool) run for rows and call <code>then</code> when the result is over</p></div>
@@ -280,6 +340,7 @@ db_pool_error        no connection could be had: the pool is closed, or the wait
 <h3>Functions</h3><div>
 <div class="fn" id="db_pool.db_pool"><div class="sig"><b>db_pool</b>(driver: db_driver, settings: db_settings, options: db_pool_settings)</div></div>
 <div class="fn" id="db_pool.acquire"><div class="sig">def <b>acquire</b>() : db_lease</div><p>A connection for the caller&#x27;s own use: give it back with release(). Most code uses with_connection { } or sql() instead, which give it back by themselves.</p></div>
+<div class="fn" id="db_pool.batch"><div class="sig">def <b>batch</b>() : db_batch</div><p>several statements in one round trip, on one connection of the pool (db_batch)</p></div>
 <div class="fn" id="db_pool.close"><div class="sig">def <b>close</b>()</div><p>close the pool: the idle connections now, the others when they come back</p></div>
 <div class="fn" id="db_pool.driver_name"><div class="sig">def <b>driver_name</b>() : string</div></div>
 <div class="fn" id="db_pool.is_closed"><div class="sig">def <b>is_closed</b>() : bool</div></div>
@@ -382,6 +443,7 @@ pool.close();</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="db_query.db_query"><div class="sig"><b>db_query</b>(runner: db_runner, text: string)</div></div>
 <div class="fn" id="db_query.all"><div class="sig">def <b>all</b>&lt;t&gt;() : list&lt;t&gt;</div></div>
+<div class="fn" id="db_query.as_statement"><div class="sig">def <b>as_statement</b>() : db_statement</div><p>(for a batch) the statement as the driver gets it</p></div>
 <div class="fn" id="db_query.each"><div class="sig">def <b>each</b>(work: (db_row)())</div></div>
 <div class="fn" id="db_query.execute"><div class="sig">def <b>execute</b>() : db_outcome</div></div>
 <div class="fn" id="db_query.exists"><div class="sig">def <b>exists</b>() : bool</div></div>
@@ -532,6 +594,15 @@ db_settings.parse(&quot;sqlite:///var/data/app.db&quot;)        // sqlite::memor
 <div class="fn" id="db_settings.with_option"><div class="sig">def <b>with_option</b>(name: string, value: string) : self</div></div>
 <div class="fn" id="db_settings.with_query_timeout"><div class="sig">def <b>with_query_timeout</b>(milliseconds: long) : self</div></div>
 <div class="fn" id="db_settings.with_tls"><div class="sig">def <b>with_tls</b>(mode: long) : self</div></div>
+</div>
+</section>
+<section class="type" id="db_statement">
+<h2><span class="kind">class</span> db_statement</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/db_driver.sharp">source</a></p>
+<p>one statement of a batch: its text and its values</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>values</code></td><td><code>db_value[]</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="db_statement.db_statement"><div class="sig"><b>db_statement</b>(text: string, values: db_value[])</div></div>
 </div>
 </section>
 <section class="type" id="db_stream">
@@ -779,7 +850,7 @@ pool.sql(&quot;insert into items (name, price) values (?, ?)&quot;).with(&quot;l
 </section>
 <section class="type" id="pg_connection">
 <h2><span class="kind">class</span> pg_connection</h2>
-<p class="meta"><code>: db_connection</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
+<p class="meta"><code>: db_connection, db_batching</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/sql/pg_connection.sharp">source</a></p>
 
 <h3>Functions</h3><div>
 <div class="fn" id="pg_connection.pg_connection"><div class="sig"><b>pg_connection</b>(stream: db_stream, settings: db_settings)</div></div>
@@ -812,6 +883,7 @@ pool.sql(&quot;insert into items (name, price) values (?, ?)&quot;).with(&quot;l
 <div class="fn" id="pg_connection.ready"><div class="sig">def <b>ready</b>(state: long)</div><p>(for the cursor) the conversation reached ReadyForQuery</p></div>
 <div class="fn" id="pg_connection.release_prepared"><div class="sig">def <b>release_prepared</b>(statement: pg_statement)</div><p>(for pg_prepared) the statement is not needed on the server any more</p></div>
 <div class="fn" id="pg_connection.rollback"><div class="sig">override def <b>rollback</b>()</div></div>
+<div class="fn" id="pg_connection.run_batch"><div class="sig">override def <b>run_batch</b>(batch: db_statement[]) : db_cursor[]</div><p>SEVERAL STATEMENTS AS ONE PIPELINE (db_batching): a Bind and an Execute for each and ONE Sync after the last, all in one write - and then all the answers read. The server runs what is between two Syncs as one transaction when none is open, and after an error passes over everything up to the Sync: so a statement that fails ends the batch, and nothing of it stays. A statement the server has not parsed yet is parsed first (once, a round trip of its own); a text of several statements (a <code>;</code>) cannot be one of a batch.</p></div>
 <div class="fn" id="pg_connection.run_prepared"><div class="sig">def <b>run_prepared</b>(statement: pg_statement, args: db_value[], text: string) : pg_cursor</div><p>(for pg_prepared)</p></div>
 <div class="fn" id="pg_connection.server_version"><div class="sig">override def <b>server_version</b>() : string</div></div>
 <div class="fn" id="pg_connection.set_timeout"><div class="sig">override def <b>set_timeout</b>(milliseconds: long)</div></div>
@@ -830,6 +902,7 @@ pool.sql(&quot;insert into items (name, price) values (?, ?)&quot;).with(&quot;l
 <div class="fn" id="pg_cursor.close"><div class="sig">override def <b>close</b>()</div></div>
 <div class="fn" id="pg_cursor.columns"><div class="sig">override def <b>columns</b>() : db_column[]</div></div>
 <div class="fn" id="pg_cursor.command_tag"><div class="sig">def <b>command_tag</b>() : string</div></div>
+<div class="fn" id="pg_cursor.decode_row"><div class="sig">def <b>decode_row</b>(m: pg_message) : db_value[]</div><p>(for a batch) the values of one row of this cursor&#x27;s columns</p></div>
 <div class="fn" id="pg_cursor.fetch"><div class="sig">override def <b>fetch</b>() : db_value[]?</div></div>
 <div class="fn" id="pg_cursor.outcome"><div class="sig">override def <b>outcome</b>() : db_outcome</div></div>
 <div class="fn" id="pg_cursor.prime"><div class="sig">def <b>prime</b>()</div><p>read up to where the result&#x27;s columns (or its end) are known</p></div>
@@ -864,7 +937,7 @@ pool.sql(&quot;select id, name from users where id = any(?)&quot;).with_array(id
 <div class="code"><pre class="sharp">conn := pool.acquire().connection() as pg_connection;     // PostgreSQL&#x27;s own extras:
 conn.listen(&quot;orders&quot;);  n := conn.wait_for_notification(5000);       // LISTEN / NOTIFY
 conn.copy_in(&quot;copy items (name, price) from stdin&quot;, &quot;lamp\t19.5\n&quot;.data);</pre></div>
-<p>WHAT IT SPEAKS - Startup, TLS (SSLRequest; sslmode disable / prefer / require / verify in db_settings), the logins cleartext, md5 and SCRAM-SHA-256 (SCRAM-SHA-256-PLUS and GSS / SSPI / Kerberos are not). - The simple query protocol for statements without values (several statements may be in one text; results are in the text format) and the extended protocol (Parse / Bind / Execute / Sync) for statements with values: parameters travel as text (bytea as raw bytes), results in the BINARY format for every type pg_types reads in it and in text for the rest. A statement is parsed once and kept by name (an LRU cache of 64, option <code>statement_cache</code>; 0 turns it off): the second run of the same text is one round trip. - Rows are read from the connection as the cursor asks (streaming); notices (RAISE NOTICE, warnings) are kept - last 100 - in notices(); NOTIFY messages in notifications. - Errors carry the SQLSTATE, severity, detail and hint of the ErrorResponse; the connection goes on after an error (inside a transaction it must be rolled back: PostgreSQL answers every statement with 25P02 until then).</p>
+<p>WHAT IT SPEAKS - Startup, TLS (SSLRequest; sslmode disable / prefer / require / verify in db_settings), the logins cleartext, md5 and SCRAM-SHA-256 (SCRAM-SHA-256-PLUS and GSS / SSPI / Kerberos are not). - The simple query protocol for statements without values that neither read nor change rows, and for a text with a <code>;</code> (several statements may be in one text; results are in the text format) and the extended protocol (Parse / Bind / Execute / Sync) for statements with values, and for a select, with, insert, update, delete or values without any: parameters travel as text (bytea as raw bytes), results in the BINARY format for every type pg_types reads in it and in text for the rest. A statement is parsed once and kept by name (an LRU cache of 64, option <code>statement_cache</code>; 0 turns it off): the second run of the same text is one round trip. - Rows are read from the connection as the cursor asks (streaming); notices (RAISE NOTICE, warnings) are kept - last 100 - in notices(); NOTIFY messages in notifications. - Errors carry the SQLSTATE, severity, detail and hint of the ErrorResponse; the connection goes on after an error (inside a transaction it must be rolled back: PostgreSQL answers every statement with 25P02 until then).</p>
 <p>TIMEOUTS AND CANCELLATION. set_timeout(ms) is the longest the server may be silent. When it runs out, the connection sends a CancelRequest (a second, plain connection, with the process id and key given at login) so the server stops working, and is closed: db_timeout. cancel() does the same on demand from another thread.</p>
 <p>WHAT IS NOT HERE: SASLprep of non-ASCII passwords, channel binding, replication, the large object protocol, the function call message, protocol 3.2 (the key of a cancel request is read up to 256 bytes, the 8 of 3.0 are sent), a connect timeout (the connection attempt waits for what the system allows), a unix socket, several hosts. Binary parameters for types other than bytea (the server parses the text). Checked against the documented messages and fake servers only - see doc/SQL.md for what a test against a real PostgreSQL should cover.</p>
 <div class="code"><pre class="sharp">Java comparison: pgjdbc; Go: lib/pq and pgx; Python: psycopg.</pre></div>
@@ -997,6 +1070,7 @@ pg_types.decode_binary(23, bytes, at, length)    // int4 as 4 bytes    -&gt; WHO
 <div class="fn" id="sqlite_connection.sqlite_connection"><div class="sig"><b>sqlite_connection</b>(database: sqlite, path: string)</div></div>
 <div class="fn" id="sqlite_connection.begin"><div class="sig">override def <b>begin</b>(level: long, read_only: bool)</div></div>
 <div class="fn" id="sqlite_connection.cancel"><div class="sig">override def <b>cancel</b>() : bool</div></div>
+<div class="fn" id="sqlite_connection.changed_by_last"><div class="sig">def <b>changed_by_last</b>() : long</div><p>(for the cursor) the rows the statement that has just ended changed</p></div>
 <div class="fn" id="sqlite_connection.close"><div class="sig">override def <b>close</b>()</div></div>
 <div class="fn" id="sqlite_connection.commit"><div class="sig">override def <b>commit</b>()</div></div>
 <div class="fn" id="sqlite_connection.error_of"><div class="sig">static def <b>error_of</b>(primary: long, extended: long, message: string, text: string) : db_error</div><p>a db_error from SQLite&#x27;s extended result code and message</p></div>

@@ -7099,8 +7099,6 @@ std.io  thread.public static def current() := vm.current_thread()
 std.io  thread.public static def exit(code : long)
 std.io  thread.public static def sleep(mills_time : double)
 std.io  thread.public static def sleep(time : duration)
-std.io  thread.public static def sleep_micros(micros : long)
-std.io  thread.public static def sleep_real(mills_time : double)
 std.io  thread.public static def start(name: string = "", daemon: bool = false, block: ()()) : thread
 std.io  thread.public static def yield() := vm.thread_yield()
 std.io  thread.public thread(name : string, daemon: long, main: (object[])(int))
@@ -9185,12 +9183,14 @@ std.net  class http_slot
 std.net  class http_status_exception
 std.net  class http_text
 std.net  class http_timeout
+std.net  class http_turn
 std.net  class http_types
 std.net  class https
 std.net  class ip_address
 std.net  class ip_network
 std.net  class jar_cookie
 std.net  class jar_http
+std.net  class linux_epoll
 std.net  class mail_address
 std.net  class mail_attachment
 std.net  class mail_message
@@ -9245,6 +9245,7 @@ std.net  class socket_readiness
 std.net  class socket_system
 std.net  class socket_time
 std.net  class socket_timeout
+std.net  class socket_watch
 std.net  class sse_parser
 std.net  class static_files
 std.net  class tcp_server
@@ -9521,6 +9522,7 @@ std.net  http_error.public http_error(status: long, message: string) -> base(mes
 std.net  http_error.status : long
 std.net  http_exception.attempts : long
 std.net  http_exception.public http_exception(message : string?) -> base(message)
+std.net  http_exchange.def answer_later()
 std.net  http_exchange.def answered_body() : char[]
 std.net  http_exchange.def answered_headers() : http_headers
 std.net  http_exchange.def answered_status() : long
@@ -9538,9 +9540,13 @@ std.net  http_exchange.def header(name: string, value: string) : http_exchange
 std.net  http_exchange.def headers() : http_headers
 std.net  http_exchange.def html(value: string)
 std.net  http_exchange.def is_answered() : bool
+std.net  http_exchange.def is_later() : bool
 std.net  http_exchange.def is_streaming() : bool
 std.net  http_exchange.def json(source: object?)
+std.net  http_exchange.def keep_reply(stays: bool, head_only: bool)
+std.net  http_exchange.def later_phase() : atomic_int
 std.net  http_exchange.def method() : string
+std.net  http_exchange.def not_later()
 std.net  http_exchange.def number(name: string) : double
 std.net  http_exchange.def path() : string
 std.net  http_exchange.def path(name: string) : string
@@ -9549,6 +9555,9 @@ std.net  http_exchange.def query_or(name: string, fallback: string) : string
 std.net  http_exchange.def query_string() : string
 std.net  http_exchange.def redirect(to: string)
 std.net  http_exchange.def remote() : string
+std.net  http_exchange.def reply_head_only() : bool
+std.net  http_exchange.def reply_stays() : bool
+std.net  http_exchange.def send()
 std.net  http_exchange.def status(number: long) : http_exchange
 std.net  http_exchange.def stream_to(server: http_server, visitor: http_guest)
 std.net  http_exchange.def text(value: string)
@@ -9560,9 +9569,11 @@ std.net  http_form.def size() : long
 std.net  http_form.def value(name: string) : string?
 std.net  http_form.static def read(type: string, body: char[]) : http_form
 std.net  http_guest.BUSY : long
+std.net  http_guest.WATCHED : long
 std.net  http_guest.http_guest(socket: tcp_socket)
 std.net  http_guest.http_guest(socket: tcp_socket, secure: tls_socket)
 std.net  http_guest.line : http_line
+std.net  http_guest.number : long
 std.net  http_guest.owner : atomic_int
 std.net  http_guest.quiet_since : double
 std.net  http_guest.socket : tcp_socket
@@ -9598,7 +9609,9 @@ std.net  http_line.def read_rest() : char[]
 std.net  http_line.def read_some(most: long) : char[]
 std.net  http_line.def set_deadline(milliseconds: long)
 std.net  http_line.def set_longest_line(characters: long)
+std.net  http_line.def set_read_timeout(milliseconds: long)
 std.net  http_line.def set_timeout(milliseconds: long)
+std.net  http_line.def set_write_timeout(milliseconds: long)
 std.net  http_line.def write_answer(head: char[], body: char[], now: bool)
 std.net  http_line.def write_later(data: char[])
 std.net  http_line.http_line(wire: connection, plain: tcp_socket?, secure: tls_socket?, origin: string)
@@ -9711,10 +9724,12 @@ std.net  http_server.def after(hook: (http_exchange)())
 std.net  http_server.def before(hook: (http_exchange)())
 std.net  http_server.def before_stream(exchange: http_exchange)
 std.net  http_server.def cluster_ended()
+std.net  http_server.def event_loop(me: long)
 std.net  http_server.def files(prefix: string, folder: string)
 std.net  http_server.def is_running() : bool
 std.net  http_server.def is_secure() : bool
 std.net  http_server.def port() : long
+std.net  http_server.def send_later(exchange: http_exchange, guest: http_guest)
 std.net  http_server.def serve(port: long)
 std.net  http_server.def serve_tls(port: long, context: tls_context)
 std.net  http_server.def shutdown(wait: long) : bool
@@ -9726,6 +9741,9 @@ std.net  http_server.def start_tls(port: long, context: tls_context) : long
 std.net  http_server.def stop()
 std.net  http_server.def tls(context: tls_context) : http_server
 std.net  http_server.def watch()
+std.net  http_server.def watch_events()
+std.net  http_server.def watch_loop()
+std.net  http_server.def work_loop(me: long)
 std.net  http_server.idle_wait : long
 std.net  http_server.limits : http_limits
 std.net  http_server.most_body : long
@@ -9812,6 +9830,7 @@ std.net  http_text.static def of_bool(value: bool) : string
 std.net  http_text.static def of_number(value: double) : string
 std.net  http_text.static def of_number(value: long) : string
 std.net  http_timeout.public http_timeout(message : string?) -> base(message)
+std.net  http_turn.parked : bool
 std.net  http_types.static def of_name(name: string) : string
 std.net  http_types.static def reason(status: long) : string
 std.net  https.static def address(it: http_exchange, https_port: long) : string
@@ -10320,6 +10339,8 @@ std.net  socket_address.family : c_ushort
 std.net  socket_address.port : c_ushort
 std.net  socket_address.zero : c_char[]
 std.net  socket_exception.public socket_exception(message : string?) -> base(message)
+std.net  socket_hal.def set_read_timeout(milliseconds: long)
+std.net  socket_hal.def set_write_timeout(milliseconds: long)
 std.net  socket_hal.override def close()
 std.net  socket_hal.override def read(most: long) : char[]
 std.net  socket_hal.override def set_timeout(milliseconds: long)
@@ -10350,6 +10371,15 @@ std.net  socket_system.static def timed_out(code: long) : bool
 std.net  socket_time.microseconds : c_long
 std.net  socket_time.seconds : c_long
 std.net  socket_timeout.public socket_timeout(message : string?) -> base(message)
+std.net  socket_watch.def add(socket: long, number: long) : bool
+std.net  socket_watch.def again(socket: long, number: long) : bool
+std.net  socket_watch.def close()
+std.net  socket_watch.def new_answers(most: long) : char[]
+std.net  socket_watch.def number_at(answers: char[], place: long) : long
+std.net  socket_watch.def remove(socket: long)
+std.net  socket_watch.def wait(answers: char[], milliseconds: long) : long
+std.net  socket_watch.socket_watch()
+std.net  socket_watch.static def available() : bool
 std.net  sse_parser.def feed(piece: char[]) : list<server_event>
 std.net  sse_parser.def feed(piece: char[], each: (server_event)())
 std.net  sse_parser.def feed(piece: char[], into: list<server_event>)
@@ -10384,7 +10414,9 @@ std.net  tcp_socket.def read_all_text() : string
 std.net  tcp_socket.def read_exactly(count: long) : char[]
 std.net  tcp_socket.def read_line() : string?
 std.net  tcp_socket.def read_text(most: long) : string
+std.net  tcp_socket.def set_read_timeout(milliseconds: long) : tcp_socket
 std.net  tcp_socket.def set_timeout(milliseconds: long) : tcp_socket
+std.net  tcp_socket.def set_write_timeout(milliseconds: long) : tcp_socket
 std.net  tcp_socket.def system_handle() : long
 std.net  tcp_socket.def write(data: char[]) : long
 std.net  tcp_socket.def write_text(text: string) : long
@@ -11954,10 +11986,14 @@ std.schedule.jobs  cron_generator.override def write(target: declared, code: gen
 std.schedule.jobs  every_generator.override def write(target: declared, code: generated_code)
 std.schedule.jobs  jobs_generator.override def write(target: declared, code: generated_code)
 std.sql  class databases
+std.sql  class db_batch
+std.sql  class db_batch_runner
 std.sql  class db_bytes
 std.sql  class db_column
 std.sql  class db_connection_lost
 std.sql  class db_error
+std.sql  class db_held_cursor
+std.sql  class db_held_row
 std.sql  class db_isolation
 std.sql  class db_lease
 std.sql  class db_outcome
@@ -11971,6 +12007,7 @@ std.sql  class db_query
 std.sql  class db_row
 std.sql  class db_rows
 std.sql  class db_settings
+std.sql  class db_statement
 std.sql  class db_stream
 std.sql  class db_timeout
 std.sql  class db_transaction
@@ -12008,6 +12045,13 @@ std.sql  databases.static def open(settings: db_settings, pool: db_pool_settings
 std.sql  databases.static def open(url: string) : db_pool
 std.sql  databases.static def open(url: string, pool: db_pool_settings) : db_pool
 std.sql  databases.static def register(driver: db_driver)
+std.sql  db_batch.db_batch(pool: db_pool?, lease: db_lease?)
+std.sql  db_batch.def run() : list<db_rows>
+std.sql  db_batch.def size() : long
+std.sql  db_batch.def sql(text: string) : db_query
+std.sql  db_batch_runner.override def run_execute(text: string, args: db_value[], timeout_ms: long) : db_outcome
+std.sql  db_batch_runner.override def run_query(text: string, args: db_value[], timeout_ms: long) : db_rows
+std.sql  db_batching.def run_batch(statements: db_statement[]) : db_cursor[]
 std.sql  db_bytes.static def be16(data: char[], at: long) : long
 std.sql  db_bytes.static def be32(data: char[], at: long) : long
 std.sql  db_bytes.static def be32_signed(data: char[], at: long) : long
@@ -12057,6 +12101,13 @@ std.sql  db_error.severity : string
 std.sql  db_error.sqlstate : string
 std.sql  db_error.statement : string
 std.sql  db_error.static def of(sqlstate: string, code: long, severity: string, server_message: string) : db_error
+std.sql  db_held_cursor.db_held_cursor(names: db_column[], rows: list<db_held_row>, result: db_outcome)
+std.sql  db_held_cursor.override def close()
+std.sql  db_held_cursor.override def columns() : db_column[]
+std.sql  db_held_cursor.override def fetch() : db_value[]?
+std.sql  db_held_cursor.override def outcome() : db_outcome
+std.sql  db_held_row.db_held_row(values: db_value[])
+std.sql  db_held_row.values : db_value[]
 std.sql  db_isolation.DEFAULT : long
 std.sql  db_isolation.READ_COMMITTED : long
 std.sql  db_isolation.READ_UNCOMMITTED : long
@@ -12064,6 +12115,7 @@ std.sql  db_isolation.REPEATABLE_READ : long
 std.sql  db_isolation.SERIALIZABLE : long
 std.sql  db_isolation.static def sql_text(level: long) : string
 std.sql  db_lease.db_lease(entry: db_pooled, default_timeout_ms: long)
+std.sql  db_lease.def batch() : db_batch
 std.sql  db_lease.def begin_transaction() : db_transaction
 std.sql  db_lease.def begin_transaction(level: long, read_only: bool) : db_transaction
 std.sql  db_lease.def cancel() : bool
@@ -12077,6 +12129,7 @@ std.sql  db_lease.def is_spoiled() : bool
 std.sql  db_lease.def next_savepoint() : string
 std.sql  db_lease.def ping() : bool
 std.sql  db_lease.def run(text: string) : long
+std.sql  db_lease.def run_batch(statements: db_statement[]) : list<db_rows>
 std.sql  db_lease.def run_query_then(text: string, args: db_value[], timeout_ms: long, then: ()()?) : db_rows
 std.sql  db_lease.def run_transaction_control(text: string)
 std.sql  db_lease.def savepoint_closed()
@@ -12093,6 +12146,7 @@ std.sql  db_outcome.rows_affected : long
 std.sql  db_outcome.static def of(rows_affected: long, last_id: long) : db_outcome
 std.sql  db_pool.db_pool(driver: db_driver, settings: db_settings, options: db_pool_settings)
 std.sql  db_pool.def acquire() : db_lease
+std.sql  db_pool.def batch() : db_batch
 std.sql  db_pool.def close()
 std.sql  db_pool.def driver_name() : string
 std.sql  db_pool.def is_closed() : bool
@@ -12157,6 +12211,7 @@ std.sql  db_prepared.def query(args: db_value[]) : db_cursor
 std.sql  db_protocol_error.public db_protocol_error(message : string?) -> base(message)
 std.sql  db_query.db_query(runner: db_runner, text: string)
 std.sql  db_query.def all<t>() : list<t>
+std.sql  db_query.def as_statement() : db_statement
 std.sql  db_query.def each(work: (db_row)())
 std.sql  db_query.def execute() : db_outcome
 std.sql  db_query.def exists() : bool
@@ -12262,6 +12317,9 @@ std.sql  db_settings.query_timeout_ms : long
 std.sql  db_settings.static def parse(url: string) : db_settings
 std.sql  db_settings.tls : long
 std.sql  db_settings.user : string
+std.sql  db_statement.db_statement(text: string, values: db_value[])
+std.sql  db_statement.text : string
+std.sql  db_statement.values : db_value[]
 std.sql  db_stream.db_stream(wire: connection)
 std.sql  db_stream.def bytes_read() : long
 std.sql  db_stream.def bytes_written() : long
@@ -12337,6 +12395,7 @@ std.sql  db_value.static def of_whole(value: long) : db_value
 std.sql  db_value.static def parse_whole(text: string) : long?
 std.sql  db_value.text : string?
 std.sql  db_value.whole : long
+std.sql  interface db_batching
 std.sql  interface db_connection
 std.sql  interface db_cursor
 std.sql  interface db_driver
@@ -12503,6 +12562,7 @@ std.sql  pg_connection.override def ping() : bool
 std.sql  pg_connection.override def prepare(text: string) : db_prepared
 std.sql  pg_connection.override def query(text: string, args: db_value[]) : db_cursor
 std.sql  pg_connection.override def rollback()
+std.sql  pg_connection.override def run_batch(batch: db_statement[]) : db_cursor[]
 std.sql  pg_connection.override def server_version() : string
 std.sql  pg_connection.override def set_timeout(milliseconds: long)
 std.sql  pg_connection.pg_connection(stream: db_stream, settings: db_settings)
@@ -12510,6 +12570,7 @@ std.sql  pg_connection.static def connect(settings: db_settings) : pg_connection
 std.sql  pg_connection.static def over(wire: connection, settings: db_settings) : pg_connection
 std.sql  pg_connection.static def quote_identifier(name: string) : string
 std.sql  pg_cursor.def command_tag() : string
+std.sql  pg_cursor.def decode_row(m: pg_message) : db_value[]
 std.sql  pg_cursor.def prime()
 std.sql  pg_cursor.override def close()
 std.sql  pg_cursor.override def columns() : db_column[]
@@ -12622,6 +12683,7 @@ std.sql  pg_types.static def seven_digits(value: double) : double
 std.sql  pg_types.static def time_text(micros: long) : string
 std.sql  pg_types.static def timestamp_text(micros: long, zone: string) : string
 std.sql  pg_types.static def uuid_text(data: char[], at: long) : string
+std.sql  sqlite_connection.def changed_by_last() : long
 std.sql  sqlite_connection.def handle_of() : pointer
 std.sql  sqlite_connection.def last_row_id() : long
 std.sql  sqlite_connection.def start(text: string, args: db_value[]) : pointer
@@ -12654,6 +12716,11 @@ std.sql  sqlite_prepared.override def parameter_count() : long
 std.sql  sqlite_prepared.override def query(args: db_value[]) : db_cursor
 std.sql  sqlite_prepared.sqlite_prepared(owner: sqlite_connection, text: string, count: long)
 std.sync  barrier_broken_exception.public barrier_broken_exception(message: string?) -> base(message)
+std.sync  batcher.batcher(lanes: long, window: double, most: long, work: (list<t>)())
+std.sync  batcher.def add(piece: t)
+std.sync  batcher.def on_failure(handler: (throwable)()) : batcher<t>
+std.sync  batcher.def size() : long
+std.sync  batcher.def stop() : list<t>
 std.sync  cancel_hook.cancel_hook(action: ()(), owner: context)
 std.sync  cancel_hook.def fire()
 std.sync  cancel_hook.def remove()
@@ -12674,6 +12741,7 @@ std.sync  chan_node.static def wake_all(chain: chan_node?)
 std.sync  chan_node.ticket : select_ticket?
 std.sync  chan_node.w : waiter?
 std.sync  class barrier_broken_exception
+std.sync  class batcher<t>
 std.sync  class cancel_hook
 std.sync  class chan_node
 std.sync  class context
