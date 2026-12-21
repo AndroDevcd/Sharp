@@ -194,7 +194,7 @@ struct object_heap;
  *      o->element<int8_t>(i)          element i, typed - for loops over one known type
  *      o->text()                      the bytes of an _int8[] as a std::string_view
  *
- * Every cast to the data is in ONE place, data().
+ * Every cast to the data is in ONE place: fields_data(), elements_data() and data() (the three of them, below).
  *
  * The interpreter's and the JITs' hot paths reach the header by the offsets of object_layout
  * (OBJECT_DATA_OFFSET, OBJECT_COUNT_OFFSET ...): named, never numbers.
@@ -280,7 +280,16 @@ private:
     // Each comes from the one before it by setting bits, never clearing one: an atomic OR.
     static constexpr uint64_t YOUNG = 0, OLD = 1, PERMANENT = 3;
 
-    /** THE one cast to the data: the slots or the elements, right behind the header (8 bytes: fields; 16: elements) */
+    /**
+     * THE casts to the data. An accessor that knows what it deals with says so and costs one load, like a field read by
+     * hand: the FIELDS of an instance or statics are right behind the 8-byte header, the ELEMENTS of an array or the
+     * bytes of a string behind the 16-byte one. data() is for the code that cannot know (it looks at the kind: one more
+     * load) - the collector's walks over any object, `movn` on any object.
+     */
+    static constexpr size_t FIELDS_AT = 8;
+    static constexpr size_t ELEMENTS_AT = 16;
+    OBJECT_ACCESSOR char* fields_data() const { return (char*) this + FIELDS_AT; }
+    OBJECT_ACCESSOR char* elements_data() const { return (char*) this + ELEMENTS_AT; }
     OBJECT_ACCESSOR char* data() const { return (char*) this + header_bytes(); }
 
     // (a plain read: the class, element type and kind never change after the object is made, and
@@ -356,6 +365,8 @@ public:
 
     /** slots, elements or bytes: an array's or a string's from its header, an instance's from its class */
     OBJECT_ACCESSOR uint32_t length() const;
+    /** the count of an ARRAY or a STRING (not of an instance): one load, for the code that knows what it has */
+    OBJECT_ACCESSOR uint32_t array_length() const;
     /** how many bytes the slots or the elements take */
     OBJECT_ACCESSOR size_t data_bytes() const {
         return (size_t) length() * (holds_numbers() ? (size_t) element_size(type_bits()) : sizeof(object));
@@ -385,11 +396,11 @@ public:
     OBJECT_ACCESSOR object* field_ref(Int offset) const {
         OBJECT_CHECK(has_fields(), "not an instance or statics", offset);
         OBJECT_CHECK(offset >= 0 && offset <= (Int) length() * 8 && (offset & 7) == 0, "offset out of range", offset);
-        return (object*) ((uint8_t*) data() + offset);
+        return (object*) ((uint8_t*) fields_data() + offset);
     }
     OBJECT_ACCESSOR sharp_object* ref_field(Int offset) const {
         OBJECT_CHECK_FIELD(offset, true);
-        return ((object*) ((uint8_t*) data() + offset))->o;
+        return ((object*) ((uint8_t*) fields_data() + offset))->o;
     }
     /** stores a reference into the field at `offset`, and tells the collector (THE WRITE BARRIER, below) */
     inline void set_ref_field(Int offset, sharp_object *value);
@@ -397,17 +408,17 @@ public:
     /** the 8-byte number field (FK_CELL) at `offset` as a whole cell: for code that moves it without knowing its kind */
     OBJECT_ACCESSOR vm_cell& cell_field(Int offset) const {
         OBJECT_CHECK_FIELD(offset, false);
-        return *(vm_cell*) ((uint8_t*) data() + offset);
+        return *(vm_cell*) ((uint8_t*) fields_data() + offset);
     }
     /** the number field at `offset` of kind `kind`, as the VM keeps a number: a whole one widened, a cell as it is */
     OBJECT_ACCESSOR vm_cell get_field(Int offset, int kind) const {
         OBJECT_CHECK_FIELD(offset, false);
-        return load_field((uint8_t*) data() + offset, kind);
+        return load_field((uint8_t*) fields_data() + offset, kind);
     }
     /** store a VM number into the number field at `offset`: cut to the kind's size, a cell as it is */
     OBJECT_ACCESSOR void put_field(Int offset, int kind, vm_cell value) {
         OBJECT_CHECK_FIELD(offset, false);
-        store_field((uint8_t*) data() + offset, kind, value);
+        store_field((uint8_t*) fields_data() + offset, kind, value);
     }
     OBJECT_ACCESSOR int64_t whole_field_at(Int offset, int kind) const { return get_field(offset, kind).i; }
     OBJECT_ACCESSOR void set_whole_field_at(Int offset, int kind, int64_t value) {
@@ -422,7 +433,7 @@ public:
     OBJECT_ACCESSOR sharp_object* object_at(Int i) const {
         OBJECT_CHECK(is_object_array(), "not an object array", i);
         OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
-        return ((object*) data())[i].o;
+        return ((object*) elements_data())[i].o;
     }
     /** stores a reference into element i, and tells the collector (THE WRITE BARRIER, below) */
     inline void set_object_at(Int i, sharp_object *value);
@@ -430,7 +441,7 @@ public:
     OBJECT_ACCESSOR object* slot_at(Int i) const {
         OBJECT_CHECK(is_object_array(), "not an object array", i);
         OBJECT_CHECK(i >= 0 && i <= (Int) length(), "index out of range", i);
-        return (object*) data() + i;
+        return (object*) elements_data() + i;
     }
 
     /**
@@ -456,14 +467,14 @@ public:
         OBJECT_CHECK(holds_numbers(), "not a number array", i);
         OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
         switch(type_bits()) {
-            case type_int8:   return ((int8_t*) data())[i];
-            case type_uint8:  return ((uint8_t*) data())[i];
-            case type_int16:  return ((int16_t*) data())[i];
-            case type_uint16: return ((uint16_t*) data())[i];
-            case type_int32:  return ((int32_t*) data())[i];
-            case type_uint32: return ((uint32_t*) data())[i];
-            case type_var:    return decimal_to_integer(((double*) data())[i]);
-            default:          return ((int64_t*) data())[i];
+            case type_int8:   return ((int8_t*) elements_data())[i];
+            case type_uint8:  return ((uint8_t*) elements_data())[i];
+            case type_int16:  return ((int16_t*) elements_data())[i];
+            case type_uint16: return ((uint16_t*) elements_data())[i];
+            case type_int32:  return ((int32_t*) elements_data())[i];
+            case type_uint32: return ((uint32_t*) elements_data())[i];
+            case type_var:    return decimal_to_integer(((double*) elements_data())[i]);
+            default:          return ((int64_t*) elements_data())[i];
         }
     }
     /** stores `value` cut to the element size, like a store from bytecode does */
@@ -471,11 +482,11 @@ public:
         OBJECT_CHECK(holds_numbers(), "not a number array", i);
         OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
         switch(type_bits()) {
-            case type_int8: case type_uint8:   ((int8_t*) data())[i] = (int8_t) value; break;
-            case type_int16: case type_uint16: ((int16_t*) data())[i] = (int16_t) value; break;
-            case type_int32: case type_uint32: ((int32_t*) data())[i] = (int32_t) value; break;
-            case type_var:                     ((double*) data())[i] = (double) value; break;
-            default:                           ((int64_t*) data())[i] = value; break;
+            case type_int8: case type_uint8:   ((int8_t*) elements_data())[i] = (int8_t) value; break;
+            case type_int16: case type_uint16: ((int16_t*) elements_data())[i] = (int16_t) value; break;
+            case type_int32: case type_uint32: ((int32_t*) elements_data())[i] = (int32_t) value; break;
+            case type_var:                     ((double*) elements_data())[i] = (double) value; break;
+            default:                           ((int64_t*) elements_data())[i] = value; break;
         }
     }
     /** element i as a decimal, whatever the element type */
@@ -493,18 +504,18 @@ public:
         OBJECT_CHECK(holds_numbers(), "not a number array", i);
         OBJECT_CHECK(sizeof(T) == (size_t) element_size(type_bits()), "T is not as big as one element", i);
         OBJECT_CHECK(i >= 0 && i < (Int) length(), "index out of range", i);
-        return ((T*) data())[i];
+        return ((T*) elements_data())[i];
     }
     /** the first element of a number array: for memcpy, files, the native interface */
     template<class T>
     OBJECT_ACCESSOR T* elements() const {
         OBJECT_CHECK(holds_numbers(), "not a number array", 0);
-        return (T*) data();
+        return (T*) elements_data();
     }
     /** the text of a string, or the bytes of an _int8[] (or _uint8[]) as text */
     OBJECT_ACCESSOR std::string_view text() const {
         OBJECT_CHECK(holds_bytes() && holds_numbers(), "not a string or an _int8[]", 0);
-        return std::string_view(data(), length());
+        return std::string_view(elements_data(), array_length());
     }
 
     // ---- what the collector keeps in the header
@@ -545,6 +556,11 @@ private:
 };
 static_assert(sizeof(sized_object) == 16, "the data of an array or a string starts at +16");
 
+OBJECT_ACCESSOR uint32_t sharp_object::array_length() const {
+    OBJECT_CHECK(is_sized(), "an instance has no count of its own: its length is its class's", 0);
+    return static_cast<const sized_object*>(this)->count;
+}
+
 OBJECT_ACCESSOR uint32_t sharp_object::length() const {
     if(is_sized()) return static_cast<const sized_object*>(this)->count;
     // an instance's or the statics' length is its class's: the same for every one of them
@@ -576,6 +592,8 @@ struct object_layout {
     static constexpr int32_t elements = (int32_t) sizeof(sized_object);                  // an array's elements, a string's bytes
     static constexpr int32_t free_link = (int32_t) sizeof(sharp_object);                 // a free block's link to the next one
     static constexpr uint64_t sized_kinds = sharp_object::SIZED_KINDS;
+    static_assert(fields == (int32_t) sharp_object::FIELDS_AT && elements == (int32_t) sharp_object::ELEMENTS_AT,
+                  "the accessors cast to the data at the offsets the machine code uses");
     static constexpr uint32_t class_bits = (uint32_t) sharp_object::CLASS_ID_BITS;
     static constexpr int element_type_shift = sharp_object::ELEMENT_TYPE_SHIFT;
     static constexpr uint32_t element_type_bits = (uint32_t) sharp_object::ELEMENT_TYPE_BITS;
