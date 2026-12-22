@@ -21,6 +21,30 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Standard library
+        * `std.pack`: `@packed` in front of a class keeps MANY objects of it as a few arrays instead of one object each:
+          the compiler writes `<class>_pack` (add, remove, remove_fast, clear, [i], each, sum_of, count, any, index_of,
+          to_list) and `<class>_item` (one record, read and written where it lies; `.to_object()` makes a copy). Every
+          field type works (strings and objects are kept as references, a field that is another `@packed` class is kept
+          inside); `@packed(readonly: true)` and `@packed(name: "...")` are the options. A million records take 15 to
+          45 percent less memory than objects, and reading or writing a number is several times faster.
+
+    # Compiler
+        * The literal `""` used as a `string` is the ONE shared empty string, as an unset string field already was: `names[i] = ""`,
+          an empty default (`label: string = ""`) and `return ""` no longer make a new 16-byte string each time the line
+          runs. Nothing can be written into a string with no bytes, also not as a `char[]`, and the program never changes
+          a string; a program that locks on or compares by identity two `""` should give them a string of their own.
+          A longer literal is still a new string each time (it can be taken as a `char[]` and written into).
+        * A constructor whose parameters ALL have defaults (`counter(start: long = 10)`) now counts as the constructor
+          without parameters, so `new counter()` runs it with `start = 10`. Before, the compiler added an empty
+          `counter()` next to it and `new counter()` called that one: the constructor's code never ran and its defaults
+          were never applied. A class that leaves out `-> base(...)` gets the same: the default constructor of the class
+          above runs, with its defaults. Two such constructors (`a(s: string = "hi")` and `a(n: int = 10)`) are ambiguous
+          for `new a()` and for the implied base call: error E0503, where before the first one written was silently called.
+          The same holds for any function called with no arguments that has two overloads with only defaults.
+        * `list[i].x` and the like (a function that returns a small object read only at once) no longer make an object
+          for every read: inlined bodies no longer share one slot for different values, so the object is removed. A view
+          over an array of a million records reads as fast as the array itself.
 
 ##### Version 0.8.3 (December 21, 2026)
     # Compiler
