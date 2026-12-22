@@ -1,0 +1,80 @@
+mod suite.library.pack.removing;
+
+import ( std.testing, std.pack )
+
+/** Taking records out: in order, fast, the last one, all of them, and an index that is not there. */
+
+class owner { name : string = ""; }
+
+@packed
+class entry { id : long = 0; name : string = ""; boss : owner? = null; }
+
+def five() : entry_pack {
+    made := new entry_pack();
+    for(i : long = 1; i <= 5; i++) { made.add(id: i, name: "n" + i); }
+    return made;
+}
+
+tests "suite.library.pack.removing" {
+
+    test "remove keeps the order of the others" {
+        made := five();
+        made.remove(1);
+        expect(made.size()).should_be(4);
+        expect(made[0].id).should_be(1);
+        expect(made[1].id).named("the next one moved down").should_be(3);
+        expect(made[3].id).should_be(5);
+        expect(made[1].name).should_be("n3");
+    }
+
+    test "remove_fast moves the last record into the place" {
+        made := five();
+        made.remove_fast(1);
+        expect(made.size()).should_be(4);
+        expect(made[1].id).named("the last one is here now").should_be(5);
+        expect(made[1].name).should_be("n5");
+        expect(made[2].id).should_be(3);
+    }
+
+    test "removing the last record and the only record" {
+        made := five();
+        made.remove(4);
+        made.remove_fast(3);
+        expect(made.size()).should_be(3);
+        expect(made[2].id).should_be(3);
+        lone := new entry_pack();
+        lone.add(id: 9);
+        lone.remove_fast(0);
+        expect(lone.size()).should_be(0);
+        lone.add(id: 10);
+        expect(lone[0].id).named("it can be added to again").should_be(10);
+    }
+
+    test "clear removes every record" {
+        made := five();
+        made.clear();
+        expect(made.size()).should_be(0);
+        made.add(id: 1, name: "again");
+        expect(made[0].name).should_be("again");
+    }
+
+    test "a record added after a removal starts from its own values" {
+        made := five();
+        boss := new owner();
+        made[4].boss = boss;
+        made.remove(4);
+        made.add(id: 6);
+        expect_true(made[4].boss == null);
+        expect(made[4].name).should_be("");
+    }
+
+    test "an index that is not there throws" {
+        made := five();
+        expect_throws<out_of_bounds_exception>() { made.remove(5); };
+        expect_throws<out_of_bounds_exception>() { made.remove_fast(0 - 1); };
+        expect_throws<out_of_bounds_exception>() { made[5].id; };
+        expect(made.size()).named("nothing was removed").should_be(5);
+    }
+}
+
+

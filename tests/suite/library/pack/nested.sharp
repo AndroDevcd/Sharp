@@ -1,0 +1,87 @@
+mod suite.library.pack.nested;
+
+import ( std.testing, std.pack )
+
+/**
+ * A field that is another @packed class is kept inside the pack, one record to a record: read, written, copied
+ * from a record of another pack, and moved with its record when records are removed.
+ */
+
+@packed
+class home { zip : int = 0; city : string = ""; }
+
+@packed
+class customer {
+    id : long = 0;
+    home : home = new home();
+    note : string = "";
+}
+
+def two() : customer_pack {
+    made := new customer_pack();
+    first := new home();
+    first.zip = 11111;
+    first.city = "Reno";
+    made.add(id: 1, home: first, note: "a");
+    made.add(id: 2, note: "b");
+    return made;
+}
+
+tests "suite.library.pack.nested" {
+
+    test "a nested record is read through the item" {
+        made := two();
+        expect(made[0].home.zip).should_be(11111);
+        expect(made[0].home.city).should_be("Reno");
+        expect(made[1].home.zip).named("one left out starts as its defaults").should_be(0);
+    }
+
+    test "a nested record is written where it lies" {
+        made := two();
+        made[1].home.zip = 22222;
+        made[1].home.city = "Ely";
+        expect(made[1].home.zip).should_be(22222);
+        expect(made[0].home.zip).named("the other is not touched").should_be(11111);
+    }
+
+    test "a nested record is set from a record of another pack" {
+        made := two();
+        other := two();
+        other[0].home.zip = 33333;
+        made[1].home = other[0].home;
+        expect(made[1].home.zip).should_be(33333);
+        expect(made[1].home.city).should_be("Reno");
+        other[0].home.zip = 44444;
+        expect(made[1].home.zip).named("a copy of the values").should_be(33333);
+    }
+
+    test "a nested record is an item of its own pack, and to_object makes a copy" {
+        made := two();
+        piece : home_item = made[0].home;
+        expect(piece.zip).should_be(11111);
+        copy := piece.to_object();
+        copy.zip = 1;
+        expect(made[0].home.zip).should_be(11111);
+        expect(made[0].to_object().home.city).named("the whole record as an object").should_be("Reno");
+    }
+
+    test "add with a nested record by name, given as an item" {
+        made := two();
+        other := new customer_pack();
+        other.add(home: made[0].home, id: 3, note: "c");
+        expect(other[0].home.city).should_be("Reno");
+        expect(other[0].id).should_be(3);
+    }
+
+    test "a nested record goes with its record when records are removed" {
+        made := two();
+        made.add(id: 3, note: "c");
+        made[2].home.zip = 55555;
+        made.remove(0);
+        expect(made[0].id).should_be(2);
+        expect(made[1].home.zip).should_be(55555);
+        made.remove_fast(0);
+        expect(made[0].id).should_be(3);
+        expect(made[0].home.zip).should_be(55555);
+    }
+}

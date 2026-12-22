@@ -1,0 +1,23 @@
+// expect: E0718 E0718 E0718 E0718 E0718 E0718
+mod packed_rules;
+
+import ( std.io, std.pack )
+
+/*
+ * What cannot be packed (stdlib/std/pack/pack_layout.sharp): each is an error of the generator, reported at the class
+ * it is written for. What works is in tests/suite/library/pack.
+ */
+
+@packed class hides { private secret : long = 0; }                       // E0718 a private field
+@packed class shares { protected level : long = 0; }                     // E0718 a protected field
+
+@packed class inner { n : long = 0; }
+@packed class optional_inner { maybe : inner? = null; }                  // E0718 a packed object inside that may be null
+
+@packed class circle { next : circle = new circle(); }                   // E0718 a class that holds itself
+
+@packed class acts { step : (long)(long); }                              // E0718 a field that is not data
+
+@packed class untyped { guess := 5; }                                    // E0718 a field with no written type
+
+@packed class fine { a : long = 0; label : string = ""; inside : inner = new inner(); tags : int[]? = null; }

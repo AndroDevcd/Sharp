@@ -1,0 +1,273 @@
+mod std.pack;
+
+import ( std.generate )
+
+/** one array (or column) of a pack: where one value of every record is kept */
+class pack_column {
+    /** the pack's field: "__x" */
+    name : string = "";
+    /** the type of one element: "double", "std#string", "shop#address" */
+    elem : string = "";
+    /** a column of `elem?` (the elements may be null) instead of a plain array */
+    nullable : bool = false;
+    /** growing it needs `as elem[]` (an array of objects comes back as an array of `object`) */
+    cast : bool = false;
+    /** it holds references, which a removed record must let go of */
+    holds_references : bool = false;
+
+    pack_column(name: string, elem: string, nullable: bool, cast: bool, holds_references: bool) {
+        self->name = name;
+        self->elem = elem;
+        self->nullable = nullable;
+        self->cast = cast;
+        self->holds_references = holds_references;
+    }
+
+    /** the declaration of the pack's field */
+    def declaration() : string {
+        if(nullable) { return name + " : std.pack#column<" + elem + "?> = new std.pack#column<" + elem + "?>(0);"; }
+        return name + " : " + elem + "[] = new " + elem + "[0];";
+    }
+
+    /** the statement that makes it `n` long (n is a variable or a number) */
+    def allocate(n: string) : string {
+        if(nullable) { return name + " = new std.pack#column<" + elem + "?>(" + n + ");"; }
+        return name + " = new " + elem + "[" + n + "];";
+    }
+
+    /** the statement that makes it `n` long and keeps what it holds */
+    def grow(n: string) : string {
+        if(nullable) { return name + ".grow(" + n + ");"; }
+        if(cast) { return name + " = std.io#resized(" + name + ", " + n + ") as " + elem + "[];"; }
+        return name + " = std.io#resized(" + name + ", " + n + ");";
+    }
+
+    /** the element at `index`, as a place (to read or to write): `__x[i]` or `__x.values[i]` */
+    def at(owner: string, index: string) : string {
+        if(nullable) { return owner + name + ".values[" + index + "]"; }
+        return owner + name + "[" + index + "]";
+    }
+}
+
+/** one field of a packed class, and how it is kept */
+class pack_slot {
+    name : string = "";
+    /** number (a number or a bool), text, ref (any other class, an enum), array, nested (another @packed class) */
+    kind : string = "";
+    /** the field's type as source, without a `?` and for an array without the `[]`: "int", "std#string", "shop#address" */
+    type : string = "";
+    nullable : bool = false;
+    columns : list<pack_column> = new list<pack_column>();
+    /** nested: the packed class, its pack and its item (with their modules) */
+    inner : declared?;
+    inner_pack : string = "";
+    inner_item : string = "";
+
+    pack_slot(name: string, kind: string, type: string, nullable: bool) {
+        self->name = name;
+        self->kind = kind;
+        self->type = type;
+        self->nullable = nullable;
+    }
+
+    /** the box that holds an array of this slot's type */
+    def box() : string { return "std.pack#array_box<" + type + ">"; }
+
+    /** the type of the value as the item gives and takes it: "double", "int?", "std#string", "main#home_item" */
+    def value_type() : string {
+        if(kind == "nested") { return inner_item; }
+        if(kind == "array") {
+            if(nullable) { return type + "[]?"; }
+            return type + "[]";
+        }
+        if(nullable) { return type + "?"; }
+        return type;
+    }
+
+    /** the first column (a nested slot has none) */
+    def first() : pack_column { return columns.at(0); }
+
+    /** the column that says whether a nullable number is there */
+    def present() : pack_column { return columns.at(1); }
+}
+
+/**
+ * How a @packed class is laid out: every field with its columns. Reports at the class what cannot be packed.
+ */
+class pack_layout {
+    excuse target : declared;
+    slots : list<pack_slot> = new list<pack_slot>();
+    pack : string = "";
+    item : string = "";
+    readonly : bool = false;
+    /** the class can be made with `new x()`, and so can every nested one (to_object needs it) */
+    makeable : bool = true;
+
+    /** the layout of `c`, or null after reporting at `c` why it cannot be packed */
+    static def of(c: declared, all: list<declared>, code: generated_code) : pack_layout? {
+        l := new pack_layout();
+        l.target = c;
+        l.pack = pack_name(c);
+        l.item = qualified(c, c.name + "_item");
+        l.readonly = c.find<packed>()!!.readonly;
+        l.makeable = can_make(c);
+        chain := new list<string>();
+        chain.add(c.full_name);
+        if(!l.add_fields(c, all, code, chain)) { return null; }
+        return l;
+    }
+
+    /** the name of the pack of `c`, with its module */
+    static def pack_name(c: declared) : string {
+        given : string = c.find<packed>()!!.name;
+        if(given == "") { given = c.name + "_pack"; }
+        return qualified(c, given);
+    }
+
+    static def qualified(c: declared, name: string) : string {
+        if(c.module == "") { return name; }
+        return c.module + "#" + name;
+    }
+
+    private def add_fields(c: declared, all: list<declared>, code: generated_code, chain: list<string>) : bool {
+        foreach(f in c.fields) {
+            if(f.is_static || f.is_const) { continue; }
+            if(f.is_private || f.is_protected) {
+                code.error(target, "@packed: `" + c.name + "." + f.name + "` is " + (f.is_private ? "private" : "protected") + "; the fields of a packed class are all public, since the pack reads and writes them");
+                return false;
+            }
+            if(is_taken(f.name)) {
+                code.error(target, "@packed: a field called `" + f.name + "` would clash with a name the pack's item uses (index, to_object, or one that starts with __); rename the field");
+                return false;
+            }
+            if(!add_field(f, all, code, chain)) { return false; }
+        }
+        return true;
+    }
+
+    private def add_field(f: declared_field, all: list<declared>, code: generated_code, chain: list<string>) : bool {
+        t := f.type;
+        n := f.name;
+        bare : string = without_mark(t.source);
+        nullable : bool = t.is_nullable;
+        if(!t.is_known) {
+            code.error(target, "@packed: `" + n + "` has no written type; give it one (`" + n + " : long = ...`)");
+            return false;
+        }
+        if(t.is_array) {
+            elem : string = bare.substring(0, bare.size() - 2);
+            s := new pack_slot(n, "array", elem, nullable);
+            s.columns.add(new pack_column("__f_" + n, s.box(), nullable, true, true));
+            slots.add(s);
+            return true;
+        }
+        if(t.is_enum) {
+            s := new pack_slot(n, "ref", bare, nullable);
+            s.columns.add(new pack_column("__f_" + n, bare, nullable, true, false));
+            slots.add(s);
+            return true;
+        }
+        if(t.is_text) {
+            s := new pack_slot(n, "text", "string", nullable);
+            s.columns.add(new pack_column("__f_" + n, "string", nullable, true, true));
+            slots.add(s);
+            return true;
+        }
+        if(t.is_number || t.is_bool || is_plain(bare)) {
+            s := new pack_slot(n, "number", bare, nullable);
+            s.columns.add(new pack_column("__f_" + n, bare, false, false, false));
+            if(nullable) { s.columns.add(new pack_column("__p_" + n, "bool", false, false, false)); }
+            slots.add(s);
+            return true;
+        }
+        if(t.class_name == "") {
+            code.error(target, "@packed: `" + n + "` is a `" + t.source + "`, which is not data a pack can keep (a number, bool, string, object, array or @packed class)");
+            return false;
+        }
+        if(t.has_annotation("std.pack#packed")) {
+            inner := find(all, t.class_name);
+            if(inner == null) {
+                code.error(target, "@packed: `" + n + "` is a @packed `" + t.source + "` that was not found among the classes of this build");
+                return false;
+            }
+            if(nullable) {
+                code.error(target, "@packed: `" + n + "` may be null; a packed object inside another one is always there (keep it as an ordinary class to allow null)");
+                return false;
+            }
+            foreach(seen in chain) {
+                if(seen == inner!!.full_name) {
+                    code.error(target, "@packed: `" + target.name + "` holds itself (through `" + n + "`); a packed class cannot hold its own type");
+                    return false;
+                }
+            }
+            if(!can_make(inner!!)) { makeable = false; }
+            s := new pack_slot(n, "nested", bare, false);
+            s.inner = inner;
+            s.inner_pack = pack_name(inner!!);
+            s.inner_item = qualified(inner!!, inner!!.name + "_item");
+            slots.add(s);
+            // what the inner class holds in turn must not hold this one
+            chain.add(inner!!.full_name);
+            ok := check_inner(inner!!, all, code, chain);
+            chain.remove_at(chain.size() - 1);
+            return ok;
+        }
+        s := new pack_slot(n, "ref", bare, nullable);
+        s.columns.add(new pack_column("__f_" + n, bare, nullable, true, true));
+        slots.add(s);
+        return true;
+    }
+
+    /** the packed classes inside `c` (to find a circle; the inner pack lays itself out) */
+    private def check_inner(c: declared, all: list<declared>, code: generated_code, chain: list<string>) : bool {
+        foreach(f in c.fields) {
+            if(f.is_static || f.is_const) { continue; }
+            if(f.type.class_name != "" && !f.type.is_array && f.type.has_annotation("std.pack#packed")) {
+                inner := find(all, f.type.class_name);
+                if(inner == null) { continue; }
+                foreach(seen in chain) {
+                    if(seen == inner!!.full_name) {
+                        code.error(target, "@packed: `" + target.name + "` holds itself (through `" + c.name + "." + f.name + "`); a packed class cannot hold its own type");
+                        return false;
+                    }
+                }
+                if(!can_make(inner!!)) { makeable = false; }
+                chain.add(inner!!.full_name);
+                ok := check_inner(inner!!, all, code, chain);
+                chain.remove_at(chain.size() - 1);
+                if(!ok) { return false; }
+            }
+        }
+        return true;
+    }
+
+    private static def find(all: list<declared>, full_name: string) : declared? {
+        foreach(c in all) { if(c.full_name == full_name) { return c; } }
+        return null;
+    }
+
+    private static def can_make(c: declared) : bool {
+        if(c.constructors.size() == 0) { return true; }
+        foreach(k in c.constructors) { if(k.parameters.size() == 0) { return true; } }
+        return false;
+    }
+
+    private static def is_taken(name: string) : bool {
+        if(name == "index" || name == "to_object") { return true; }
+        return name.size() >= 2 && name.at(0) == '_' && name.at(1) == '_';
+    }
+
+    /** a plain number or bool written as a nullable (`int?`): the compiler does not call it a number */
+    private static def is_plain(name: string) : bool {
+        return name == "double" || name == "char" || name == "short" || name == "int" || name == "long" || name == "byte"
+            || name == "uchar" || name == "ushort" || name == "uint" || name == "ulong" || name == "bool";
+    }
+
+    static def without_mark(source: string) : string {
+        if(source.size() > 0 && source.at(source.size() - 1) == '?') { return source.substring(0, source.size() - 1); }
+        return source;
+    }
+}
+
+
+
