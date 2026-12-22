@@ -1,0 +1,53 @@
+mod std;
+
+/**
+ * parse_cache - the last few things made from a piece of text, kept so that the one-call helpers
+ * (`regex.matches(pattern, text)`, `glob.matches`, `date_time.format(pattern)` ...) read a pattern once, not on
+ * every call.
+ *
+ * It holds at most `limit` entries; when it is full it forgets them all and starts again, so a program that builds
+ * patterns from changing text cannot make it grow. Safe to use from several threads: each call holds the lock for a
+ * moment.
+ *
+ * `find` gives the SAME object to every caller, so use it for objects that do not change once made (a glob, a date
+ * formatter). For an object that keeps working memory (a regex) use `take`, which hands the object to one caller
+ * only, and `give_back` when that caller is done: a second caller meanwhile makes its own.
+ */
+class parse_cache<t> {
+    private kept := new hash_map<string, t>();
+    private limit : long;
+
+    parse_cache(limit: long) {
+        self->limit = limit;
+    }
+
+    /** the object kept for `key`, or null; it stays in the cache */
+    def find(key: string) : t? {
+        found : t? = null;
+        lock(kept) { found = kept.at(key); }
+        return found;
+    }
+
+    /** the object kept for `key`, or null; it leaves the cache until it is given back */
+    def take(key: string) : t? {
+        found : t? = null;
+        lock(kept) {
+            found = kept.at(key);
+            if((found as object) != null) kept.remove(key);
+        }
+        return found;
+    }
+
+    /** keeps `value` for `key` (the same as `give_back`) */
+    def keep(key: string, value: t) {
+        lock(kept) {
+            if(kept.size() >= limit) kept.clear();
+            kept.put(key, value);
+        }
+    }
+
+    /** puts back an object got with `take` */
+    def give_back(key: string, value: t) {
+        keep(key, value);
+    }
+}

@@ -379,19 +379,30 @@ class glob_pattern {
  * language, this class has the functions that read a pattern and use it in one call.
  */
 class glob {
+    /** the patterns read lately: a pattern used again is not read again (a glob_pattern does not change once made) */
+    private static kept : parse_cache<glob_pattern> = new parse_cache<glob_pattern>(64);
+
+    private static def read(pattern: string) : glob_pattern {
+        found := kept.find(pattern);
+        if((found as object) != null) { return found!!; }
+        made := new glob_pattern(pattern);
+        kept.keep(pattern, made);
+        return made;
+    }
+
     /** true when the whole of `text` matches `pattern` (see the language above); throws illegal_argument_exception for a malformed pattern */
     static def matches(pattern: string, text: string) : bool {
-        return new glob_pattern(pattern).matches(text);
+        return read(pattern).matches(text);
     }
 
     /** matches without regard to the case of letters */
     static def matches_ignore_case(pattern: string, text: string) : bool {
-        return new glob_pattern(pattern).matches_ignore_case(text);
+        return read(pattern).matches_ignore_case(text);
     }
 
     /** the names that match `pattern`, in their order */
     static def filter(pattern: string, names: list<string>) : list<string> {
-        return new glob_pattern(pattern).filter(names);
+        return read(pattern).filter(names);
     }
 
     /** true when `text` has a character that a pattern reads as more than itself: * ? [ { or a backslash */

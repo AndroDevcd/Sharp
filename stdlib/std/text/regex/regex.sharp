@@ -1123,12 +1123,30 @@ class regex {
 
     /** One-off test: true if `pattern` matches somewhere in `text`. Throws parse_exception for a bad pattern. */
     static def is_match(pattern: string, text: string): bool {
-        return new regex(pattern).contains(text);
+        r := borrow(pattern);
+        found : bool = r.contains(text);
+        kept.give_back(pattern, r);
+        return found;
     }
 
     /** One-off test: true if the WHOLE `text` fits `pattern`. Throws parse_exception for a bad pattern. */
     static def matches(pattern: string, text: string): bool {
-        return new regex(pattern).matches(text);
+        r := borrow(pattern);
+        fits : bool = r.matches(text);
+        kept.give_back(pattern, r);
+        return fits;
+    }
+
+    /*
+     * The regexes of the one-call helpers above, kept for the next call with the same pattern. A regex keeps working
+     * memory, so a kept one is handed to one caller at a time (take / give_back); a thread that finds none makes its own.
+     */
+    private static kept : parse_cache<regex> = new parse_cache<regex>(64);
+
+    private static def borrow(pattern: string) : regex {
+        found := kept.take(pattern);
+        if((found as object) != null) { return found!!; }
+        return new regex(pattern);
     }
 
     /**

@@ -122,8 +122,15 @@ class date_time_formatter {
      *         that is not closed
      */
     static def of_pattern(pattern: string): date_time_formatter {
-        return new date_time_formatter(pattern);
+        found := kept.find(pattern);
+        if((found as object) != null) { return found!!; }
+        made := new date_time_formatter(pattern);
+        kept.keep(pattern, made);
+        return made;
     }
+
+    /** the formatters made lately: a formatter does not change once made, so the same pattern gives the same object */
+    private static kept : parse_cache<date_time_formatter> = new parse_cache<date_time_formatter>(64);
 
     /** "yyyy-MM-dd", e.g. 2024-02-29 */
     static def iso_date(): date_time_formatter { return of_pattern("yyyy-MM-dd"); }

@@ -1,0 +1,122 @@
+mod suite.library.text.pattern_keeping;
+
+import ( std.testing, std.text, std.time, std.io )
+
+/**
+ * The one-call helpers (regex.is_match, glob.matches, text_pattern.matches, date_time.format) keep the
+ * patterns they have read, so a pattern used again is not read again. What must stay true:
+ *   - the answer is the same the second time, and a different pattern never gets another's answer
+ *   - a bad pattern throws every time (it is not kept)
+ *   - the cache forgets when it is full, and the answers stay right
+ *   - a regex shared by threads is never used by two at once
+ */
+
+tests "suite.library.text.pattern_keeping" {
+
+    tests "regex" {
+        test "same pattern twice gives the same answer" {
+            expect(regex.is_match("(\\d+)-(\\d+)", "order 12-34 sent"), "should match");
+            expect(regex.is_match("(\\d+)-(\\d+)", "order 12-34 sent"), "should match");
+            expect(!(regex.is_match("(\\d+)-(\\d+)", "no numbers")), "should not match");
+        }
+
+        test "two patterns taking turns do not mix" {
+            for(i : long = 0; i < 4; i++) {
+                expect(regex.matches("a+", "aaa"), "should match");
+                expect(!(regex.matches("b+", "aaa")), "should not match");
+            }
+        }
+
+        test "a bad pattern throws every time" {
+            expect_throws<parse_exception>() { regex.is_match("(unclosed", "x"); };
+            expect_throws<parse_exception>() { regex.is_match("(unclosed", "x"); };
+        }
+
+        test "many more patterns than the cache holds" {
+            wrong : long = 0;
+            for(i : long = 0; i < 300; i++) {
+                p := "x" + string.of_int(i);
+                if(!regex.matches(p, p)) wrong++;
+                if(regex.matches(p, p + "y")) wrong++;
+            }
+            expect(wrong).should_be(0);
+            expect(regex.matches("x7", "x7"), "should match");
+        }
+
+        test "four threads use the same pattern" {
+            counts := new long[4];
+            threads := new list<thread>();
+            for(k : long = 0; k < 4; k++) {
+                slot : long = k;
+                threads.add(thread.start("pattern_keeping", false, { ->
+                    for(i : long = 0; i < 3000; i++) {
+                        if(regex.matches("[a-z]+[0-9]+", "word" + string.of_int(i))) counts[slot]++;
+                        if(regex.matches("[a-z]+[0-9]+", "99word")) counts[slot] = counts[slot] - 1000000;
+                    }
+                }));
+            }
+            for(k : long = 0; k < threads.size(); k++) { threads.at(k).join(); }
+            expect(counts[0] + counts[1] + counts[2] + counts[3]).should_be(12000);
+        }
+    }
+
+    tests "glob" {
+        test "same pattern twice gives the same answer" {
+            expect(glob.matches("src/**/*_test.sharp", "src/a/b_test.sharp"), "should match");
+            expect(glob.matches("src/**/*_test.sharp", "src/a/b_test.sharp"), "should match");
+            expect(!(glob.matches("src/**/*_test.sharp", "src/a/b.sharp")), "should not match");
+        }
+
+        test "case rules do not mix" {
+            expect(!(glob.matches("*.TXT", "a.txt")), "should not match");
+            expect(glob.matches_ignore_case("*.TXT", "a.txt"), "should match");
+            expect(!(glob.matches("*.TXT", "a.txt")), "should not match");
+        }
+
+        test "a bad pattern throws every time" {
+            expect_throws<illegal_argument_exception>() { glob.matches("[abc", "a"); };
+            expect_throws<illegal_argument_exception>() { glob.matches("[abc", "a"); };
+        }
+    }
+
+    tests "text_pattern" {
+        test "case rules do not mix" {
+            expect(!(text_pattern.matches("ABC*", "abcd")), "should not match");
+            expect(text_pattern.matches_ignore_case("ABC*", "abcd"), "should match");
+            expect(!(text_pattern.matches("ABC*", "abcd")), "should not match");
+            expect(text_pattern.matches("ABC*", "ABCd"), "should match");
+        }
+
+        test "a bad pattern throws every time" {
+            expect_throws<parse_exception>() { text_pattern.matches("file[0-9", "x"); };
+            expect_throws<parse_exception>() { text_pattern.matches("file[0-9", "x"); };
+        }
+    }
+
+    tests "dates" {
+        test "same pattern twice gives the same text" {
+            at := date_time.of(2024, 2, 29, 13, 45, 7);
+            expect(at.format("d MMM yyyy HH:mm")).should_be("29 Feb 2024 13:45");
+            expect(at.format("d MMM yyyy HH:mm")).should_be("29 Feb 2024 13:45");
+        }
+
+        test "two patterns taking turns do not mix" {
+            at := date_time.of(2024, 2, 29, 13, 45, 7);
+            for(i : long = 0; i < 3; i++) {
+                expect(at.format("yyyy-MM-dd")).should_be("2024-02-29");
+                expect(at.format("HH:mm:ss")).should_be("13:45:07");
+            }
+        }
+
+        test "a bad pattern throws every time" {
+            at := date_time.of(2024, 2, 29, 13, 45, 7);
+            expect_throws<date_time_exception>() { at.format("yyyy-ddd-QQQQQQ"); };
+            expect_throws<date_time_exception>() { at.format("yyyy-ddd-QQQQQQ"); };
+        }
+
+        test "parse with a kept pattern" {
+            expect(date_time.parse("2024-02-29 13:45", "yyyy-MM-dd HH:mm").format("yyyy-MM-dd HH:mm")).should_be("2024-02-29 13:45");
+            expect(date_time.parse("2023-01-02 03:04", "yyyy-MM-dd HH:mm").format("yyyy-MM-dd HH:mm")).should_be("2023-01-02 03:04");
+        }
+    }
+}

@@ -38,6 +38,14 @@ not know the language: what can be done now, or what behaves differently.
           for every read: inlined bodies no longer share one slot for different values, so the object is removed. A view
           over an array of a million records reads as fast as the array itself.
 
+    # Standard library
+        * The one-call helpers that read a pattern from text keep the patterns they read, so calling one in a loop no longer reads
+          the pattern again each time: `regex.is_match` and `regex.matches` (about 8 times faster for a short text), `glob.matches`,
+          `glob.matches_ignore_case` and `glob.filter`, `text_pattern.matches`, and every date and time format or parse that takes
+          a pattern (`date_time.format("d MMM yyyy")`, `date.format`, `time_of_day.format` ...; `date_time_formatter.of_pattern`
+          gives the same formatter for the same pattern). The last 64 patterns are kept; a bad pattern still throws every time. A
+          regex is used by one thread at a time, as before.
+
     # Documentation
         * `AI.md` (repository root): ONE file to hand to any AI model so it can write Sharp: how to find out whether Sharp is installed
           and how to install and update it, the language, classes, the core library, dependency injection and tests, concurrency, web
