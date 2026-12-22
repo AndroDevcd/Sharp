@@ -58,13 +58,15 @@ import (
  * (split_functions.sharp). When the hot part keeps to the same rules, it is
  * copied in instead of the whole body.
  *
- * It may call other functions itself. Every place a caller inlines bodies
- * SHARES the same extra slots, so the caller's frame grows by the largest
- * body it takes in, not by the sum (a frame's size is recursion depth on this
- * VM: codegen.md 11.8). That is safe because two inlined bodies can never be
- * running at once in one frame: the caller runs one, then the next; a call
- * made from inside a body runs in a frame of its own, and if it comes back
- * into the caller (recursion), that is another frame with slots of its own.
+ * It may call other functions itself. Every body a caller inlines gets extra
+ * slots of its OWN. (They used to be shared by all the bodies of a caller, so
+ * that the frame grew by the largest body, not by the sum. But one slot then
+ * held different values in different places - a number here, an object there -
+ * and the scalar replacement (object_variables.sharp) refuses an object whose
+ * slot is written by anything else, so `list[i].x` made an object for every
+ * read.) The frame is made small again at the end of the optimizer, where the
+ * slots whose lives do not overlap are packed together (slot_packing.sharp):
+ * the size of a frame is recursion depth on this VM (codegen.md 11.8).
  *
  * Its `line` marks are not copied: the inlined code belongs to the line of
  * the call. So does an exception raised inside it (a getter called on null,
@@ -97,7 +99,7 @@ const INLINE_WHOLE    : long = 1;
 const INLINE_HOT_PART : long = 2;
 const INLINE_IN_LOOPS_ONLY : long = 3;     // the whole body, at a call in a loop only (a function that only computes)
 
-/** the extra slots of a caller that inlined bodies use, per kind of slot; shared by every place */
+/** the extra slots of ONE inlined body of a caller, per kind of slot */
 class inline_slots {
     by_kind : list<number_list>;    // [SLOT_INT .. SLOT_REF]: the caller's slots of that kind, in the order handed out
 
@@ -169,7 +171,6 @@ def inline_calls(caller: function_layout, choices: inline_choices) : long {
         if(callee_to_inline(code.instructions.at(i), caller, choices, in_loop, i) != null) { wanted = 1; }
     }
     if(wanted == 0) { return 0; }
-    shared := new inline_slots();
     made := new list<ir_instruction>();
     inlined : long = 0;
     for(i : long = 0; i < total; i++) {
@@ -181,7 +182,7 @@ def inline_calls(caller: function_layout, choices: inline_choices) : long {
             made.add(instruction);
             continue;
         }
-        copy_body(code, made, instruction, choices.body_of(callee!!), shared);
+        copy_body(code, made, instruction, choices.body_of(callee!!), new inline_slots());
         inlined++;
     }
     if(inlined > 0) {

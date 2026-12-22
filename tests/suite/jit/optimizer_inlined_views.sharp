@@ -1,0 +1,106 @@
+﻿mod suite.jit.optimizer_inlined_views;
+
+import ( std.testing, std.system )
+
+/**
+ * With -O an object that is made only to be read at once is not made: `list[i].x`, where `operator[]` gives a small
+ * "view" object (a list and an index) and `x` reads through it, is one read of the array
+ * (compiler/backend/optimizer/passes/calls/inline_calls.sharp: every inlined body has slots of its own, so the
+ * scalar replacement of object_variables.sharp can take the view away). A packed list of a million records is read
+ * as fast as the array itself because of it.
+ *
+ * What a program can see is only how much it allocates, and only with -O. So the check is made against a
+ * probe: when this build removes a plain object that is made and read in one function, the views of a loop must
+ * be gone as well. (Without -O the probe allocates, and only the results are checked.)
+ */
+
+class store { words : long[] = new long[0]; }
+
+class records {
+    private excuse __store : store;
+    records(s: store) { __store = s; }
+    def operator[](i: long) : record_view { return new record_view(self, i); }
+    def id(i: long) : long { return __store.words[i * 2]; }
+    def weight(i: long) : long { return __store.words[i * 2 + 1]; }
+}
+
+class record_view {
+    private excuse __list : records;
+    private __index : long = 0;
+    record_view(list: records, i: long) { __list = list; __index = i; }
+    const id : long = 0;
+        get { return __list.id(__index); }
+    const weight : long = 0;
+        get { return __list.weight(__index); }
+}
+
+class pair { a : long = 0; b : long = 0; pair(a: long, b: long) { self->a = a; self->b = b; } }
+
+def sum_by_view(list: records, n: long) : long {
+    s : long = 0;
+    for(i : long = 0; i < n; i++) { s += list[i].id; }
+    return s;
+}
+
+def sum_by_two_views(list: records, n: long) : long {
+    s : long = 0;
+    for(i : long = 0; i < n; i++) { s += list[i].id + list[i].weight; }
+    return s;
+}
+
+/** an object made, read and dropped in one function: -O makes none */
+def sum_of_pairs(n: long) : long {
+    s : long = 0;
+    for(i : long = 0; i < n; i++) {
+        p := new pair(i, 1);
+        s += p.a + p.b;
+    }
+    return s;
+}
+
+def allocated() : long { return gc.stats().allocated_since_collection; }
+
+/** the bytes the work allocates (the statistics object itself is taken off) */
+def bytes_made(work: ()()) : long {
+    first := allocated();
+    second := allocated();
+    one_read : long = second - first;
+    before := allocated();
+    work();
+    after := allocated();
+    return after - before - one_read;
+}
+
+def make_list(n: long) : records {
+    s := new store();
+    s.words = new long[n * 2];
+    for(i : long = 0; i < n * 2; i++) { s.words[i] = i; }
+    return new records(s);
+}
+
+tests "suite.jit.optimizer_inlined_views" {
+
+    test "reading through a view gives the same numbers" {
+        list := make_list(1000);
+        expect(sum_by_view(list, 1000)).named("one view a read").should_be(999000);
+        expect(sum_by_two_views(list, 1000)).named("two views a read").should_be(999000 + 1000000);
+    }
+
+    test "no view is made for a read when objects that are made and read at once are not made either" {
+        list := make_list(2000);
+        sum_by_view(list, 2000);
+        gc.collect();                   // (the count starts again: a collection in the middle of a loop would reset it)
+        pairs : long = bytes_made({ -> sum_of_pairs(2000); });
+        views : long = bytes_made({ -> sum_by_view(list, 2000); });
+        two_views : long = bytes_made({ -> sum_by_two_views(list, 2000); });
+        if(pairs >= 0 && pairs < 2000) {
+            // (-O: 2000 views would be at least 32000 bytes)
+            expect(views).named("a view for each read is gone").should_be_below(2000);
+            expect(two_views).named("so are two for each read").should_be_below(2000);
+        } else {
+            expect(views).named("without -O the views are made").should_be_at_least(2000);
+        }
+    }
+}
+
+
