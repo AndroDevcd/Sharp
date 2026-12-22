@@ -45,11 +45,11 @@ import (
  * wait, ctx.check()) runs to its end - wait() waits for it.
  *
  * ONE THING ABOUT LAMBDAS (it applies to every block handed to another fiber, here and in launch)
- *   A lambda sees the variables of its function BY REFERENCE, and a loop body does
- *   not get fresh variables for every round: tasks made in one loop that all use
- *   a variable declared inside the loop body see ITS LAST VALUE when they run.
- *   Hand per-round values over through the parameters of a function that makes
- *   the task (every call of a function has its own variables), as above.
+ *   A lambda sees the variables of its function BY REFERENCE. A variable declared
+ *   inside the loop body is new in every round, so each task made there sees its
+ *   own value; a variable declared OUTSIDE the loop is one variable, and every
+ *   task sees whatever it holds when the task runs. Handing per-round values over
+ *   through the parameters of a helper function, as above, works too.
  *
  * RULES
  *   - The tasks run as coroutines: children of the coroutine or scope that

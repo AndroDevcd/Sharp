@@ -21,14 +21,6 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-    # Standard library
-        * `std.pack`: `@packed` in front of a class keeps MANY objects of it as a few arrays instead of one object each:
-          the compiler writes `<class>_pack` (add, remove, remove_fast, clear, [i], each, sum_of, count, any, index_of,
-          to_list) and `<class>_item` (one record, read and written where it lies; `.to_object()` makes a copy). Every
-          field type works (strings and objects are kept as references, a field that is another `@packed` class is kept
-          inside); `@packed(readonly: true)` and `@packed(name: "...")` are the options. A million records take 15 to
-          45 percent less memory than objects, and reading or writing a number is several times faster.
-
     # Compiler
         * The literal `""` used as a `string` is the ONE shared empty string, as an unset string field already was: `names[i] = ""`,
           an empty default (`label: string = ""`) and `return ""` no longer make a new 16-byte string each time the line
@@ -45,6 +37,14 @@ not know the language: what can be done now, or what behaves differently.
         * `list[i].x` and the like (a function that returns a small object read only at once) no longer make an object
           for every read: inlined bodies no longer share one slot for different values, so the object is removed. A view
           over an array of a million records reads as fast as the array itself.
+
+    # Documentation
+        * `AI.md` (repository root): ONE file to hand to any AI model so it can write Sharp: how to find out whether Sharp is installed
+          and how to install and update it, the language, classes, the core library, dependency injection and tests, concurrency, web
+          and data programs, and a list of the mistakes a newcomer makes. Every example in it was compiled with the compiler.
+        * Stale text corrected where it said the opposite of what the compiler does: the legacy grammar notes (varargs, `\u`, injection
+          in the library), the lambda note in the sync manual, the channel examples, the old `decimal` number type in library comments,
+          which functions a list of numbers has, and which exception `/` by zero throws.
 
 ##### Version 0.8.3 (December 21, 2026)
     # Compiler

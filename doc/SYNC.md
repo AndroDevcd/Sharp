@@ -36,12 +36,10 @@ Rules that come with the model (and that this library follows everywhere):
   twice. The in-line block functions of this module (`with_read`, `with_write`, `with_key(s)`, `once.run`, `with_item`,
   `selector.run`, `context.run`, `single_flight.call`, `sharded_map.compute` / `get_or_create`) therefore refuse to be used inside themselves
   on one fiber (`illegal_state_exception` with a message that says what to do), exactly as `mutex.with_lock` does.
-* **ONE THING ABOUT LAMBDAS.** A lambda sees its function's variables *by reference*, and a loop body does not make fresh
-  variables per round. Tasks created in one loop that read a variable declared inside the loop body all see its last value
-  when they run. Pass per-round values through the parameters of a function that creates the task (each call has its own
-  variables). This is a property of the language as it stands today; the tests of this library are written around it and
-  say so in their header. (A possible language change - fresh variables per round, as Go 1.22 and Kotlin do - would make the
-  helper functions unnecessary.)
+* **ONE THING ABOUT LAMBDAS.** A lambda sees its function's variables *by reference*. A variable declared inside a loop body is
+  new in every round, so each task created in the loop sees its own value; a variable declared outside the loop is one
+  variable shared by all the tasks, and each sees whatever it holds when it runs. Passing per-round values through the
+  parameters of a helper function that creates the task also works; the tests of this library are written that way.
 * **Threads vs. coroutines.** The waits work on both. A *plain thread* whose first fiber waits uses short timed naps (it can wake a few
   milliseconds late), because the runtime does not give such a fiber an id to suspend by (`waiter.polling`); work that blocks a lot
   should run in coroutines.

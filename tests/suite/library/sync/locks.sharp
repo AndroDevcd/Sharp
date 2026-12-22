@@ -63,9 +63,9 @@ def spawn(g: wait_group, block: ()()) {
 }
 
 /**
- * A lambda sees the variables of its function by reference, and a loop body does not make a new set of
- * variables per round: lambdas made in one loop all see the LAST value of a variable declared inside it.
- * So whatever a task needs per round goes through the parameters of a function like these.
+ * A lambda sees the variables of its function by reference. A variable declared inside a loop body is new in
+ * every round, so each lambda sees its own; a variable declared outside the loop is shared by all of them.
+ * These tests hand per-round values over through the parameters of a function like these.
  */
 def hold_key(m: keyed_mutex, g: wait_group, s: state, key: string) {
     spawn(g, { ->

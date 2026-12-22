@@ -23,8 +23,9 @@ mod std.io.coroutines;
  * scope was made with coroutine_scope.supervisor(). The scope's own job has no
  * code: it is active until cancel() or complete() is called.
  *
- * The coroutines run on other fibers: THE CLOSURE RULE (builders.sharp)
- * applies to the blocks handed to launch().
+ * The coroutines run on other fibers; the blocks handed to launch() may use the
+ * locals of the function that created them (builders.sharp, THE CLOSURE RULE,
+ * is history).
  *
  * Kotlin equivalent: CoroutineScope(Job() + dispatcher) / CoroutineScope(SupervisorJob()).
  * (The function coroutine_scope { } in scopes.sharp is Kotlin's coroutineScope { }.)

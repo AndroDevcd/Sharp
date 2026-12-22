@@ -13,9 +13,10 @@ import (
  * racy set-ups (a lost wake-up shows up as a time out, which fails the test
  * instead of hanging it).
  *
- * (A lambda sees the variables of its function by reference and a loop body
- * does not make new ones per round: what a task needs per round is passed
- * through the parameters of a helper function.)
+ * (A lambda sees the variables of its function by reference. A variable declared
+ * inside a loop body is new in every round, so each task sees its own; a variable
+ * declared outside the loop is one variable shared by all the tasks. These tests
+ * still hand per-round values over through the parameters of a helper function.)
  */
 
 class state {

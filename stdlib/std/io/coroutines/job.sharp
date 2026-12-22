@@ -354,9 +354,8 @@ class job : coroutine_body {
      *
      * The handler ALWAYS runs on a fiber of its own, shortly after the job
      * finished - never inside the fiber that calls this function and never
-     * inside the fiber that finished the job. So it must not use local
-     * variables of the function that created it (THE CLOSURE RULE,
-     * builders.sharp): it gets the job as its argument and may use globals.
+     * inside the fiber that finished the job. It may use the variables it captured
+     * (builders.sharp, THE CLOSURE RULE, now history) and it gets the job as its argument.
      * An exception thrown by a handler is dropped. Handlers of one job run in
      * the order they were registered.
      * Kotlin: Job.invokeOnCompletion { cause -> }  (the cause is job.get_failure())

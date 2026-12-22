@@ -13,12 +13,16 @@ parser only:
 
 - "Interfaces have no `: list`": today an interface takes `base` and a `: list`.
 - "No trailing comma, no varargs" in parameters: a comma before `)` is accepted, and `...` ends
-  the parameters of an extern function.
+  the parameters of an extern function. Varargs exist in ordinary functions too: `def total(n: long...)`
+  takes any number of values (an array inside the function); named arguments (`f(label: "b")`, a colon,
+  not `=`) and default values work.
 - Extension functions marked UNCERTAIN / "internal error": they work, and the library uses
   them (`stdlib/std/collection_functions.sharp`).
 - "An enum ... takes no trailing comma": it is accepted.
 - "No component, inject or `get<>` use exists in `tests/suite/cases` or `stdlib`": that folder
   is gone, and the library has components now (`stdlib/std/io/files/file_system.sharp` and others).
+  The same sentence in the body (section on components) is stale in the same way: the library and
+  the suite (`tests/suite`) use components, `inject` and `get<>`.
 - Not here at all: `with ... as`, `apply`, `native "group" { }` and `extern "library" { }`
   blocks, numbers that may be null (`long?`), and the built-in calls `mock<t>()`,
   `subject<t>()`, `provide<t>() { }`, `replaceable<t>() { }`.

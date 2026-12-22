@@ -64,8 +64,9 @@ import ( std.io )
 /**
  * Start a coroutine that runs `block` and return its job at once.
  *
- * Does not suspend. The block runs on another fiber: THE CLOSURE RULE applies
- * (no captured locals). An exception thrown by the block cancels the parent
+ * Does not suspend. The block runs on another fiber and may use the locals of
+ * the function that created it (see THE CLOSURE RULE above, now history). An
+ * exception thrown by the block cancels the parent
  * scope (see job); in global_scope it goes to coroutine_exceptions.
  * In a scope that is already cancelled the coroutine is not started and the
  * returned job is cancelled.
@@ -291,7 +292,7 @@ def run_blocking(block: ()()) {
  *     with_context(dispatchers.default_pool(), { -> heavy_work(); });
  *
  * SUSPENDS. A cancellation point; cancelling the caller cancels the block.
- * The block runs on another fiber: THE CLOSURE RULE applies.
+ * The block runs on another fiber and may use the locals of the function that created it.
  * @throws the exception the block failed with
  * Kotlin: withContext(dispatcher) { }
  */

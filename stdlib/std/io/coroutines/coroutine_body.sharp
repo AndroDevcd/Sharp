@@ -13,10 +13,10 @@ mod std.io.coroutines;
  *     launch(new download("http://..."));      // an object instead of a lambda
  *
  * WHY IT EXISTS
- * 1. A lambda that runs on another fiber cannot see the local variables of the
- *    function that created it (see builders.sharp, "THE CLOSURE RULE"). An
+ * 1. A lambda carries the variables it captured (builders.sharp, "THE CLOSURE
+ *    RULE", now history), so this is no longer needed to reach locals. An
  *    object that implements coroutine_body carries its own data in its fields,
- *    which is the cleanest way to hand state to a coroutine.
+ *    which is a clean way to hand state to a coroutine.
  * 2. Methods are only dispatched at run time through an interface reference.
  *    job calls run_body() through this interface, which is what lets
  *    deferred<t> replace it with a version that keeps the result.

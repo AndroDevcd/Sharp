@@ -905,7 +905,7 @@ def element_text(element: object?) : string? {
     return (element as _object_).to_string();
 }
 
-// ... and of the plain numbers a list may hold (list<long>, list<decimal>, list<bool>)
+// ... and of the plain numbers a list may hold (list<long>, list<double>, list<bool>)
 def element_text(element: long) : string? { return "" + element; }
 def element_text(element: double) : string? { return "" + element; }
 def element_text(element: bool) : string? { return "" + element; }
@@ -939,6 +939,13 @@ inline def list<T>.for_each_indexed(action: (long, T)()) {
 
 // ----------------------------------------------------------------------
 // lists of numbers and of texts
+//
+// WHAT EXISTS: a list of plain numbers (list<int>, list<long>, list<double>) has no
+// sum(), min(), max() or sorted(): use sum_of { it }, max_of { it }, min_of { it },
+// sorted_by { it }. The functions below belong to the lists of boxed numbers and
+// of texts only: list<int_ref> (sum, average, min, max, sorted, sorted_descending),
+// list<long_ref> (sum, sorted), list<double_ref> (sum, average, min, max, sorted)
+// and list<string> (sorted, sorted_descending).
 // ----------------------------------------------------------------------
 
 /** the numbers added up */
