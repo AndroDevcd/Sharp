@@ -32,6 +32,14 @@ import (
  * its own to point at) and it has no body. `sharp_class.default_constructor`
  * is the constructor without parameters, written or added.
  *
+ * A CONSTRUCTOR WHOSE PARAMETERS ALL HAVE DEFAULTS (`a(c: long = 10)`) can be
+ * called with no arguments, so where no constructor without parameters is
+ * written it takes that place and the compiler adds nothing: `new a()` runs it
+ * with `c = 10`, as it does in Kotlin, C#, Python and C++. With two such
+ * constructors (`a(s: string = "hi")`, `a(n: int = 10)`) neither is chosen:
+ * `new a()` is ambiguous (E0503), and so is the implied call of the base
+ * constructor of a class that leaves out `-> base(...)`.
+ *
  *      E0370   a constructor that is not named like its class
  *      E0371   init(...) with parameters must have exactly one
  *      E0372   `static init` with parameters
@@ -56,13 +64,45 @@ def check_constructors(prog: sharp_program, problems: list<diagnostic>) {
 
         // (an interface has no objects, so nothing to construct)
         if(declared.default_constructor == null && declared.kind != D_INTERFACE) {
-            added := new sharp_function(D_CONSTRUCTOR, declared.name, declared.unit, declared.node, declared, declared.module);
-            added.flags = FLAG_PUBLIC;
-            added.is_synthesized = 1;
-            declared.constructors.add(added);
-            declared.default_constructor = added;
+            callable : long = count_callable_without_arguments(declared);
+            if(callable == 1) {
+                // `a(c: long = 10)` can be called with nothing: it IS the constructor without parameters
+                declared.default_constructor = only_callable_without_arguments(declared);
+            } else if(callable == 0) {
+                added := new sharp_function(D_CONSTRUCTOR, declared.name, declared.unit, declared.node, declared, declared.module);
+                added.flags = FLAG_PUBLIC;
+                added.is_synthesized = 1;
+                declared.constructors.add(added);
+                declared.default_constructor = added;
+            }
+            // (two or more: none is added and none is chosen for the class - `new x()` is ambiguous, E0503, where it is written)
         }
     }
+}
+
+/**
+ * A constructor with parameters that EVERY parameter of has a default can be called with no arguments
+ * (`a(c: long = 10)`; `a(x: long, y: long = 2)` cannot). A rest parameter (`items: long...`) is not counted.
+ */
+def callable_without_arguments(constructor: sharp_function) : long {
+    return constructor.parameters.size() > 0 && constructor.defaults == constructor.parameters.size();
+}
+
+/** how many constructors of the class can be called with no arguments although they have parameters */
+def count_callable_without_arguments(declared: sharp_class) : long {
+    count : long = 0;
+    for(j : long = 0; j < declared.constructors.size(); j++) {
+        if(callable_without_arguments(declared.constructors.at(j))) { count++; }
+    }
+    return count;
+}
+
+/** the constructor of the class that can be called with no arguments although it has parameters (the first, when there are several) */
+def only_callable_without_arguments(declared: sharp_class) : sharp_function? {
+    for(j : long = 0; j < declared.constructors.size(); j++) {
+        if(callable_without_arguments(declared.constructors.at(j))) { return declared.constructors.at(j); }
+    }
+    return null;
 }
 
 /** does this init block have a parameter list - `init(x: t) { }` rather than `init { }`? */

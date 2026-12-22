@@ -1,0 +1,37 @@
+// expect: E0503 E0503
+mod constructor_defaults;
+
+import ( std.io )
+
+/*
+ * A constructor whose parameters all have defaults can be called with no arguments (members/constructors.sharp). One
+ * of them is the class's constructor without parameters; TWO of them are ambiguous, for `new x()` (the overload ranking:
+ * a call with no arguments has no exact candidate) and for the base constructor a class calls when it writes no
+ * `-> base(...)` (initializers/base_calls.sharp). What works is in tests/suite/classes/constructor_defaults.sharp.
+ */
+
+class counter { counter(start: long = 10) { } }
+class written { written() { } written(start: long = 10) { } }
+class needs_one { needs_one(x: long, y: long = 2) { } }
+
+class either {
+    either(t: string = "hi") { }
+    either(n: long = 10) { }
+}
+
+class kid base either { kid() { } }                  // E0503 the constructor of `either` that runs first
+class kid_chosen base either { kid_chosen() -> base("x") { } }
+class kid_counter base counter { kid_counter() { } }
+
+def fine() {
+    a := new counter();
+    b := new counter(3);
+    c := new written();
+    d := new needs_one(1);
+    e := new either("x");
+    f := new either(5);
+}
+
+def mistake() {
+    g := new either();                               // E0503 two constructors fit no arguments
+}
