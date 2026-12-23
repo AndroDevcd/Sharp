@@ -105,6 +105,6 @@ void kill_gc();
 uInt default_heap_size();
 
 #define guard_mutex(mut) \
-    std::lock_guard<recursive_mutex> guard((mut));
+    std::lock_guard<decltype(mut)> guard((mut));
 
 #endif //SHARP_GARBAGE_COLLECTOR_H

@@ -26,12 +26,13 @@
 #include <atomic>
 #ifdef __linux__
 #include <sys/prctl.h>
+#include <sched.h>
 #endif
 
 uInt schedTime = 0, clocks = 0;
 uInt taskCount = 0; /* Read-Only */
 
-recursive_mutex task_mutex;
+spinning_mutex task_mutex;
 recursive_mutex thread_mutex;
 recursive_mutex unsched_mutex;
 
@@ -117,6 +118,31 @@ void __usleep(unsigned int usec)
 #endif
 
     std::this_thread::sleep_for(std::chrono::microseconds(usec));
+}
+
+#ifdef _WIN32
+extern "C" __declspec(dllimport) void * __stdcall GetCurrentProcess(void);      // (kernel32; windows.h is not needed for this)
+extern "C" __declspec(dllimport) int __stdcall GetProcessAffinityMask(void *process, unsigned long long *processMask, unsigned long long *systemMask);
+#endif
+
+int sched_usable_cpus() {
+#if defined(__linux__)
+    cpu_set_t allowed;
+    CPU_ZERO(&allowed);
+    if(sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
+        int count = CPU_COUNT(&allowed);
+        if(count > 0) return count;
+    }
+#elif defined(_WIN32)
+    unsigned long long processMask = 0, systemMask = 0;
+    if(GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) != 0 && processMask != 0) {
+        int count = 0;
+        for(; processMask != 0; processMask &= processMask - 1) count++;
+        return count;
+    }
+#endif
+    unsigned count = std::thread::hardware_concurrency();
+    return count == 0 ? 2 : (int) count;      // (not known: assume there are several)
 }
 
 uInt sched_now_micros() {

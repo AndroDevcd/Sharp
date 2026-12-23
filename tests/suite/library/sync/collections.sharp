@@ -372,10 +372,13 @@ tests "suite.library.sync.collections" {
             for(i : double = 0; i < 30; i++) { use_pool(g, p, s); }
             expect_true(g.wait_for(60000));
             expect_true(s.peak.read() <= 4);
-            expect(s.ran.read()).should_be(4);
-            expect(p.idle_count()).should_be(4);
+            // (how many objects were made depends on how many coroutines overlapped: on one processor a worker may be
+            //  through with a coroutine before the next one has started. Never more than 4, and every one is back.)
+            made := s.ran.read();
+            expect_true(made >= 1 && made <= 4);
+            expect(p.idle_count()).named("every object made is back in the pool").should_be(made);
             total : long = 0;
-            for(i : double = 0; i < 4; i++) { total = total + p.take().n; }
+            for(i : double = 0; i < made; i++) { total = total + p.take().n; }
             expect(total).named("every use counted on some object").should_be(30 * 40);
         }
 

@@ -61,6 +61,10 @@
 #define SHARP_SCHEDULER_H
 
 #include "../../stdimports.h"
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 
 #define TIME_UNIT_MULT 1000          /* Represents how many microseconds/millisecond */
 #define LPTSI ((TIME_UNIT_MULT * 1000) / 80)  /* low priority time slice interval 80 ctx switches/sec */  // ~12.5ms
@@ -86,7 +90,57 @@ struct _unsched_thread {
     _unsched_thread *next;
 };
 
-extern recursive_mutex task_mutex;      // the scheduler lock, see LOCKING above
+/**
+ * A recursive mutex that looks for a moment before it goes to sleep. What task_mutex guards is a few queue operations,
+ * a few hundred nanoseconds, and every thread that runs fibers comes to it for each fiber it starts and ends. A thread
+ * that finds it taken and sleeps on it at once (a system call to go to sleep, another to be woken) loses far more
+ * than it would have waited: starting 100,000 fibers on four threads took three times as long as on one, and most of
+ * the extra was threads going to sleep on this mutex and being woken again. Everything else is a std::recursive_mutex.
+ *
+ * It looks for at most SPINNING_MUTEX_MICROS, in rounds: a pause (PAUSES_PER_LOOK of them, so the owner is not
+ * disturbed by a constant stream of attempts on its cache line - one pause per attempt was slower than none for the
+ * threads that fight for a lock), then one attempt. The limit is a time, not a count: how long a pause takes differs
+ * several times over between processors. When the program may run on one processor only (a machine with one, or
+ * the program pinned to one: std.system.cpus) the owner cannot run while we look, so it does not look at all.
+ */
+int sched_usable_cpus();                // the processors this program may run on (scheduler.cpp)
+
+class spinning_mutex {
+public:
+    void lock() {
+        if(inner.try_lock()) return;
+
+        // (asked again now and then: the program may be pinned while it runs)
+        static std::atomic<unsigned> contended { 0 };
+        static std::atomic<int> usable { 0 };
+        if((contended.fetch_add(1, std::memory_order_relaxed) & 1023) == 0)
+            usable.store(sched_usable_cpus(), std::memory_order_relaxed);
+
+        if(usable.load(std::memory_order_relaxed) > 1) {
+            auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(SPINNING_MUTEX_MICROS);
+            do {
+                for(int p = 0; p < PAUSES_PER_LOOK; p++) {
+#if defined(__x86_64__) || defined(__i386__)
+                    __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+                    __asm__ __volatile__("yield");
+#endif
+                }
+                if(inner.try_lock()) return;
+            } while(std::chrono::steady_clock::now() < until);
+        }
+        inner.lock();
+    }
+    bool try_lock() { return inner.try_lock(); }
+    void unlock() { inner.unlock(); }
+
+private:
+    static const int SPINNING_MUTEX_MICROS = 20;
+    static const int PAUSES_PER_LOOK = 64;
+    std::recursive_mutex inner;
+};
+
+extern spinning_mutex task_mutex;       // the scheduler lock, see LOCKING above
 extern recursive_mutex thread_mutex;    // guards the list of threads (sched_threads)
 extern recursive_mutex unsched_mutex;   // guards threads that were created but not yet listed
 extern uInt clocks;

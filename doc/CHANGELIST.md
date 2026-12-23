@@ -112,6 +112,16 @@ not know the language: what can be done now, or what behaves differently.
           found last, so a block no longer takes the table's mutex and does a hash lookup: a lock leaves the table only when its
           object died in a collection (every thread stopped), and the collector then makes every thread forget what it remembered.
           Four threads locking one object 4,000,000 times in all went from 492 to about 145 milliseconds.
+        * THREADS NO LONGER SLEEP ON THE SCHEDULER'S LOCK AT ONCE. Every thread that runs coroutines takes the scheduler's lock for each
+          coroutine it starts and ends, for a few hundred nanoseconds; a thread that found it taken went to sleep on it (a system call
+          to sleep and another to be woken) and the cost was many times what it waited for. It now looks for up to 20 microseconds,
+          with a pause between attempts, before it sleeps (it does not look when the program may run on one processor only: a
+          machine with one, or a program pinned to one). The test of a pool shared by 30 coroutines no longer expects exactly 4
+          objects to have been made, which only happens when four coroutines overlap: on one processor a worker could finish a
+          coroutine before the next one had started (it failed in four runs of ten there, with or without this change). On four threads,
+          starting 100,000 coroutines went from about 380 to about 130 milliseconds (on one thread it takes about 200), a pool of
+          waves of 200,000 coroutines from about 840 to about 270, and 1,000,000 items through a channel from about 365 to about
+          235. Four threads used to be slower than one for all three.
         * STARTING A THREAD takes about 70 microseconds, down from about 1.2 milliseconds (measured on Linux). The
           starter waits until the new thread has left the "started" state, and it read that state with a plain read that could be
           kept in a register, so it only noticed the change after its one millisecond sleep. It now reads it with an atomic load

@@ -1165,7 +1165,7 @@ static void collect(bool full) {
         // gc_lock: nothing else changes the lock table (the scheduler's monitor
         // thread frees dead fibers and their locks).
         // In this order: freeing a fiber takes task_mutex, then gc_lock.
-        std::lock_guard<recursive_mutex> noFiberChanges(task_mutex);
+        std::lock_guard<spinning_mutex> noFiberChanges(task_mutex);
         std::lock_guard<recursive_mutex> noHeapChanges(gc_lock);
 
         // the heap is the collector's until the sweep is done: threads that run no Sharp code
