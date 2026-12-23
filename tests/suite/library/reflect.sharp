@@ -118,7 +118,7 @@ tests "suite.library.reflect" {
         test "of a type" { expect(shape().full_name + "|" + shape().name + "|" + shape().module).should_be("suite.library.reflect#user|user|suite.library.reflect"); }
         test "of an object" { expect_true(reflect.of(ann()) == shape()); }
         test "of an object of a class below" { expect(reflect.of(new student())!!.name).should_be("student"); }
-        test "of null, of an array" { expect_true(reflect.of(null) == null && reflect.of(new user[2]) == null); }
+        test "of null, of an array" { expect_true(reflect.of(null) == null && reflect.of(new user?[2]) == null); }
         test "find by full name" { expect_true(reflect.find("suite.library.reflect#user") == shape() && reflect.find("std#string")!!.name == "string"); }
         test "find: no such class" { expect_true(reflect.find("suite.library.reflect#nobody") == null && reflect.find("") == null); }
         test "classes" { expect_true(reflect.classes().size() > 20 && reflect.classes().contains(shape())); }
@@ -243,7 +243,7 @@ tests "suite.library.reflect" {
         }
         test "an array of a class below" {
             changed := new user("bob", 20);
-            reflect.of<user>().field("friends")!!.write(changed, new student[1]);
+            reflect.of<user>().field("friends")!!.write(changed, new student?[1]);
             expect_true(sizeof(changed.friends) == 1);
         }
     }
@@ -386,7 +386,7 @@ tests "suite.library.reflect" {
             expect_true(view.same_as(same) && !view.same_as(other) && !view.same_as(null) && !view.same_as(new address("oslo")));
         }
         test "open view: to_text shows private fields" { expect(reflect.on(new vault()).open().to_text()).should_be("vault(label=main, code=1234, owner=ann, size=8)"); }
-        test "view: of an array is refused" { expect(refused { reflect.on(new user[1]); }).should_be("reflect.on: this is an array, not an object of a class"); }
+        test "view: of an array is refused" { expect(refused { reflect.on(new user?[1]); }).should_be("reflect.on: this is an array, not an object of a class"); }
     }
 
     // private, protected, const
@@ -466,7 +466,7 @@ tests "suite.library.reflect" {
 
     // what an object is
     test "type_of" {
-        expect(reflect.type_of(ann()).name + " " + reflect.type_of(new user[1]).name + " " + reflect.type_of(new long[1]).name + " " + reflect.type_of(null).name + " " + reflect.type_of("text").name)
+        expect(reflect.type_of(ann()).name + " " + reflect.type_of(new user?[1]).name + " " + reflect.type_of(new long[1]).name + " " + reflect.type_of(null).name + " " + reflect.type_of("text").name)
             .should_be("user user[] long[] nothing string");
     }
 }

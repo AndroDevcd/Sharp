@@ -175,18 +175,18 @@ tests "suite.jit.decimal_homes" {
     }
 
     test "the same sums on four threads at once, giving the processor away on the way" {
-        jobs := new job[4];
-        workers := new thread[4];
+        jobs := new job?[4];
+        workers := new thread?[4];
         for(w : long = 0; w < 4; w++) {
             jobs[w] = new job();
-            jobs[w].n = 60000 + w * 20000;
+            jobs[w]!!.n = 60000 + w * 20000;
             workers[w] = new thread("sums " + w, run_job);
-            workers[w].start(one_argument(jobs[w]));
+            workers[w]!!.start(one_argument(jobs[w]));
         }
-        for(w : long = 0; w < 4; w++) { wait_for(workers[w]); }
+        for(w : long = 0; w < 4; w++) { wait_for(workers[w]!!); }
         for(w : long = 0; w < 4; w++) {
             for(k : long = 0; k < 10; k++) {
-                expect(jobs[w].out[k]).named("thread " + w + " sum " + k).should_be(jobs[w].n * (k + 0.5));
+                expect(jobs[w]!!.out[k]).named("thread " + w + " sum " + k).should_be(jobs[w]!!.n * (k + 0.5));
             }
         }
     }

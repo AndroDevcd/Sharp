@@ -256,14 +256,14 @@ def inferred_type_arguments(context: analysis_context, function: sharp_function,
     chosen := new list<resolved_type>();
     for(i : long = 0; i < count; i++) {
         if(found[i] == null) { return null; }
-        chosen.add(found[i]);
+        chosen.add(found[i]!!);
     }
     return chosen;
 }
 
 /** every parameter laid over its argument: what each type parameter stands for, by position (null: not known) */
-def unify_all(context: analysis_context, function: sharp_function, arguments: list<call_argument>) : resolved_type[] {
-    found := new resolved_type[function.type_parameters.size()];
+def unify_all(context: analysis_context, function: sharp_function, arguments: list<call_argument>) : resolved_type?[] {
+    found := new resolved_type?[function.type_parameters.size()];
     laid := parameters_of_arguments(function, arguments);
     if(laid == null) { return found; }
     for(i : long = 0; i < arguments.size(); i++) {
@@ -283,7 +283,7 @@ def unify_all(context: analysis_context, function: sharp_function, arguments: li
 }
 
 /** is a type parameter still not known? */
-def has_unknown(found: resolved_type[]) : bool {
+def has_unknown(found: resolved_type?[]) : bool {
     for(i : long = 0; i < sizeof(found); i++) {
         if(found[i] == null) { return true; }
     }
@@ -296,7 +296,7 @@ def has_unknown(found: resolved_type[]) : bool {
  * result laid over the parameter's result (the header). The lambda's value
  * becomes the argument's, so it is not analysed again when the call is bound.
  */
-def unify_lambda_results(context: analysis_context, function: sharp_function, arguments: list<call_argument>, found: resolved_type[]) {
+def unify_lambda_results(context: analysis_context, function: sharp_function, arguments: list<call_argument>, found: resolved_type?[]) {
     laid := parameters_of_arguments(function, arguments);
     if(laid == null) { return; }
     for(i : long = 0; i < arguments.size(); i++) {
@@ -334,11 +334,11 @@ def unify_lambda_results(context: analysis_context, function: sharp_function, ar
 }
 
 /** the function's type parameters as found so far (the error type for one not found), around its own environment */
-def known_so_far(context: analysis_context, function: sharp_function, found: resolved_type[]) : type_environment {
+def known_so_far(context: analysis_context, function: sharp_function, found: resolved_type?[]) : type_environment {
     arguments := new list<resolved_type>();
     for(i : long = 0; i < function.type_parameters.size(); i++) {
         if(found[i] == null) { arguments.add(context.session.types.error_type); }
-        else { arguments.add(found[i]); }
+        else { arguments.add(found[i]!!); }
     }
     return new type_environment(function.type_parameters, arguments, environment_around(function), null);
 }
@@ -355,7 +355,7 @@ def environment_around(function: sharp_function) : type_environment? {
 }
 
 /** does the written type hold one of the function's type parameters that is not known yet? */
-def mentions_unknown(function: sharp_function, written: sharp_type, found: resolved_type[]) : bool {
+def mentions_unknown(function: sharp_function, written: sharp_type, found: resolved_type?[]) : bool {
     for(i : long = 0; i < function.type_parameters.size(); i++) {
         if(found[i] == null && holds_declaration(written, function.type_parameters.at(i))) { return true; }
     }
@@ -396,12 +396,13 @@ def first_unknown_type_parameter(context: analysis_context, function: sharp_func
  * note what each of the function's type parameters stands for (`found`, by
  * the parameter's position). Parts that do not line up say nothing.
  */
-def unify(context: analysis_context, function: sharp_function, written: sharp_type, argument_type: resolved_type, found: resolved_type[]) {
+def unify(context: analysis_context, function: sharp_function, written: sharp_type, argument_type: resolved_type, found: resolved_type?[]) {
     // the marks written on the parameter are not part of what T stands for
     given : resolved_type = argument_type;
     if(written.is_array == 1) {
         if(given.is_array == 0) { return; }
         given = given.element_type();
+        if(written.has_nullable_items == 1) { given = given.as_non_null(); }       // `T?[]`: the `?` is written, T is what is under it
     }
     if(written.is_nullable == 1 && written.is_array == 0) { given = given.as_non_null(); }
 

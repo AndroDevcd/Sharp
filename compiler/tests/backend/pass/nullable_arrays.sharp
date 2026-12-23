@@ -1,0 +1,25 @@
+mod app;
+
+import ( std.io )
+
+// Arrays of things that cannot be null, and arrays whose items may be (what is refused:
+// fail/nullable_arrays.sharp).
+
+class node { n : long = 0; }
+interface shape { def area() : double; }
+def need(n: node) : long { return n.n; }
+
+def listed() : node[] { return new node[] { new node(), new node() }; }
+def made_one_by_one() : node[] { return array_of(4, { i -> new node() }); }
+def zero_items() : node[] { return new node[0]; }
+def numbers_start_as_zero() { a := new long[4]; s := new string[2]; c := new char[3]; println(a[0] + s[0].size() + c[0]); }
+def may_be_null() {
+    items : node?[] = new node?[3];
+    items[1] = new node();
+    if(items[1] != null) { println(need(items[1]!!)); }
+    println(items[0] == null);
+}
+def the_array_may_be_null_too() { items : node?[]? = null; more : node[]?? = new node?[2]; println(items == null); }
+def written_by_the_items() { items := new node?[] { new node(), null }; println(sizeof(items)); }
+def a_generic_one<T>(count: long) : T[] { return new T[count]; }
+def of_objects() { items := new object[3]; println(items[0] == null); }

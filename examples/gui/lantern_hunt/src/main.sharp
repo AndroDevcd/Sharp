@@ -105,15 +105,15 @@ class lantern_hunt base composable {
         }
 
         // the barrels: kept as things, so that the explorer can be asked whether it touches one
-        made := new thing[BARRELS];
+        made := new list<thing>();
         for(i : long = 0; i < BARRELS; i++) {
             round : double = chance(i + 71) * PI_VALUE * 2;
             far : double = 6 + 40 * chance(i + 91);
             x : double = LAND / 2 + cos(round) * far;
             z : double = LAND / 2 + sin(round) * far;
-            made[i] = model(assets + "Barrel_01/Barrel_01.gltf").at(x, ground_at(x, z), z).turn(chance(i) * 360).scale(1.5);
+            made.add(model(assets + "Barrel_01/Barrel_01.gltf").at(x, ground_at(x, z), z).turn(chance(i) * 360).scale(1.5));
         }
-        barrels = made;
+        barrels = made.to_array();
         start_over();
         if(straight_in) { phase.value = PLAYING; }
     }

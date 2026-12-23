@@ -130,13 +130,13 @@ tests "suite.library.sync.stress" {
         m := new keyed_mutex();
         s := new state();
         g := new wait_group();
-        threads := new thread[4];
+        threads := new thread?[4];
         for(t : double = 0; t < 4; t++) {
             threads[t] = locked_adder(m, s, 500);
-            threads[t].start();
+            threads[t]!!.start();
         }
         for(c : double = 0; c < 4; c++) { coroutine_adder(m, g, s, 500); }
-        for(t : double = 0; t < 4; t++) { threads[t].join(); }
+        for(t : double = 0; t < 4; t++) { threads[t]!!.join(); }
         expect_true(g.wait_for(60000));
         expect(s.plain).should_be(4000);
         expect(m.key_count()).should_be(0);
@@ -217,14 +217,14 @@ tests "suite.library.sync.stress" {
             b := new cyclic_barrier(8);
             latch := new count_down_latch(8);
             g := new wait_group();
-            threads := new thread[4];
+            threads := new thread?[4];
             for(t : double = 0; t < 4; t++) {
                 threads[t] = barrier_thread(b, latch, s);
-                threads[t].start();
+                threads[t]!!.start();
             }
             for(c : double = 0; c < 4; c++) { barrier_task(g, b, latch, s); }
             if(!latch.wait_for(20000)) { s.wrong.increment(); }
-            for(t : double = 0; t < 4; t++) { threads[t].join(); }
+            for(t : double = 0; t < 4; t++) { threads[t]!!.join(); }
             if(!g.wait_for(20000)) { s.wrong.increment(); }
         }
         expect(s.wrong.read()).should_be(0);
@@ -234,13 +234,13 @@ tests "suite.library.sync.stress" {
     test "contexts: 200 contexts with deadlines, waited on from threads and coroutines, all end" {
         s := new state();
         g := new wait_group();
-        threads := new thread[4];
+        threads := new thread?[4];
         for(t : double = 0; t < 4; t++) {
             threads[t] = deadline_thread(s, 10 + t * 5);
-            threads[t].start();
+            threads[t]!!.start();
         }
         for(c : double = 0; c < 4; c++) { deadline_task(g, s, 10 + c * 5); }
-        for(t : double = 0; t < 4; t++) { threads[t].join(); }
+        for(t : double = 0; t < 4; t++) { threads[t]!!.join(); }
         expect_true(g.wait_for(30000));
         expect(s.wrong.read()).should_be(0);
         expect(s.count.read()).should_be(8 * 25);

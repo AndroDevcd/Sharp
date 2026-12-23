@@ -36,7 +36,7 @@ class person {
 
 class team {
     title : string = "";
-    excuse members : person[];             // an array of objects
+    excuse members : person?[];             // an array of objects
     excuse lead : person;                  // the same object as one of the members
 }
 
@@ -81,11 +81,11 @@ def make_person(name: string, age: double): person {
 def make_crew(): team {
     crew := new team();
     crew.title = "crew";
-    crew.members = new person[3];
+    crew.members = new person?[3];
     crew.members[0] = make_person("Bo", 20);
     crew.members[1] = make_person("Cy", 30);
     // members[2] stays null
-    crew.lead = crew.members[1];
+    crew.lead = crew.members[1]!!;
     return crew;
 }
 
@@ -268,18 +268,18 @@ tests "suite.library.basics.serialization" {
         test "team: string" { expect(crew_copy.title).should_be("crew"); }
         test "team: object array, size" { expect(sizeof(crew_copy.members)).should_be(3); }
         test "team: first member" {
-            expect(crew_copy.members[0].name).should_be("Bo");
-            expect(crew_copy.members[0].age).named("first member's age").should_be(20);
+            expect(crew_copy.members[0]!!.name).should_be("Bo");
+            expect(crew_copy.members[0]!!.age).named("first member's age").should_be(20);
         }
-        test "team: second member" { expect(crew_copy.members[1].name).should_be("Cy"); }
-        test "team: three levels deep" { expect(crew_copy.members[1].home.street).should_be("Main Street"); }
+        test "team: second member" { expect(crew_copy.members[1]!!.name).should_be("Cy"); }
+        test "team: three levels deep" { expect(crew_copy.members[1]!!.home.street).should_be("Main Street"); }
         test "team: a null array element stays null" { expect_null(crew_copy.members[2]); }
         test "team: the lead" { expect(crew_copy.lead.name).should_be("Cy"); }
         test "an object referred to twice is ONE object in the copy too" { expect_true(crew_copy.lead == crew_copy.members[1]); }
         test "a change through one reference shows through the other, and the original is untouched" {
             crew_copy.lead.age = 31;
-            expect(crew_copy.members[1].age).named("through the other reference").should_be(31);
-            expect(crew.members[1].age).named("the original").should_be(30);
+            expect(crew_copy.members[1]!!.age).named("through the other reference").should_be(31);
+            expect(crew.members[1]!!.age).named("the original").should_be(30);
         }
     }
 
@@ -393,12 +393,12 @@ tests "suite.library.basics.serialization" {
     test "20 000 objects in an array, and the one two fields share is one object" {
         crowd := new team();
         crowd.title = "crowd";
-        crowd.members = new person[20000];
+        crowd.members = new person?[20000];
         for(i : long = 0; i < 20000; i++) { crowd.members[i] = make_person("member " + i, i); }
-        crowd.lead = crowd.members[19999];
+        crowd.lead = crowd.members[19999]!!;
         crowd_copy := round_trip(crowd) as team;
-        expect(crowd_copy.members[19999].name).named("the last one").should_be("member 19999");
-        expect(crowd_copy.members[7777].age).named("one in the middle").should_be(7777);
+        expect(crowd_copy.members[19999]!!.name).named("the last one").should_be("member 19999");
+        expect(crowd_copy.members[7777]!!.age).named("one in the middle").should_be(7777);
         expect_true(crowd_copy.lead == crowd_copy.members[19999]);
     }
 

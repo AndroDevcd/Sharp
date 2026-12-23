@@ -292,10 +292,7 @@ tests "suite.library.sql.sql_core" {
         test "a row of your own can be made from names and values" {
             names := new string[3];
             names[0] = "Id"; names[1] = "name"; names[2] = "gone";
-            cells := new db_value[3];
-            cells[0] = db_value.of_whole(5);
-            cells[1] = db_value.of_text("x");
-            cells[2] = db_value.nothing();
+            cells := new db_value[] { db_value.of_whole(5), db_value.of_text("x"), db_value.nothing() };
             row := new db_row(names, cells);
             expect(row.integer("id")).should_be(5);
             expect(row.position("NAME")).should_be(1);

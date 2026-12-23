@@ -952,13 +952,13 @@ class regex {
         n : double = sizeof(text.data);
         places : double[]? = all_natively(text.data, n, 0, 0);
         if(all_found >= 0) {
-            matches := new regex_match[all_found];
+            matches := new list<regex_match>();
             slots : long = (group_total * 2) as long;
             for(m : long = 0; m < all_found; m++) {
                 for(k : long = 0; k < slots; k++) { caps[k] = places[m * slots + k]; }
-                matches[m] = new regex_match(text, caps!!, group_total);
+                matches.add(new regex_match(text, caps!!, group_total));
             }
-            return matches;
+            return matches.to_array();
         }
         found := new list<regex_match>();
         from : double = 0;

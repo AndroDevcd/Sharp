@@ -20,15 +20,15 @@ def my_connected(server: fake_mysql) : mysql_connection {
 def no_args() : db_value[] { return new db_value[0]; }
 
 def one_text(first: string) : db_value[] {
-    made := new db_value[1];
+    made := new db_value?[1];
     made[0] = db_value.of_text(first);
-    return made;
+    return require_no_nulls(made);
 }
 
 def one_whole(first: long) : db_value[] {
-    made := new db_value[1];
+    made := new db_value?[1];
     made[0] = db_value.of_whole(first);
-    return made;
+    return require_no_nulls(made);
 }
 
 def hex_of(text: string) : char[] {
@@ -528,14 +528,14 @@ tests "suite.library.sql.mysql_server" {
             server := my_started();
             server.add(my_rule.of("insert into f values (?, ?, ?, ?, ?, ?)").changes(1, 5));
             c := my_connected(server);
-            args := new db_value[6];
+            args := new db_value?[6];
             args[0] = db_value.of_whole(0 - 12);
             args[1] = db_value.of_real(1.25);
             args[2] = db_value.of_text("it's");
             args[3] = db_value.of_bytes(hex_of("00ff10"));
             args[4] = db_value.nothing();
             args[5] = db_value.of_bool(true);
-            o := c.execute("insert into f values (?, ?, ?, ?, ?, ?)", args);
+            o := c.execute("insert into f values (?, ?, ?, ?, ?, ?)", require_no_nulls(args));
             expect(o.rows_affected).should_be(1);
             expect(o.last_id).should_be(5);
             expect(server.logged("EXECUTE:1:[-12|1.25|it's|bytes:00ff10|NULL|1]")).should_be(1);
@@ -547,9 +547,9 @@ tests "suite.library.sql.mysql_server" {
             server := my_started();
             server.add(my_rule.of("select 1 where ? > 0").column("x", 3));
             c := my_connected(server);
-            args := new db_value[1];
+            args := new db_value?[1];
             args[0] = db_value.of_kind(db_value.TIMESTAMP, "2024-01-31T10:30:00");
-            all_rows(c, "select 1 where ? > 0", args);
+            all_rows(c, "select 1 where ? > 0", require_no_nulls(args));
             expect(server.logged("EXECUTE:1:[2024-01-31 10:30:00]")).should_be(1);
             c.close();
             server.stop();
@@ -559,10 +559,10 @@ tests "suite.library.sql.mysql_server" {
             server := my_started();
             server.add(my_rule.of("select 1 where a in (?)").column("x", 3));
             c := my_connected(server);
-            args := new db_value[1];
+            args := new db_value?[1];
             args[0] = db_value.of_array(new list<db_value>());
             try {
-                all_rows(c, "select 1 where a in (?)", args);
+                all_rows(c, "select 1 where a in (?)", require_no_nulls(args));
                 expect(false, "should throw");
             } catch(problem: db_error) {
                 expect(problem.get_message()).should_contain("array");

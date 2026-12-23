@@ -1,0 +1,51 @@
+mod app;
+
+import ( std.io )
+
+// Every way a local variable that cannot be null gets its value for certain, and every local the
+// rule leaves alone (what is refused: fail/unset_locals.sharp).
+
+class node { n : long = 0; }
+def need(n: node) : long { return n.n; }
+
+def given_later() : node { n : node; n = new node(); return n; }
+def on_both_branches(c: long) : node {
+    n : node;
+    if(c > 0) { n = new node(); } else { n = new node(); }
+    return n;
+}
+def a_branch_that_throws(c: long) : node {
+    n : node;
+    if(c > 0) { n = new node(); } else { throw new exception("no node"); }
+    return n;
+}
+def on_every_way_out() {
+    n : node;
+    try { n = new node(); } catch(t: throwable) { n = new node(); }
+    need(n);
+}
+def a_loop_that_runs_once() {
+    n : node;
+    do { n = new node(); } while(false);
+    need(n);
+}
+def given_by_the_chain(c: long) : node {
+    n : node;
+    if(c == 1) { n = new node(); } else if(c == 2) { n = new node(); } else { n = new node(); }
+    return n;
+}
+def inside_the_loop() {
+    while(true) {
+        n : node;
+        n = new node();
+        need(n);
+        break;
+    }
+}
+def a_lambda_after_it_is_set() { n : node; n = new node(); f := { -> need(n) }; }
+
+def left_alone_excuse() { excuse n : node; }
+def left_alone_may_be_null() { n : node?; if(true) { n = new node(); } println(n == null); }
+def left_alone_numbers() { c : long; s : string; k : int_ref; println(c + s.size() + k.value); }
+def left_alone_object() { o : object; println(o == null); }
+def left_alone_unread() { n : node; }

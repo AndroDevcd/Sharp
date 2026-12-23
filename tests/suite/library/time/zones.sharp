@@ -1075,13 +1075,13 @@ tests "suite.library.time.zones" {
     tests "many_threads_read_the_same_rules" {
         test "four threads agree" {
             boxes : number_box[] = new number_box[] { new number_box(), new number_box(), new number_box(), new number_box() };
-            workers : thread[] = new thread[4];
+            workers : thread?[] = new thread?[4];
             for(i : long = 0; i < 4; i++) {
                 workers[i] = new thread("zone reader", count_offsets);
-                workers[i].start(new object[] { boxes[i] });
+                workers[i]!!.start(new object[] { boxes[i] });
             }
             for(i : long = 0; i < 4; i++) {
-                workers[i].join();
+                workers[i]!!.join();
             }
             for(i : long = 0; i < 4; i++) {
                 expect(boxes[i].value).should_be(600);

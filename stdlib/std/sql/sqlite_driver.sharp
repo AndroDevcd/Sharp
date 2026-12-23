@@ -297,8 +297,7 @@ class sqlite_cursor : db_cursor {
             names = new db_column[0];
         } else {
             count : long = sqlite_library.sqlite3_column_count(statement);
-            names = new db_column[count];
-            for(i : long = 0; i < count; i++) { names[i] = db_column.of(sqlite_library.sqlite3_column_name(statement, i as int), "", 0); }
+            names = array_of(count, { i -> db_column.of(sqlite_library.sqlite3_column_name(statement, i as int), "", 0) });
         }
     }
 
@@ -312,8 +311,7 @@ class sqlite_cursor : db_cursor {
         status : long = sqlite_library.sqlite3_step(statement);
         if(status == 100) {
             count : long = sizeof(names);
-            cells := new db_value[count];
-            for(i : long = 0; i < count; i++) { cells[i] = cell(i); }
+            cells := array_of(count, { i -> cell(i) });
             rows_seen++;
             return cells;
         }

@@ -161,10 +161,10 @@ def be_the_child(what: string) {
         // four threads run out together, in manual mode; the hook collects for all of them
         gc.set_mode(gc_mode.manual);
         gc.on_out_of_memory({ -> hook_runs++; gc.collect(); });
-        workers := new thread[4];
+        workers := new thread?[4];
         for(i : long = 0; i < 4; i++) { workers[i] = new thread("eater " + i, eat); }
-        for(i : long = 0; i < 4; i++) { workers[i].start(); }
-        for(i : long = 0; i < 4; i++) { workers[i].join(); }
+        for(i : long = 0; i < 4; i++) { workers[i]!!.start(); }
+        for(i : long = 0; i < 4; i++) { workers[i]!!.join(); }
         if(hook_runs >= 5) { println("four threads made 800 MB in 64, the hook collected"); }
         else { println("hook runs " + hook_runs); }
     }

@@ -22,7 +22,7 @@ class json_read_plan {
     /* for every field, what it is */
     @keep private kinds : string[];
     /* for every field, the plan of the class of the objects in it, when it has any */
-    @keep private plans : json_read_plan[];
+    @keep private plans : json_read_plan?[];
     /* for every field of an enum, the values of the enum */
     @keep private enums : object[];
     /* 1 when objects of the class have rules to check */
@@ -42,7 +42,7 @@ class json_read_plan {
         self->kinds = kinds;
         self->work = work;
         if(checked) { rules = 1; }
-        plans = new json_read_plan[sizeof(keys)];
+        plans = new json_read_plan?[sizeof(keys)];
         enums = new object[sizeof(keys)];
     }
 

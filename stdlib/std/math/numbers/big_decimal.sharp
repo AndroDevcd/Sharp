@@ -161,13 +161,13 @@ class big_decimal {
     }
 
     private static def make_tens(): big_integer[] {
-        found := new big_integer[TENS_KEPT];
-        found[0] = big_integer.of(1);
+        found := new list<big_integer>();
+        found.add(big_integer.of(1));
         ten := big_integer.of(10);
         for(i : long = 1; i < TENS_KEPT; i++) {
-            found[i] = found[i - 1] * ten;
+            found.add(found.at(i - 1) * ten);
         }
-        return found;
+        return found.to_array();
     }
 
     /** 10^n as a big_integer (n >= 0) */

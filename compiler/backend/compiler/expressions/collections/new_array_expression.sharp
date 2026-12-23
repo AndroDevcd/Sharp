@@ -11,21 +11,24 @@ import (
     backend.types.typed_tree,
     backend.compiler.context,
     backend.compiler.conversions,
-    backend.compiler.expressions
+    backend.compiler.expressions,
+    backend.compiler.expressions.operators
 )
 
 /**
  * A NEW ARRAY:  new t[n]   new t[] { a, b }
  *
  *      new long[10]              ten numbers, all 0
- *      new string[count]           `count` items, all null until they are assigned
+ *      new person[count]           E0731: the items would all be null, in an array that says they are not
  *      new string[] { "a", "b" }   two items; each must convert to `string`
+ *      new person?[count]          `count` items, all null until they are assigned: the items may be null
  *
  * The size is a number (a decimal is cut down; an `int_ref` object gives its
  * number). The result is a `t[]`.
  *
  *      E0415   the size is not a number
  *      E0417   an array of something arrays cannot hold (an array of arrays, of nothing)
+ *      E0731   `new person[n]` - n items of a type that cannot be null, with nothing to put in them
  *      E0721   an item that may be null (array_items.sharp)
  *
  *      C++ comparison: `compile_new_array_expression` in
@@ -72,7 +75,29 @@ def analyse_new_array(context: analysis_context, node: long) : bound_expression 
         }
         made.items = items;
     } else if(rest >= 0) {
-        made.size = analyse_whole_number(context, rest, "the size of an array");     // null after E0415
+        made.size = analyse_whole_number(context, rest, "the size of an array");     // null after E0415
+        if(made.size != null && element.kind != RT_ERROR) { report_items_without_value(context, element, made.size!!, type_node); }
     }
     return made;
+}
+
+/**
+ * E0731: `new person[5]` is five places for a `person`, and no `person` to put in them: an array of a type
+ * that cannot be null would start with nothing but nulls. (Numbers start as 0, a `string` and the number
+ * classes as objects of their own: left alone, as is `object`, which takes null without the mark, an
+ * array of size 0, and `new t[n]` in generic code, where `t` may be anything.)
+ */
+def report_items_without_value(context: analysis_context, element: resolved_type, size: bound_expression, type_node: long) {
+    if(element.is_nullable == 1 || element.is_array == 1 || size.constant != null && size.constant!!.kind == CONST_INTEGER && size.constant!!.integer == 0) { return; }
+    if(element.kind != RT_CLASS && element.kind != RT_FUNCTION) { return; }
+    if(element.kind == RT_CLASS && element.class_of != null
+       && (context.session.known.is_box(element.class_of!!) || element.class_of!! == context.session.known.string_class)) { return; }
+    if(mentions_type_parameter(written_type_at(context, type_node))) { return; }
+    name := element.to_text();
+    d := problem_over(context, "E0731", "an array of `" + name + "` cannot be made empty: its items would all be null", type_node);
+    d.with_label("`" + name + "` cannot be null, and this array starts with nothing in it");
+    d.with_note("every item of a new array starts as null (a number as 0), and a `" + name + "[]` promises that none of them is");
+    d.with_help("say that the items may be null, and fill them as you go: `new " + name + "?[...]`");
+    d.with_help("or make every item at once: `array_of(count, { i -> new " + name + "() })`, or write the items: `new " + name + "[] { a, b }`");
+    report(context, d);
 }

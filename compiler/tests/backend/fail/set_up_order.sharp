@@ -1,0 +1,38 @@
+// expect: E0727 W1056 E0727 E0732 W1031 E0732 E0732 W1031 E0732 E0732
+mod app;
+
+import ( std.io )
+
+// Objects, statics and globals are given their values in the order they are written. One that cannot
+// be null and is written with a value must not read what is written after it, nor lead back to itself.
+// (What is right: pass/set_up_order.sharp.)
+
+class node { n : long = 0; }
+
+class reads_a_later_field {
+    first : node = pick();                                                      // (reads `second` too early: E0727 at `second`)
+    second : node = new node();
+    def pick() : node { return second; }
+}
+class hands_out_itself {
+    item : node;
+    hands_out_itself() { register(self); item = new node(); }                    // W1056
+}
+def register(who: hands_out_itself) { }
+class reads_through_a_call {
+    item : node;
+    reads_through_a_call() { show(); item = new node(); }                        // E0727: show() reads it
+    def show() { println(item.n); }
+}
+
+class static_reads_later {
+    static first : node = make();                                               // E0732
+    static second : node = new node();
+    static def make() : node { return second; }
+}
+class static_cycle {
+    static a : node = static_cycle.b;                                           // E0732
+    static b : node = static_cycle.a;                                           // E0732
+}
+global_a : node = global_b;                                                     // E0732
+global_b : node = global_a;                                                     // E0732

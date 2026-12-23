@@ -76,7 +76,7 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
     count : long = functions.size();
     argument_count : long = arguments.size();
     has_lambda : long = lambda_argument_in(arguments);
-    tried := new call_candidate[count];         // what the quick pass found, by position; null: the count is wrong
+    tried := new call_candidate?[count];         // what the quick pass found, by position; null: the count is wrong
     for(i : long = 0; i < count; i++) {
         if(could_take_count(functions.at(i), arguments) == 0) { continue; }
         quick := fit_candidate(session, functions.at(i), arguments, 0);

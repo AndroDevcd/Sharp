@@ -44,7 +44,7 @@ class record {
     excuse home : address;
     excuse tags : double[];
 }
-class record_holder { excuse data : record[]; }
+class record_holder { excuse data : record?[]; }
 
 class kind0 { v : double = 0; }
 class kind1 { v : double = 0; }
@@ -64,7 +64,7 @@ class kind14 { v : double = 0; }
 class kind15 { v : double = 0; }
 class kind_holder { excuse data : object[]; }
 
-class shared_holder { excuse data : address[]; }
+class shared_holder { excuse data : address?[]; }
 
 failures : long = 0;
 
@@ -163,7 +163,7 @@ def main(args: string[]) {
 
     // ---- records
     records := new record_holder();
-    records.data = new record[150000];
+    records.data = new record?[150000];
     for(i : long = 0; i < 150000; i++) {
         one := new record();
         one.name = "person " + i;
@@ -179,9 +179,9 @@ def main(args: string[]) {
         records.data[i] = one;
     }
     records_back := measure("records ", records) as record_holder;
-    last := records_back.data[149999];
+    last := records_back.data[149999]!!;
     check("records", sizeof(records_back.data) == 150000 && last.name == "person 149999" && last.balance == 149999 * 3.25
-            && last.home.street == "street " + (149999 % 900) && last.tags[3] == 0 - 149999 && records_back.data[5].age == 25);
+            && last.home.street == "street " + (149999 % 900) && last.tags[3] == 0 - 149999 && records_back.data[5]!!.age == 25);
 
     // ---- kinds
     kinds := new kind_holder();
@@ -193,19 +193,18 @@ def main(args: string[]) {
 
     // ---- shared
     shared := new shared_holder();
-    shared.data = new address[100000];
-    few := new address[1000];
+    shared.data = new address?[100000];
+    few := array_of(1000, { i -> new address() });
     for(i : long = 0; i < 1000; i++) {
-        few[i] = new address();
         few[i].street = "shared street " + i;
         few[i].number = i;
     }
     for(i : long = 0; i < 100000; i++) { shared.data[i] = few[i % 1000]; }
     shared_back := measure("shared  ", shared) as shared_holder;
     // (the same object again where it was the same object before, and not a copy of it)
-    shared_back.data[5].number = 4242;
-    check("shared", sizeof(shared_back.data) == 100000 && shared_back.data[1005].number == 4242
-            && shared_back.data[99999].street == "shared street 999" && shared_back.data[6].number == 6);
+    shared_back.data[5]!!.number = 4242;
+    check("shared", sizeof(shared_back.data) == 100000 && shared_back.data[1005]!!.number == 4242
+            && shared_back.data[99999]!!.street == "shared street 999" && shared_back.data[6]!!.number == 6);
 
     if(failures > 0) {
         println("FAILED: " + failures + " came back wrong");

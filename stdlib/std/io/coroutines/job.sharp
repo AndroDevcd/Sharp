@@ -451,15 +451,13 @@ class job : coroutine_body {
 
     /** the children as an array. Hold `lk`. */
     private def snapshot_children() : job[] {
-        kids := new job[n_children];
-        index : long = 0;
+        kids := new list<job>();
         child := first_child;
         while(child != null) {
-            kids[index] = child!!;
-            index++;
+            kids.add(child!!);
             child = child!!.next_sibling;
         }
-        return kids;
+        return kids.to_array();
     }
 
     /**

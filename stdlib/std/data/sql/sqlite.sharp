@@ -386,7 +386,7 @@ class sql_statement {
     /** the row the statement stands on */
     private static def row_of(statement: pointer, names: string[]) : sql_row {
         count : long = sizeof(names);
-        cells := new sql_value[count];
+        cells := new list<sql_value>();
         for(i : long = 0; i < count; i++) {
             cell := new sql_value();
             kind : long = sqlite_library.sqlite3_column_type(statement, i as int);
@@ -398,9 +398,9 @@ class sql_statement {
                 size : long = sqlite_library.sqlite3_column_bytes(statement, i as int);
                 if(from != 0 && size > 0) { cell.bytes = c_memory.view(from, size).bytes_at(0, size); }
             }
-            cells[i] = cell;
+            cells.add(cell);
         }
-        return new sql_row(names, cells);
+        return new sql_row(names, cells.to_array());
     }
 
     /** step to the next row: true when there is one */

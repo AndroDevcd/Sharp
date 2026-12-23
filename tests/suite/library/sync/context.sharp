@@ -317,26 +317,23 @@ tests "suite.library.sync.context" {
         test "a cancellation storm: 600 children, 6 threads cancel them in turn, the parent is cancelled meanwhile; every hook ran exactly once" {
             s := new state();
             parent := context.with_cancel(context.background());
-            kids := new context[600];
-            for(i : double = 0; i < 600; i++) {
-                kids[i] = context.with_cancel(parent);
-                count_hook(kids[i], s);
-            }
-            threads := new thread[7];
+            kids := array_of(600, { i -> context.with_cancel(parent) });
+            for(i : double = 0; i < 600; i++) { count_hook(kids[i], s); }
+            threads := new thread?[7];
             for(t : double = 0; t < 6; t++) {
                 threads[t] = new thread("canceller", { args: object[] -> (int)
                     for(i : double = 0; i < 600; i++) {
-                        kids[i].cancel();
+                        kids[i]!!.cancel();
                     }
                     return 0;
                 });
             }
             threads[6] = new thread("parent", { args: object[] -> (int) parent.cancel(); return 0; });
-            for(t : double = 0; t < 7; t++) { threads[t].start(); }
-            for(t : double = 0; t < 7; t++) { threads[t].join(); }
+            for(t : double = 0; t < 7; t++) { threads[t]!!.start(); }
+            for(t : double = 0; t < 7; t++) { threads[t]!!.join(); }
             expect(s.count.read()).should_be(600);
             for(i : double = 0; i < 600; i++) {
-                if(!kids[i].is_done()) { s.wrong.increment(); }
+                if(!kids[i]!!.is_done()) { s.wrong.increment(); }
             }
             expect(s.wrong.read()).should_be(0);
         }
@@ -344,13 +341,10 @@ tests "suite.library.sync.context" {
         test "300 contexts with timeouts of 1 to 40 ms all end, and their timers are gone" {
             s := new state();
             baseline := global_scope.active_count();
-            all := new context[300];
+            all := array_of(300, { i -> context.with_timeout(context.background(), 1 + (i % 40)) });
+            for(i : double = 0; i < 300; i++) { count_hook(all[i], s); }
             for(i : double = 0; i < 300; i++) {
-                all[i] = context.with_timeout(context.background(), 1 + (i % 40));
-                count_hook(all[i], s);
-            }
-            for(i : double = 0; i < 300; i++) {
-                if(!all[i].wait_done(10000)) { s.wrong.increment(); }
+                if(!all[i]!!.wait_done(10000)) { s.wrong.increment(); }
             }
             expect(s.wrong.read()).should_be(0);
             // (done() fires first and the hooks run after it, on the timer's fiber: the last one can still be on its way)
@@ -362,12 +356,12 @@ tests "suite.library.sync.context" {
 
         test "100 timeout contexts cancelled at once leave no running timer behind" {
             baseline := global_scope.active_count();
-            all := new context[100];
+            all := new context?[100];
             for(i : double = 0; i < 100; i++) {
                 all[i] = context.with_timeout(context.background(), 600000);
             }
             expect_true(global_scope.active_count() >= baseline + 50);
-            for(i : double = 0; i < 100; i++) { all[i].cancel(); }
+            for(i : double = 0; i < 100; i++) { all[i]!!.cancel(); }
             delay(200);
             expect_true(global_scope.active_count() <= baseline + 1);
         }

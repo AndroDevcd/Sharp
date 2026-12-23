@@ -24,7 +24,7 @@ class item {
 
 /** a class with array fields */
 class shelf {
-    items : item[] = new item[2];
+    items : item?[] = new item?[2];
     excuse labels : string[];
 }
 
@@ -46,7 +46,7 @@ def heaviest(items: item[]) : item {
     return best;
 }
 
-def count_nulls(items: item[]) : double {
+def count_nulls(items: item?[]) : double {
     count : double = 0;
     foreach(it in items) {
         if(it == null) { count++; }
@@ -89,8 +89,8 @@ def join(parts: string[]) : string {
 }
 
 /** { rock 5, leaf 1, null } */
-def rock_and_leaf() : item[] {
-    items := new item[3];
+def rock_and_leaf() : item?[] {
+    items := new item?[3];
     items[0] = new item("rock", 5);
     items[1] = new item("leaf", 1);
     return items;
@@ -98,17 +98,17 @@ def rock_and_leaf() : item[] {
 
 /** { a 1, b 2, c 3 } */
 def a_b_c() : item[] {
-    items := new item[3];
+    items := new item?[3];
     items[0] = new item("a", 1);
     items[1] = new item("b", 2);
     items[2] = new item("c", 3);
-    return items;
+    return require_no_nulls(items);
 }
 
 tests "suite.arrays.objects" {
     // ---- a new array is all nulls
     test "a new array of objects is all nulls" {
-        items := new item[3];
+        items := new item?[3];
         expect(sizeof(items)).named("sizeof").should_be(3);
         expect_null(items[0]);
         expect_null(items[2]);
@@ -117,33 +117,33 @@ tests "suite.arrays.objects" {
 
     // ---- putting objects in and reading their members
     tests "two_set" {
-        items : item[];
+        items : item?[];
         before_each { items = rock_and_leaf(); }
 
         test "element 0 after it is set" { expect_not_null(items[0]); }
-        test "field of an element" { expect(items[0].name).should_be("rock"); }
-        test "number field of an element" { expect(items[1].weight).should_be(1); }
-        test "method of an element" { expect(items[1].to_string()!!).should_be("leaf"); }
-        test "fields of two elements" { expect(items[0].weight + items[1].weight).should_be(6); }
+        test "field of an element" { expect(items[0]!!.name).should_be("rock"); }
+        test "number field of an element" { expect(items[1]!!.weight).should_be(1); }
+        test "method of an element" { expect(items[1]!!.to_string()!!).should_be("leaf"); }
+        test "fields of two elements" { expect(items[0]!!.weight + items[1]!!.weight).should_be(6); }
         test "element 2 is still null" { expect_null(items[2]); }
         test "count_nulls with two set" { expect(count_nulls(items)).should_be(1); }
 
         // ---- changing an object through the array
         test "a field changed through the element: =, += and ++" {
-            items[0].weight = 6;
-            expect(items[0].weight).named("field assigned through the element").should_be(6);
-            items[0].weight += 2;
-            expect(items[0].weight).named("field += through the element").should_be(8);
-            items[0].weight++;
-            expect(items[0].weight).named("field ++ through the element").should_be(9);
+            items[0]!!.weight = 6;
+            expect(items[0]!!.weight).named("field assigned through the element").should_be(6);
+            items[0]!!.weight += 2;
+            expect(items[0]!!.weight).named("field += through the element").should_be(8);
+            items[0]!!.weight++;
+            expect(items[0]!!.weight).named("field ++ through the element").should_be(9);
         }
 
         // ---- the slot and a variable refer to one object
         test "the slot and a variable refer to one object" {
-            rock := items[0];
+            rock := items[0]!!;
             rock.weight = 50;
-            expect(items[0].weight).named("a change through the variable is seen in the array").should_be(50);
-            items[0].weight = 51;
+            expect(items[0]!!.weight).named("a change through the variable is seen in the array").should_be(50);
+            items[0]!!.weight = 51;
             expect(rock.weight).named("a change through the array is seen by the variable").should_be(51);
             expect_true(items[0] == rock);
             expect_false(items[0] == items[1]);
@@ -151,21 +151,21 @@ tests "suite.arrays.objects" {
 
         // ---- two slots, one object
         test "two slots refer to the same object: a change through one is seen through the other" {
-            rock := items[0];
+            rock := items[0]!!;
             items[2] = rock;
             expect_true(items[0] == items[2]);
-            items[2].weight = 7;
-            expect(items[0].weight).should_be(7);
+            items[2]!!.weight = 7;
+            expect(items[0]!!.weight).should_be(7);
         }
 
         // ---- replacing an element leaves the old object alone
         test "replacing an element leaves the old object alone" {
-            rock := items[0];
+            rock := items[0]!!;
             items[2] = rock;
             items[0] = new item("gem", 9);
-            expect(items[0].name).named("the slot has the new object").should_be("gem");
-            expect(rock.name).named("the variable still has the old one").should_be("rock");
-            expect(items[2].name).named("...and so does the other slot").should_be("rock");
+            expect(items[0]!!.name).named("the slot has the new object").should_be("gem");
+            expect(rock!!.name).named("the variable still has the old one").should_be("rock");
+            expect(items[2]!!.name).named("...and so does the other slot").should_be("rock");
             expect_false(items[0] == items[2]);
         }
     }
@@ -189,7 +189,7 @@ tests "suite.arrays.objects" {
             foreach(it in items) {
                 it.weight *= 10;
             }
-            expect(items[0].weight + items[1].weight + items[2].weight).should_be(60);
+            expect(items[0]!!.weight + items[1]!!.weight + items[2]!!.weight).should_be(60);
         }
 
         // ---- a plain for loop with an index
@@ -214,28 +214,28 @@ tests "suite.arrays.objects" {
         items : item[];
         before_each {
             items = a_b_c();
-            items[0].weight = 10;
-            items[1].weight = 500;
-            items[2].weight = 30;
+            items[0]!!.weight = 10;
+            items[1]!!.weight = 500;
+            items[2]!!.weight = 30;
         }
 
         test "heaviest" { expect(heaviest(items).name).should_be("b"); }
         test "the result is the element itself" { expect_true(heaviest(items) == items[1]); }
         test "a function changed the objects, all of them" {
             double_weights(items);
-            expect(items[0].weight).named("the first").should_be(20);
-            expect(items[1].weight).named("the second").should_be(1000);
+            expect(items[0]!!.weight).named("the first").should_be(20);
+            expect(items[1]!!.weight).named("the second").should_be(1000);
         }
         test "a function replaced an element" {
             put_first(items, new item("new", 4));
-            expect(items[0].name).should_be("new");
+            expect(items[0]!!.name).should_be("new");
         }
 
         // ---- two variables, one array
         test "an element set through the other variable" {
             same := items;
             same[2] = new item("z", 26);
-            expect(items[2].name).should_be("z");
+            expect(items[2]!!.name).should_be("z");
         }
     }
 
@@ -349,7 +349,7 @@ tests "suite.arrays.objects" {
     test "element of an array field" {
         s := new shelf();
         s.items[0] = new item("f", 4);
-        expect(s.items[0].weight).should_be(4);
+        expect(s.items[0]!!.weight).should_be(4);
     }
     test "each object has its own array" {
         s := new shelf();
@@ -376,7 +376,7 @@ tests "suite.arrays.objects" {
             expect_throws<out_of_bounds_exception>() { items[3] = new item("x", 1); };
             expect_throws<out_of_bounds_exception>() { unreachable := items[10]; };
             expect(sizeof(items)).named("the size").should_be(3);
-            expect(items[2].name).named("the elements").should_be("z");
+            expect(items[2]!!.name).named("the elements").should_be("z");
         }
     }
 

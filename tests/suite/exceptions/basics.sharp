@@ -576,7 +576,7 @@ tests "suite.exceptions.basics" {
     // ---- built-in error: using a null object
     test "reading a field of null throws nullptr_exception" {
         caught : double = 0;
-        nothing : shape;                            // never assigned: null
+        excuse nothing : shape;                            // never assigned: null
         try {
             println("sides " + nothing.sides);
             fail_test("no exception");
@@ -588,7 +588,7 @@ tests "suite.exceptions.basics" {
 
     test "writing a field of null throws nullptr_exception" {
         caught : double = 0;
-        nothing : shape;
+        excuse nothing : shape;
         try {
             nothing.sides = 4;
             fail_test("no exception");
@@ -600,7 +600,7 @@ tests "suite.exceptions.basics" {
 
     test "null access in a called function, caught as exception" {
         caught : double = 0;
-        nothing : shape;
+        excuse nothing : shape;
         try {
             read_sides(nothing);
         } catch(e: exception) {
@@ -622,7 +622,7 @@ tests "suite.exceptions.basics" {
 
     test "indexing a null array throws nullptr_exception" {
         caught : double = 0;
-        no_array : double[];
+        excuse no_array : double[];
         try {
             no_array[0] = 1;
         } catch(e: nullptr_exception) {
@@ -633,9 +633,9 @@ tests "suite.exceptions.basics" {
 
     test "a null array element" {
         caught : double = 0;
-        shapes := new shape[3];                     // three null elements
+        shapes := new shape?[3];                     // three null elements
         try {
-            seen_sides : double = shapes[1].sides;
+            seen_sides : double = shapes[1]!!.sides;
         } catch(e: nullptr_exception) {
             caught = 1;
         }
@@ -702,7 +702,7 @@ tests "suite.exceptions.basics" {
 
     test "out of bounds on an array of objects" {
         caught : double = 0;
-        shapes := new shape[3];
+        shapes := new shape?[3];
         index : double = 3;
         try {
             shapes[index] = new shape();

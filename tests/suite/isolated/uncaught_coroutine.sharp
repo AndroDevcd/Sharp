@@ -47,10 +47,10 @@ def be_the_child(what: string) {
         println("after the join");
     } else if(what == "several") {
         // six at once, while this thread prints lines of its own
-        all := new job[6];
+        all := new job?[6];
         for(i : long = 0; i < 6; i++) { all[i] = launch({ -> delay(5); new till().sell(); }); }
         for(i : long = 0; i < 200; i++) { println("a line of the program"); }
-        join_all(all);
+        join_all(require_no_nulls(all));
         println("after the join");
     }
 }

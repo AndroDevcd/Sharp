@@ -122,9 +122,12 @@ def written_source(type: sharp_type) : string {
             text.append(">");
         }
     }
-    if(type.is_array == 1) { text.append("[]"); }
-    if(type.is_nullable == 1) { text.append("?"); }
-    if(type.has_nullable_items == 1) { text.append("?"); }
+    if(type.is_array == 1 && type.has_nullable_items == 1 && type.is_nullable == 0) { text.append("?[]"); }
+    else {
+        if(type.is_array == 1) { text.append("[]"); }
+        if(type.is_nullable == 1) { text.append("?"); }
+        if(type.has_nullable_items == 1) { text.append("?"); }
+    }
     return text.build();
 }
 

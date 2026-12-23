@@ -367,18 +367,18 @@ tests "suite.classes.inheritance" {
 
     // ---- several classes in one array of the base type
     test "several classes in one array of the base type" {
-        zoo : animal[] = new animal[4];
+        zoo : animal?[] = new animal?[4];
         zoo[0] = trained_rex();
         zoo[1] = new bird("tweety");
         zoo[2] = trained_bit();
         zoo[3] = new animal("generic");
-        expect(zoo[0].name).named("element 0").should_be("rex");
-        expect(zoo[1].name).named("element 1").should_be("tweety");
-        expect(zoo[2].name).named("element 2").should_be("bit");
-        expect(zoo[3].name).named("element 3").should_be("generic");
+        expect(zoo[0]!!.name).named("element 0").should_be("rex");
+        expect(zoo[1]!!.name).named("element 1").should_be("tweety");
+        expect(zoo[2]!!.name).named("element 2").should_be("bit");
+        expect(zoo[3]!!.name).named("element 3").should_be("generic");
         legs : double = 0;
         for(i : double = 0; i < sizeof(zoo); i++) {
-            legs += zoo[i].leg_count();
+            legs += zoo[i]!!.leg_count();
         }
         expect(legs).named("sum of leg_count() over the array: 3 + 2 + 4 + 4").should_be(13);
     }
@@ -413,13 +413,13 @@ tests "suite.classes.inheritance" {
         expect(one_shape.area()).named("triangle").should_be(15);
     }
     test "total area of three different shapes" {
-        shapes : has_area[] = new has_area[3];
+        shapes : has_area?[] = new has_area?[3];
         shapes[0] = new rectangle(3, 4);
         shapes[1] = new square(5);
         shapes[2] = new triangle(6, 5);
         total_area : double = 0;
         for(i : double = 0; i < 3; i++) {
-            total_area += shapes[i].area();
+            total_area += shapes[i]!!.area();
         }
         expect(total_area).should_be(52);
     }

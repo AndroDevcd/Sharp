@@ -65,6 +65,38 @@ def list_of<T>(items: T...) : list<T> {
     return made;
 }
 
+/**
+ * An array of `count` items, the item at each position made by the block from that position:
+ * `squares := array_of(5) { i -> i * i };` - or `array_of(5, { i -> i * i })`.
+ *
+ * It is the way to make an array of something that cannot be null (`new person[5]` is refused: its
+ * items would all be null). An array whose items may be null, to fill as you go: `new person?[5]`.
+ */
+def array_of<T>(count: long, make: (long)(T)) : T[] {
+    made := new T[count];
+    for(i : long = 0; i < count; i++) { made[i] = make(i); }
+    return made;
+}
+
+/**
+ * The same items as an array whose items cannot be null: a new array, after checking that none of the items
+ * of `items` is. For an array made with `new person?[n]` and filled in afterwards.
+ *
+ *     people := new person?[3];
+ *     people[0] = ann;  people[1] = bob;  people[2] = cy;
+ *     sure : person[] = require_no_nulls(people);
+ *
+ * Throws illegal_argument_exception when an item is null.
+ */
+def require_no_nulls<T>(items: T?[]) : T[] {
+    made := new T[sizeof(items)];
+    for(i : long = 0; i < sizeof(items); i++) {
+        if(items[i] == null) { throw new illegal_argument_exception("require_no_nulls: item " + i + " is null"); }
+        made[i] = items[i]!!;
+    }
+    return made;
+}
+
 // ----------------------------------------------------------------------
 // keeping some of the elements
 // ----------------------------------------------------------------------

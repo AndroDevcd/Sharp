@@ -221,7 +221,7 @@ tests "suite.library.sync.select" {
         test "plain threads: 3 producers, 3 consumers, rendezvous channel, exact totals" {
             c := new select_channel<item>();
             s := new state();
-            threads := new thread[6];
+            threads := new thread?[6];
             for(p : double = 0; p < 3; p++) {
                 threads[p] = new thread("producer", { args: object[] -> (int)
                     for(i : long = 1; i <= 200; i++) { c.send(new item(i)); }
@@ -238,8 +238,8 @@ tests "suite.library.sync.select" {
                     return 0;
                 });
             }
-            for(i : double = 0; i < 6; i++) { threads[i].start(); }
-            for(i : double = 0; i < 6; i++) { threads[i].join(); }
+            for(i : double = 0; i < 6; i++) { threads[i]!!.start(); }
+            for(i : double = 0; i < 6; i++) { threads[i]!!.join(); }
             expect(s.count.read()).should_be(600);
             expect(s.sum.read()).should_be(3 * 20100);
         }
@@ -583,7 +583,7 @@ tests "suite.library.sync.select" {
             a := new select_channel<item>(2);
             b := new select_channel<item>(2);
             s := new state();
-            threads := new thread[4];
+            threads := new thread?[4];
             for(p : double = 0; p < 2; p++) {
                 threads[p] = new thread("sender", { args: object[] -> (int)
                     for(i : long = 0; i < 200; i++) {
@@ -601,8 +601,8 @@ tests "suite.library.sync.select" {
                     return 0;
                 });
             }
-            for(i : double = 0; i < 4; i++) { threads[i].start(); }
-            for(i : double = 0; i < 4; i++) { threads[i].join(); }
+            for(i : double = 0; i < 4; i++) { threads[i]!!.start(); }
+            for(i : double = 0; i < 4; i++) { threads[i]!!.join(); }
             expect(s.count.read()).should_be(400);
             expect(s.sum.read()).should_be(400);
         }

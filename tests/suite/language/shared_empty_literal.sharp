@@ -54,12 +54,12 @@ tests "suite.language.shared_empty_literal" {
 
     test "a field written with an empty literal does not carry a string of its own" {
         n : long = 20000;
-        slots := new record[n];
+        slots := new record?[n];
         before : long = live();
         for(i : long = 0; i < n; i++) { slots[i] = new record(); }
         after : long = live();
         expect((after - before) / n).named("bytes an object takes").should_be_at_most(24);
-        expect(slots[n - 1].name).should_be("");
+        expect(slots[n - 1]!!.name).should_be("");
     }
 
     test "a longer literal is still a new string each time" {

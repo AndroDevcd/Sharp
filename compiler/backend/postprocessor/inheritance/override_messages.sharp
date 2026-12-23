@@ -87,9 +87,12 @@ def type_text_with(type: sharp_type, bindings: type_bindings?) : string {
         return type.to_text();
     }
 
-    if(type.is_array == 1) { text.append("[]"); }
-    if(type.is_nullable == 1) { text.append("?"); }
-    if(type.has_nullable_items == 1) { text.append("?"); }
+    if(type.is_array == 1 && type.has_nullable_items == 1 && type.is_nullable == 0) { text.append("?[]"); }
+    else {
+        if(type.is_array == 1) { text.append("[]"); }
+        if(type.is_nullable == 1) { text.append("?"); }
+        if(type.has_nullable_items == 1) { text.append("?"); }
+    }
     return text.build();
 }
 

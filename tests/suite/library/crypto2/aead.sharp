@@ -257,7 +257,7 @@ tests "suite.library.crypto2.aead" {
     test "concurrent seals and opens on one box" {
         box : aead = aead.aes_gcm(aead.aes_gcm_key(256));
         failures := new atomic_int();
-        workers := new thread[4];
+        workers := new thread?[4];
         for(t : long = 0; t < 4; t++) {
             workers[t] = new thread("w" + t, { args: object[] -> (int)
                 for(i : long = 0; i < 200; i++) {
@@ -265,9 +265,9 @@ tests "suite.library.crypto2.aead" {
                 }
                 return 0;
             });
-            workers[t].start();
+            workers[t]!!.start();
         }
-        for(t : long = 0; t < 4; t++) { workers[t].join(); }
+        for(t : long = 0; t < 4; t++) { workers[t]!!.join(); }
         expect(failures.read()).should_be(0);
     }
     test "AES-CTR test vectors" {

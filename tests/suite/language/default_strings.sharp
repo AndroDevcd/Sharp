@@ -35,12 +35,12 @@ tests "suite.language.default_strings" {
     }
     test "unset string fields do not each carry a string of their own" {
         n : long = 20000;
-        slots := new two_names[n];
+        slots := new two_names?[n];
         before : long = live();
         for(i : long = 0; i < n; i++) { slots[i] = new two_names(); }
         after : long = live();
         // 24 bytes an object (it was 56 with a 16-byte string for each of the two fields)
         expect_true((after - before) / n <= 32);
-        expect(slots[n - 1].count).should_be(0);
+        expect(slots[n - 1]!!.count).should_be(0);
     }
 }

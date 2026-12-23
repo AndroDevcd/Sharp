@@ -807,7 +807,7 @@ error[E0714]: `loc` is `const`: it cannot be given a new value
 error[E0714]: `wheels` is `const`: it cannot be given a new value
 ```
 
-- A local number, `bool` or `string` without a value starts as 0, `false` and the empty string. A local of a class type or an array without a value starts as null WITHOUT a compile error (`o : person; o.name` throws `nullptr_exception`); give object locals a value.
+- A local number, `bool` or `string` without a value starts as 0, `false` and the empty string. A local of a class, interface, enum, function or array type that cannot be null and is written without a value must be given one on EVERY path before it is read, or the compiler stops with `E0729` (`o : person; println(o.name);` is refused). Give it a value where it is declared, make it `person?`, or write `excuse o : person;` ("set another way; trust me").
 - A field of a class that cannot be null must be given a value (where it is declared, in `init`, or in every constructor) or the compiler stops with E0727. Mark a field `excuse` to say it is set later, or make it `T?`:
 
 ```sharp
@@ -2844,7 +2844,7 @@ Rules and refusals:
 | Word | Meaning |
 |---|---|
 | `const name : type = value;` | the variable keeps its value: assigning it again is `E0714` ("`id` is `const`: it cannot be given a new value"). A `const` field without a value may be assigned once in a constructor (`const id : long; ... self->id = id;`). An object a `const` holds can still change inside. |
-| `excuse name : type;` | "the compiler need not check this has a value". The field starts as null; reading it before it is set throws `nullptr_exception`. Use it for fields that something else always sets (injection, a framework). |
+| `excuse name : type;` | "the compiler need not check this has a value". Only for a class, interface, enum, function or array type that cannot be null and is written without a value: on a number, `string`, `object`, `T?`, a `const` or a variable with a value it is `E0733`. The field starts as null; reading it before it is set throws `nullptr_exception`. Use it for fields that something else always sets (injection, a framework). |
 | `private` | only the class itself (a class below it, or a class nested inside it, does not count). |
 | `protected` | the class itself, the classes above and below it, and ANY code in the same module. From another module only a class derived from it. |
 | `public` | the default. |
@@ -8743,7 +8743,8 @@ before you write code and again before you hand code over. Each item points to t
 - `long?`, `double?` and `bool?` work only with `==`, `?:`, `!!` and `with`; `println` does not take them.
 - No smart casts, neither for `!= null` nor for `is`. No safe cast (`as T?` still throws). No `?: throw`.
 - A non-null object, array or list field without a value is E0727: give it a value, use `?`, or `excuse`. A local of a class
-  type declared without a value is null and throws `nullptr_exception` when used.
+  type declared without a value must be assigned on every path before it is read (`E0729`), unless it is `excuse`.
+- `new person[5]` is `E0731`: the items would all be null. Write `new person?[5]` (an array whose items may be null; `person?[]`), `array_of(5, { i -> new person() })`, or `new person[] { a, b }`; `require_no_nulls(items)` turns a filled `person?[]` into a `person[]`. Numbers, `string` and `object` arrays are as before. `x := null;` is `E0618`. `maybe as person` throws `nullptr_exception` at the cast when it is null. A static or global that starts from one written after it is `E0732`.
 - `when` is a statement: no fall through, no value, no `is` or range clauses. Use `foreach` for items and the C `for` to count.
   There is no `0..10`; a range is `new range(a, b)` from `std.util` (end included).
 - `catch(e: T)` needs a name and a type. The message is `e.get_message()`. `catch(e: exception)` also catches an `error`.

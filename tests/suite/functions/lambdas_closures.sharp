@@ -185,11 +185,8 @@ tests "suite.functions.lambdas_closures" {
         first : (double)(double);
         second : (double)(double);
         before_each {
-            steps := new (double)(double)[2];
-            steps[0] = { x: double -> (double) return x + 1; };
-            steps[1] = { x: double -> (double) return x * 5; };
-            first = steps[0];
-            second = steps[1];
+            first = { x: double -> (double) return x + 1; };
+            second = { x: double -> (double) return x * 5; };
         }
 
         test "(1 + 1) * 5" { expect(second(first(1))).should_be(10); }

@@ -68,7 +68,7 @@ def sum_with_catches(count: long) : long {
 
 /** seven classes for one place (it remembers four): every one must still get its own function */
 def make_zoo() : animal[] {
-    zoo := new animal[7];
+    zoo := new animal?[7];
     zoo[0] = new bird();
     zoo[1] = new dog();
     zoo[2] = new ant();
@@ -76,7 +76,7 @@ def make_zoo() : animal[] {
     zoo[4] = new crab();
     zoo[5] = new snail();
     zoo[6] = new puppy();
-    return zoo;
+    return require_no_nulls(zoo);
 }
 
 tests "suite.jit.calls" {
@@ -87,8 +87,8 @@ tests "suite.jit.calls" {
     test "an overridden call on null raises once the place is hot, and the place works again" {
         zoo := make_zoo();
         count_legs(zoo, 20000);         // makes the place hot
-        nobody := new animal[1];        // (its one element is null)
-        expect_throws<exception>() { count_legs(nobody, 1); };
+        nobody := new animal?[1];        // (its one element is null)
+        expect_throws<exception>() { count_legs(require_no_nulls(nobody), 1); };
         expect(count_legs(zoo, 1)).named("the place works again").should_be(34);
     }
 

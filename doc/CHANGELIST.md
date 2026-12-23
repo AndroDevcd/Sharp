@@ -22,6 +22,29 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Compiler
+        * THE EDITOR'S CHECK (`-ide`) NO LONGER STOPS AT SYNTAX ERRORS. A file being typed is wrong more often than right, and until
+          now one syntax error left the editor with no index at all (no completion, no navigation) until it was mended. The parser
+          already goes on after each mistake; the check now goes on with the tree it left, so the run is `full`: the syntax errors
+          are among the diagnostics, and the classes, functions, locals and names around the mistake are in the index. A build
+          still stops at the first syntax error; the terminal says what it said. (`level: syntax-errors` is left for a run where
+          no file could be read, or a stage failed on a broken tree.)
+        * NON-NULL IS ENFORCED WHERE IT WAS NOT. Six holes that let a null into something that says it cannot hold one:
+          - A local of a type that cannot be null (a class, an interface, an enum, a function, an array) written without a
+            value must have one on every path before anything reads it, or the compiler stops (`E0729`): `n : node; if(c) { n = new node(); } use(n);`
+            is refused. `excuse n : node;` says "trust me" as it does for a field, `node?` may be null; a variable written
+            straight inside a `tests` group is a fixture that `before_each` fills and is left alone. An `asm` block that names a local counts as giving it its value.
+          - `new node[5]` (items of a type that cannot be null, with nothing to put in them) is refused (`E0731`). Say that the items
+            may be null with the new spelling `new node?[5]` (the type `node?[]`: an array whose items may be null; the array itself may not),
+            or make every item at once: `array_of(5, { i -> new node() })`, `new node[] { a, b }`; `require_no_nulls(items)` turns a filled `node?[]` into a `node[]`.
+            `node?[]` and `node[]` are different types: neither goes where the other is wanted. Numbers, `string`, `object` and generic `new t[n]` are as before.
+          - `maybe as person` tests for null where the cast is (`nullptr_exception`, as `!!` does): the result is a `person` for certain.
+          - `x := null;` is refused (`E0618`): `null` is no type.
+          - A field read before it has a value is now also found through a call: a constructor or a field's value that calls a function of the class
+            which reads a field not yet given a value (`E0727`), and a field written with a value that reads a field written after it. Handing the
+            object out (`self` as an argument) while a field has no value is the warning `W1056`.
+          - `excuse` is refused where it excuses nothing (`E0733`): on a number or `bool`, `string` or a number class, `object`, a type with a `?`,
+            a variable written with a value, and a `const`. It stays for a class, interface, enum, function or array that cannot be null and is written without a value.
+          - A static field or a global that starts from one written after it, or from itself through others, is refused (`E0732`).
         * The literal `""` used as a `string` is the ONE shared empty string, as an unset string field already was: `names[i] = ""`,
           an empty default (`label: string = ""`) and `return ""` no longer make a new 16-byte string each time the line
           runs. Nothing can be written into a string with no bytes, also not as a `char[]`, and the program never changes

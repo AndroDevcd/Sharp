@@ -246,10 +246,7 @@ tests "suite.library.coroutines.core" {
             count : double = 0;
             sum : double = 0;
             run_blocking({ ->
-                items := new deferred<int_ref>[5];
-                for(i : double = 0; i < 5; i++) {
-                    items[i] = deferred_on<int_ref>(dispatchers.default_pool()) { delay(3); return 10; };
-                }
+                items := array_of(5, { i -> deferred_on<int_ref>(dispatchers.default_pool()) { delay(3); return 10; } });
                 results := deferred<int_ref>.await_all(items);
                 count = results.size();
                 for(i : double = 0; i < results.size(); i++) { sum += results.at(i).value; }
@@ -853,12 +850,12 @@ tests "suite.library.coroutines.core" {
         }
 
         test "join_all waited for 20 jobs" {
-            all := new job[20];
+            all := new job?[20];
             hits.write(0);
             for(i : double = 0; i < 20; i++) {
                 all[i] = launch({ -> delay(2); hits.increment(); });
             }
-            join_all(all);
+            join_all(require_no_nulls(all));
             expect(hits.read()).should_be(20);
         }
     }

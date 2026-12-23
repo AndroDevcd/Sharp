@@ -84,9 +84,7 @@ class db_query {
     def timeout(milliseconds: long) : db_query { limit_ms = milliseconds; return self; }
 
     private def args() : db_value[] {
-        made := new db_value[values.size()];
-        for(i : long = 0; i < values.size(); i++) { made[i] = values.at(i); }
-        return made;
+        return array_of(values.size(), { i -> values.at(i) });
     }
 
     /** (for a batch) the statement as the driver gets it */
@@ -189,8 +187,7 @@ class db_batch {
 
     /** run them all; the result of each, in the order they were added (an empty list for an empty batch) */
     def run() : list<db_rows> {
-        statements := new db_statement[queries.size()];
-        for(i : long = 0; i < queries.size(); i++) { statements[i] = queries.at(i).as_statement(); }
+        statements := array_of(queries.size(), { i -> queries.at(i).as_statement() });
         queries.clear();
         if(sizeof(statements) == 0) { return new list<db_rows>(); }
         if(lease != null) { return lease!!.run_batch(statements); }
@@ -323,7 +320,7 @@ class db_lease : db_runner {
     private def one_by_one(statements: db_statement[]) : db_cursor[] {
         own : bool = !in_transaction;
         if(own) { entry.connection.begin(db_isolation.DEFAULT, false); }
-        cursors := new db_cursor[sizeof(statements)];
+        cursors := new list<db_cursor>();
         try {
             for(i : long = 0; i < sizeof(statements); i++) {
                 cursor : db_cursor = entry.connection.query(statements[i].text, statements[i].values);
@@ -339,14 +336,14 @@ class db_lease : db_runner {
                     throw problem;
                 }
                 cursor.close();
-                cursors[i] = new db_held_cursor(cursor.columns(), rows, cursor.outcome());
+                cursors.add(new db_held_cursor(cursor.columns(), rows, cursor.outcome()));
             }
             if(own) { entry.connection.commit(); }
         } catch(problem: db_error) {
             if(own) { try { entry.connection.rollback(); } catch(again: throwable) { } }
             throw problem;
         }
-        return cursors;
+        return cursors.to_array();
     }
 
     // ================================================================ transactions

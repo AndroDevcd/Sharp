@@ -120,12 +120,12 @@ tests "suite.library.compress2.bzip2" {
 
         test "streams run on several threads" {
             results := new long[4];
-            workers := new thread[4];
+            workers := new thread?[4];
             for(t : long = 0; t < 4; t++) {
                 workers[t] = new thread("bz" + t, 1, bzip2_worker);
-                workers[t].start(new object[] { results, new long_ref(t) });
+                workers[t]!!.start(new object[] { results, new long_ref(t) });
             }
-            for(t : long = 0; t < 4; t++) { workers[t].join(); }
+            for(t : long = 0; t < 4; t++) { workers[t]!!.join(); }
             for(t : long = 0; t < 4; t++) { expect(results[t]).should_be(1); }
         }
 

@@ -22,7 +22,7 @@ class json_plan {
     /* for every field, what it is ("n", "b", "s", "e", "o", "xn", "xb"; "l" in front: a list of them) */
     @keep private kinds : string[];
     /* for every field, the plan of the class of the objects in it, when it has any */
-    @keep private plans : json_plan[];
+    @keep private plans : json_plan?[];
     /* what ends the object */
     @keep private end : string;
 
@@ -30,7 +30,7 @@ class json_plan {
         self->names = names;
         self->kinds = kinds;
         self->end = end;
-        plans = new json_plan[sizeof(names)];
+        plans = new json_plan?[sizeof(names)];
     }
 
     /** the plan of the class of the objects in field number `field` */

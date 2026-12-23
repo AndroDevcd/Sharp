@@ -66,6 +66,7 @@ def check_required_values(session: analysis_session, analysed: analysed_program)
         fields := analysed.modules.at(i).fields;
         for(j : long = 0; j < fields.size(); j++) {
             field := fields.at(j);
+            check_excuse_of_field(session, field);
             if(needs_a_value(session, field)) { report_no_value(session, field, null, "a global is given its value only where it is declared", null); }
         }
     }
@@ -73,6 +74,7 @@ def check_required_values(session: analysis_session, analysed: analysed_program)
     for(i : long = 0; i < analysed.classes.size(); i++) {
         declared := analysed.classes.at(i);
         if(declared.kind == D_INTERFACE) { continue; }
+        for(j : long = 0; j < declared.fields.size(); j++) { check_excuse_of_field(session, declared.fields.at(j)); }
         check_fields_of_class(session, declared);
     }
 }
@@ -112,6 +114,21 @@ def base_constructor_of(constructor: sharp_function) : sharp_function? {
 /** a field whose type promises an object, written without a value, that has no other way to get one */
 def needs_a_value(session: analysis_session, field: sharp_field) : long {
     if(field.value_type == null || field.has_initializer() || field.bound_initializer != null) { return 0; }
+    return promises_an_object(session, field);
+}
+
+/**
+ * A field of an instance whose type promises an object (not null, not `object`, not a number, `string` or a
+ * number class), given its value where it is declared: the values are made in the order the fields are
+ * written, so one that reads a field written after it - directly or in a function it calls - finds nothing.
+ */
+def is_set_up_in_order(session: analysis_session, field: sharp_field) : long {
+    if(field.value_type == null || field.bound_initializer == null || field.has(FLAG_STATIC)) { return 0; }
+    return promises_an_object(session, field);
+}
+
+/** the type of the field promises an object, and nothing but its value could be the way it gets one */
+def promises_an_object(session: analysis_session, field: sharp_field) : long {
     if(field.inject_node >= 0 || field.injected_from != null || field.default_constructor != null) { return 0; }
     if(field.has(FLAG_EXCUSE) || field.getter != null || field.setter != null || field.has(FLAG_LOCALIZED)) { return 0; }
     type : resolved_type = field.value_type!!;
@@ -141,7 +158,12 @@ def check_fields_of_class(session: analysis_session, declared: sharp_class) {
         else { instance_fields.add(field); }
     }
     if(static_fields.size() > 0) { check_static_fields(session, declared, static_fields); }
-    if(instance_fields.size() > 0) { check_instance_fields(session, declared, instance_fields); }
+    // after them, the ones given a value where they are declared: asked only whether they are READ too early
+    required : long = instance_fields.size();
+    for(i : long = 0; i < declared.fields.size(); i++) {
+        if(is_set_up_in_order(session, declared.fields.at(i)) == 1) { instance_fields.add(declared.fields.at(i)); }
+    }
+    if(instance_fields.size() > 0) { check_instance_fields(session, declared, instance_fields, required); }
 }
 
 /**
@@ -156,7 +178,11 @@ def walk_set_up(initializers: list<sharp_declaration>?, flow: field_flow) : long
         part := initializers!!.at(i);
         if(part.kind == D_FIELD) {
             value := (part as sharp_field).bound_initializer;
-            if(value != null) { assign_in_expression(value!!, flow); }
+            if(value != null) {
+                assign_in_expression(value!!, flow);
+                at : long = flow.index_of(part as sharp_field);
+                if(at >= 0) { flow.assigned[at] = 1; }          // (a field given its value where it is declared has it from here on)
+            }
         } else if(part.kind == D_INIT) {
             body := (part as sharp_function).bound_body;
             if(body == null) { return 0; }
@@ -187,7 +213,7 @@ def check_static_fields(session: analysis_session, declared: sharp_class, fields
  * The constructor the compiler adds (7.7.5) is one of them when something
  * calls it, or when the class has no other.
  */
-def check_instance_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>) {
+def check_instance_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>, required: long) {
     flow := new field_flow(fields);
     if(walk_set_up(declared.instance_initializers, flow) == 0) { return; }
     reported := new char[fields.size()];
@@ -197,6 +223,8 @@ def check_instance_fields(session: analysis_session, declared: sharp_class, fiel
                         flow.first_read!![i]);
         reported[i] = 1;
     }
+    report_leak(session, declared, flow);
+    flow.leak = null;
     after_set_up := flow.saved();
 
     written : long = 0;
@@ -219,8 +247,10 @@ def check_instance_fields(session: analysis_session, declared: sharp_class, fiel
         flow.restore(after_set_up);
         for(i : long = 0; i < fields.size(); i++) { flow.first_read!![i] = null; }
         flow.close(assign_in_statement(maker.bound_body!!, flow));
+        report_leak(session, declared, flow);
+        flow.leak = null;
         for(i : long = 0; i < fields.size(); i++) {
-            if(reported[i] == 1) { continue; }          // one message per field: the first constructor that leaves it out
+            if(reported[i] == 1 || i >= required) { continue; }          // one message per field: the first constructor that leaves it out
             if(flow.first_read!![i] != null) {
                 report_no_value(session, fields.at(i), maker, "the constructor `" + maker.signature() + "` reads it before assigning it", flow.first_read!![i]);
                 reported[i] = 1;
@@ -234,6 +264,26 @@ def check_instance_fields(session: analysis_session, declared: sharp_class, fiel
             }
         }
     }
+}
+
+/**
+ * W1056: the object is handed out - `self` given to a function, an overridable function run on it - while
+ * a field that cannot be null still has no value. (The function may read it, or a class below may have
+ * written the overridable one to read ITS fields, which no constructor has set up yet.)
+ */
+def report_leak(session: analysis_session, declared: sharp_class, flow: field_flow) {
+    if(flow.leak == null || flow.leaked_field == null) { return; }
+    at : bound_expression = flow.leak!!;
+    if(at.unit.written_by_compiler == 1) { return; }
+    context := declaration_context(session, declared);
+    if(context == null) { return; }
+    field : sharp_field = flow.leaked_field!!;
+    d := problem_over(context!!, "W1056", "`" + declared.name + "` is handed out before its field `" + field.name + "` has a value", at.node);
+    d.with_label("`self` is given away, or an overridable function runs on it, here");
+    d.with_related_place(place_of_declaration(field, "`" + field.name + "` cannot be null and has no value yet"));
+    d.with_note("what receives it - or a class below that overrides the function - may read the field now, and find nothing in it");
+    d.with_help("give `" + field.name + "` its value first, or make the call after the last field is set");
+    report(context!!, d);
 }
 
 /**
@@ -267,5 +317,48 @@ def report_no_value(session: analysis_session, field: sharp_field, blamed: sharp
                 + (field.owner == null ? "that declaration" : "every constructor"));
     d.with_help("if it may be missing, say so: `" + field.name + " : " + type_text + "?;` - or `excuse " + field.name + " : " + type_text
                 + ";` when something else is certain to set it before it is read");
+    report(context!!, d);
+}
+
+/**
+ * WHERE `excuse` MAKES SENSE (E0733). `excuse` says "the compiler need not check that this is given a
+ * value: it is set another way". That is only a thing to say of a variable that STARTS as null although its
+ * type cannot be null - an object of a class, an interface, an enum, a function type or an array. So it is
+ * refused on:
+ *
+ *   - a number or a `bool` (it starts as 0 or false), `string` and the number classes (they start as an
+ *     object of their own), `object` and a type with a `?` (they may be null anyway): nothing to excuse;
+ *   - a variable written with a value (`excuse a : node = new node();`): the value is its value;
+ *   - a `const`: it is given its value where it is declared and never again.
+ *
+ * Returns what is wrong, or an empty text.
+ */
+def refusal_of_excuse(session: analysis_session, type: resolved_type, has_value: long, is_const: long) : string {
+    if(is_const == 1) { return "a `const` is given its value where it is declared, once: there is no later way to set it"; }
+    if(has_value == 1) { return "it is written with a value: that is its value"; }
+    if(type.kind == RT_ERROR) { return ""; }
+    if(type.is_nullable == 1) { return "its type may be null anyway"; }
+    if(type.is_array == 1) { return ""; }
+    if(type.kind == RT_OBJECT) { return "`object` takes null without a mark"; }
+    if(type.kind == RT_INTEGER || type.kind == RT_DECIMAL) { return "a number or a `bool` starts as 0 or false: it always has a value"; }
+    if(type.kind == RT_CLASS && type.class_of != null) {
+        made : sharp_class = type.class_of!!;
+        if(session.known.is_box(made) || made == session.known.string_class) { return "`" + type.to_text() + "` starts as an object of its own: it always has a value"; }
+    }
+    return "";
+}
+
+/** E0733 for a field or a global written `excuse` where it makes no sense */
+def check_excuse_of_field(session: analysis_session, field: sharp_field) {
+    if(!field.has(FLAG_EXCUSE) || field.value_type == null || field.unit.written_by_compiler == 1 || field.origin != null) { return; }
+    why := refusal_of_excuse(session, field.value_type!!, (field.has_initializer() || field.bound_initializer != null) as long, field.has(FLAG_CONST) as long);
+    if(why.size() == 0) { return; }
+    context := declaration_context(session, field);
+    if(context == null) { return; }
+    d := error_at_names("E0733", "`excuse` has nothing to excuse on `" + field.name + "`", field.unit, field.node);
+    d.with_label("`excuse` is written here");
+    d.with_note(why);
+    d.with_note("`excuse` is for a variable of a class, an interface, an enum, a function type or an array that cannot be null, written without a value, that something else sets before it is read");
+    d.with_help("remove `excuse`");
     report(context!!, d);
 }

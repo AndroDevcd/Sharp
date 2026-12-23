@@ -72,7 +72,7 @@ class json_value : loopable<json_value> {
     * adding has room. (They used to be two list objects for every array and
     * object, each with an array of its own.)
     */
-    private items : json_value[]?;
+    private items : json_value?[]?;
     /** the member names of an object: names[0 .. count - 1] */
     private names : string[]?;
     private count : long = 0;
@@ -327,7 +327,7 @@ class json_value : loopable<json_value> {
     def at(index: long) : json_value {
         expect_kind(kind_array);
         check_index(index);
-        return items[index];
+        return items[index]!!;
     }
 
     /**
@@ -339,7 +339,7 @@ class json_value : loopable<json_value> {
     def put_at(index: long, value: json_value?) : json_value {
         expect_kind(kind_array);
         check_index(index);
-        old := items[index];
+        old := items[index]!!;
         if(value == null) {
             items[index] = of_null();
         } else {
@@ -378,7 +378,7 @@ class json_value : loopable<json_value> {
     def remove_at(index: long) : json_value {
         expect_kind(kind_array);
         check_index(index);
-        removed := items[index];
+        removed := items[index]!!;
         close_gap(index);
         return removed;
     }
@@ -394,7 +394,7 @@ class json_value : loopable<json_value> {
         if(capacity > 0) {
             bigger = capacity * 2;
         }
-        grown := new json_value[bigger];
+        grown := new json_value?[bigger];
         for(i : long = 0; i < count; i++) {
             grown[i] = items[i];
         }
@@ -420,8 +420,7 @@ class json_value : loopable<json_value> {
             for(k : long = position; k < count; k++) {
                 names[k] = names[k + 1];
             }
-            excuse no_name : string;
-            names[count] = no_name;
+            names[count] = "";
         }
     }
 
@@ -590,8 +589,7 @@ class json_value : loopable<json_value> {
      */
     override def get_elements() : json_value[]? {
         expect_kind(kind_array);
-        elements := new json_value[count];
-        for(i : long = 0; i < count; i++) { elements[i] = items[i]; }
+        elements := array_of(count, { i -> items[i]!! });
         return elements;
     }
 
@@ -621,7 +619,7 @@ class json_value : loopable<json_value> {
         if(position < 0) {
             throw new json_exception("the object has no member \"" + name + "\"");
         }
-        return items[position];
+        return items[position]!!;
     }
 
     /**
@@ -740,7 +738,7 @@ class json_value : loopable<json_value> {
     def value_at(index: long) : json_value {
         size();
         check_index(index);
-        return items[index];
+        return items[index]!!;
     }
 
     /**
@@ -854,8 +852,8 @@ class json_value : loopable<json_value> {
                     return false;
                 }
                 for(i : long = 0; i < n; i++) {
-                    left.add(a.items[i]);
-                    right.add(b.items[i]);
+                    left.add(a.items[i]!!);
+                    right.add(b.items[i]!!);
                 }
             } else if(a.value_kind == kind_object) {
                 n : long = a.count;
@@ -867,8 +865,8 @@ class json_value : loopable<json_value> {
                     if(position < 0) {
                         return false;
                     }
-                    left.add(a.items[i]);
-                    right.add(b.items[position]);
+                    left.add(a.items[i]!!);
+                    right.add(b.items[position]!!);
                 }
             }
         }
@@ -894,7 +892,7 @@ class json_value : loopable<json_value> {
             target := copies.pop_last();
             n : long = original.count;
             for(i : long = 0; i < n; i++) {
-                child := original.items[i];
+                child := original.items[i]!!;
                 child_copy := child.shallow_copy();
                 target.make_room();
                 if(original.value_kind == kind_object) {

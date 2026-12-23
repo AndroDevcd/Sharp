@@ -1,0 +1,24 @@
+// expect: E0729 E0729 E0729 E0729 E0729 E0729 E0729 E0729 E0729 E0618
+mod app;
+
+import ( std.io )
+
+// A local variable whose type cannot be null - a class, an interface, an enum, an array, a function
+// type - that is written without a value starts as null: it must be given one on EVERY path before
+// anything reads it, unless it is `excuse`d or its type says it may be null.
+// (What is right, and what is left alone: pass/unset_locals.sharp.)
+
+class node { n : long = 0; }
+def need(n: node) : long { return n.n; }
+
+def nothing_given() { n : node; need(n); }                                      // E0729
+def on_one_branch(c: long) { n : node; if(c > 0) { n = new node(); } need(n); }     // E0729: when c is 0
+def in_a_loop(c: long) { n : node; while(c > 0) { n = new node(); c--; } need(n); }  // E0729: the body may not run
+def in_a_try() { n : node; try { n = new node(); } catch(t: throwable) { } need(n); }   // E0729: the catch goes on without it
+def read_first() { n : node; need(n); n = new node(); }                           // E0729: read before the line that sets it
+def returned() : node { n : node; return n; }                                    // E0729
+def made_into_a_lambda() { n : node; f := { -> need(n) }; n = new node(); }        // E0729: the lambda is made before n has a value
+def an_array() { items : node[]; println(sizeof(items)); }                        // E0729
+def a_function() { run : ()(); run(); }                                           // E0729
+
+def no_type() { x := null; }                                                    // E0618: `null` is no type

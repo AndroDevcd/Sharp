@@ -132,9 +132,12 @@ class sharp_type {
             }
         }
 
-        if(is_array == 1) { text.append("[]"); }
-        if(is_nullable == 1) { text.append("?"); }
-        if(has_nullable_items == 1) { text.append("?"); }
+        if(is_array == 1 && has_nullable_items == 1 && is_nullable == 0) { text.append("?[]"); }
+        else {
+            if(is_array == 1) { text.append("[]"); }
+            if(is_nullable == 1) { text.append("?"); }
+            if(has_nullable_items == 1) { text.append("?"); }
+        }
         return text.build();
     }
 }

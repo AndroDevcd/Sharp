@@ -26,6 +26,7 @@ import (
  *      (int, int)(decimal)         a function that takes two ints
  *      ()()                        a function that takes and returns nothing
  *      string[]??                  a nullable array whose items may be null
+ *      string?[]                   an array whose items may be null (the array itself may not)
  *
  * Every function adds what it parsed as the last child of `parent` and
  * returns the new node.
@@ -46,6 +47,12 @@ def parse_type(p: parse_state, parent: long) : long {
     } else {
         report_not_a_type(p);
         return type;
+    }
+
+    // `person?[]`: the `?` in front of the brackets is the items'
+    if(p.at(P_QUESTION) && p.peek(1) == P_LBRACKET && p.peek(2) == P_RBRACKET) {
+        p.child(type, N_NULLABLE_ITEMS);
+        p.advance();
     }
 
     // `[` belongs to the type only when `]` comes right after it:

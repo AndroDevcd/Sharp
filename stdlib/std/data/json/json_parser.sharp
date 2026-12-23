@@ -52,7 +52,7 @@ class json_parser {
     * last: open_values[0 .. depth - 1]. For an open object, open_names holds
     * (at the same index) the name of the member whose value is being read.
     */
-    private open_values : json_value[]?;
+    private open_values : json_value?[]?;
     private open_names : string[]?;
     private depth : long = 0;
 
@@ -131,7 +131,7 @@ class json_parser {
                 return whole!!;
             }
         }
-        open_values = new json_value[16];
+        open_values = new json_value?[16];
         open_names = new string[16];
         depth = 0;
         result : json_value? = null;
@@ -197,7 +197,7 @@ class json_parser {
                     break;
                 }
 
-                container := open_values[depth - 1];
+                container := open_values[depth - 1]!!;
                 skip_space();
                 if(container.is_array()) {
                     container.add(value!!);
@@ -264,7 +264,7 @@ class json_parser {
     /** one more array or object is open */
     private def push_open(container: json_value) {
         if(depth >= sizeof(open_values)) {
-            more_values := new json_value[depth * 2];
+            more_values := new json_value?[depth * 2];
             more_names := new string[depth * 2];
             for(i : long = 0; i < depth; i++) {
                 more_values[i] = open_values[i];

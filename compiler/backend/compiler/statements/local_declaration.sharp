@@ -5,6 +5,7 @@ import (
     frontend.syntax.tree,
     backend.types.declarations,
     backend.types.program,
+    backend.compiler.program,
     backend.types.type_system,
     backend.types.typed_tree,
     backend.types.typed_tree.statements,
@@ -36,8 +37,9 @@ import (
  * constructor without parameters - `n : int_ref;` holds an `int_ref` 0, `s : string;`
  * an empty string; checked with the C++ compiler, which does the same
  * (`pre_initialize_class`). Any other object variable written without a
- * value holds null until it is given one (the C++ compiler does not check
- * this either).
+ * value holds null until it is given one - and when its type cannot be null
+ * that is checked: it must be given a value on every path before it is read,
+ * unless it is `excuse` (E0729, program/unset_locals.sharp).
  *
  * Shadowing. A local may have the name of a field or a global - the local
  * wins and the field is `self->name`. It may NOT have the name of another
@@ -84,8 +86,13 @@ def declare_locals(context: analysis_context, node: long, into: list<bound_state
             value = with_init_block_preferred(context, analyse_converted(context, value_node, type!!, "the value of `" + name + "`"));
         } else {
             found := analyse_value(context, value_node, null);
-            type = inferred_type_of(context.session, found);
-            value = convert(context, found, type!!, "the value of `" + name + "`");
+            if(found.type.kind == RT_NULL) {
+                report_null_has_no_type(context, name, value_node);
+                type = context.session.types.error_type;
+            } else {
+                type = inferred_type_of(context.session, found);
+                value = convert(context, found, type!!, "the value of `" + name + "`");
+            }
         }
     }
     if(type == null) {
@@ -100,6 +107,12 @@ def declare_locals(context: analysis_context, node: long, into: list<bound_state
     variable.is_const = (flags & FLAG_CONST) != 0;
     variable.is_injected = injected as int;
     variable.is_localized = (flags & FLAG_LOCALIZED) != 0;
+    variable.is_excused = (flags & FLAG_EXCUSE) != 0;
+    variable.without_value = (value == null && injected == 0) as int;
+    if(variable.is_excused == 1 && type!!.kind != RT_ERROR && context.environment == null) {      // (not in a copy of generic code: `excuse x : t;` is right for t = node)
+        why := refusal_of_excuse(context.session, type!!, (value != null) as long, variable.is_const as long);
+        if(why.size() > 0) { report_pointless_excuse(context, name, node, why); }
+    }
     variable.value_refused = written_type_refused(value) as int;
     if(value != null) { variable.writes++; }
     context.declare(variable);
@@ -167,6 +180,25 @@ def report_injected_with_value(context: analysis_context, name: string, value_no
     d.with_label("a value for an injected variable");
     d.with_note("`inject` means the value comes from a component (`component c { single { ... } }`), when the variable is declared");
     d.with_help("remove `inject` to give the value here, or remove `= ...` to have it injected");
+    report(context, d);
+}
+
+/** E0733: `excuse n : long;` - see required_values.sharp, refusal_of_excuse */
+def report_pointless_excuse(context: analysis_context, name: string, node: long, why: string) {
+    d := problem_at(context, "E0733", "`excuse` has nothing to excuse on `" + name + "`", node);
+    d.with_label("`excuse` is written here");
+    d.with_note(why);
+    d.with_note("`excuse` is for a variable of a class, an interface, an enum, a function type or an array that cannot be null, written without a value, that something else sets before it is read");
+    d.with_help("remove `excuse`");
+    report(context, d);
+}
+
+/** E0618: `x := null;` - `null` is no type: the variable would be an `object`, which no `person` is accepted into */
+def report_null_has_no_type(context: analysis_context, name: string, value_node: long) {
+    d := problem_over(context, "E0618", "the type of `" + name + "` cannot be worked out from `null`", value_node);
+    d.with_label("`null` has no type of its own");
+    d.with_note("a variable made from `null` alone could hold nothing else later");
+    d.with_help("write the type that may be null: `" + name + " : <type>? = null;`");
     report(context, d);
 }
 

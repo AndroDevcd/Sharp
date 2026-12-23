@@ -103,15 +103,15 @@ tests "suite.library.sql.sql_sqlite" {
             pool.with_connection { c ->
                 p := c.connection().prepare("select name from people where id = ?");
                 expect(p.parameter_count()).should_be(1);
-                args := new db_value[1];
+                args := new db_value?[1];
                 args[0] = db_value.of_whole(1);
-                first := new db_rows(p.query(args), null).list();
+                first := new db_rows(p.query(require_no_nulls(args)), null).list();
                 args[0] = db_value.of_whole(2);
-                second := new db_rows(p.query(args), null).list();
+                second := new db_rows(p.query(require_no_nulls(args)), null).list();
                 expect(first.at(0).text("name")).should_be("ann");
                 expect(second.at(0).text("name")).should_be("bob");
                 p.close();
-                expect_throws<db_error>() { p.query(args); };
+                expect_throws<db_error>() { p.query(require_no_nulls(args)); };
             };
             pool.close();
         }
@@ -129,14 +129,14 @@ tests "suite.library.sql.sql_sqlite" {
         test "each SQLite type comes out as its kind" {
             pool := memory_pool();
             pool.run("create table v (i integer, r real, t text, b blob, n integer)");
-            args := new db_value[5];
+            args := new db_value?[5];
             args[0] = db_value.of_whole(9007199254740993);
             args[1] = db_value.of_real(2.5);
             args[2] = db_value.of_text("héllo");
             args[3] = db_value.of_bytes(new char[] { 0, 1, 2, 255 - 256 });
             args[4] = db_value.nothing();
             pool.with_connection { c ->
-                c.connection().execute("insert into v values (?, ?, ?, ?, ?)", args);
+                c.connection().execute("insert into v values (?, ?, ?, ?, ?)", require_no_nulls(args));
                 row := c.sql("select * from v").first_row()!!;
                 expect(row.value("i").kind).should_be(db_value.WHOLE);
                 expect_true(row.integer("i") == 9007199254740993);

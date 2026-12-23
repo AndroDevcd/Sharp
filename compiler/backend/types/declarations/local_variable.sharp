@@ -38,6 +38,8 @@ class local_variable {
     is_const : int = 0;
     is_injected : int = 0;           // `inject log : logger;` - its value is the component's: never assigned (E0715)
     is_localized : int = 0;          // one value per fiber
+    is_excused : int = 0;            // `excuse x : person;` - written without a value on purpose (E0729 is not asked)
+    without_value : int = 0;         // declared with no value written (`x : person;`): its start value is the type's default
     is_hidden : int = 0;             // made by the compiler, not written by the programmer
     is_applied : int = 0;            // the value of an `apply(value) { }` inside its block: a name written there is
                                         // looked up in this variable's class before the class the code is in

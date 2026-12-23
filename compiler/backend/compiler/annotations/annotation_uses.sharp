@@ -725,7 +725,7 @@ def check_uses_in_front_of(context: analysis_context, list: long, target: long) 
     }
     if(found.uses.size() == 0) { return; }
 
-    if(file.annotations == null) { file.annotations = new annotation_uses[tree.count]; }
+    if(file.annotations == null) { file.annotations = new annotation_uses?[tree.count]; }
     file.annotations!![target] = found;
     // `a : int_ref = 1, b = 2;`: the names after the first are fields of their own, with the same annotations
     for(more : long = tree.first_child!![target]; more >= 0 && target_kind == N_VARIABLE; more = tree.next_sibling!![more]) {
@@ -762,7 +762,7 @@ def annotations_of_test(context: analysis_context, test: long) : list<bound_expr
     // (asked twice - where the declaration is lowered, and for the list the entry point says before
     //  the first test: checked and made once, kept by the declaration's node like any other use)
     file : sharp_file = context.file;
-    if(file.annotations == null) { file.annotations = new annotation_uses[context.tree.count]; }
+    if(file.annotations == null) { file.annotations = new annotation_uses?[context.tree.count]; }
     if(file.annotations!![test] == null) { file.annotations!![test] = uses_in_front_of(context, list, test, USE_ON_TEST); }
     found : annotation_uses = file.annotations!![test]!!;
     for(i : long = 0; i < found.uses.size(); i++) {

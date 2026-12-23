@@ -254,37 +254,37 @@ tests "suite.concurrency.threads" {
 
     // ================= several threads at once, each with its own slot
     test "four threads at once, each counting in its own slot" {
-        slots := new slot[4];
-        counters := new thread[4];
+        slots := new slot?[4];
+        counters := new thread?[4];
         for(i : double = 0; i < 4; i++) {
             slots[i] = new slot();
             counters[i] = new thread("counter", count_in_own_slot);
         }
         for(i : double = 0; i < 4; i++) {
-            counters[i].start(one_argument(slots[i]));
+            counters[i]!!.start(one_argument(slots[i]));
         }
-        wait_for_all(counters);
-        expect(slots[0].value).named("own slot of thread 0").should_be(10000);
-        expect(slots[1].value).named("own slot of thread 1").should_be(10000);
-        expect(slots[2].value).named("own slot of thread 2").should_be(10000);
-        expect(slots[3].value).named("own slot of thread 3").should_be(10000);
-        expect(slots[0].value + slots[1].value + slots[2].value + slots[3].value).named("the four slots added up").should_be(40000);
+        wait_for_all(require_no_nulls(counters));
+        expect(slots[0]!!.value).named("own slot of thread 0").should_be(10000);
+        expect(slots[1]!!.value).named("own slot of thread 1").should_be(10000);
+        expect(slots[2]!!.value).named("own slot of thread 2").should_be(10000);
+        expect(slots[3]!!.value).named("own slot of thread 3").should_be(10000);
+        expect(slots[0]!!.value + slots[1]!!.value + slots[2]!!.value + slots[3]!!.value).named("the four slots added up").should_be(40000);
     }
 
     test "five threads at once, each squaring its own number" {
-        numbers := new slot[5];
-        squarers := new thread[5];
+        numbers := new slot?[5];
+        squarers := new thread?[5];
         for(i : double = 0; i < 5; i++) {
             numbers[i] = new slot();
-            numbers[i].value = i + 1;               // 1 2 3 4 5
+            numbers[i]!!.value = i + 1;               // 1 2 3 4 5
             squarers[i] = new thread("squarer", square_own_slot);
-            squarers[i].start(one_argument(numbers[i]));
+            squarers[i]!!.start(one_argument(numbers[i]));
         }
-        wait_for_all(squarers);
-        expect(numbers[0].value).named("thread 0 squared 1").should_be(1);
-        expect(numbers[2].value).named("thread 2 squared 3").should_be(9);
-        expect(numbers[4].value).named("thread 4 squared 5").should_be(25);
-        expect(numbers[0].value + numbers[1].value + numbers[2].value + numbers[3].value + numbers[4].value).named("1 + 4 + 9 + 16 + 25").should_be(55);
+        wait_for_all(require_no_nulls(squarers));
+        expect(numbers[0]!!.value).named("thread 0 squared 1").should_be(1);
+        expect(numbers[2]!!.value).named("thread 2 squared 3").should_be(9);
+        expect(numbers[4]!!.value).named("thread 4 squared 5").should_be(25);
+        expect(numbers[0]!!.value + numbers[1]!!.value + numbers[2]!!.value + numbers[3]!!.value + numbers[4]!!.value).named("1 + 4 + 9 + 16 + 25").should_be(55);
     }
 
     // ================= a shared counter protected by lock
@@ -292,47 +292,47 @@ tests "suite.concurrency.threads" {
         before_each { shared.count = 0; }
 
         test "4 threads x 20000 increments inside lock" {
-            lockers := new thread[4];
+            lockers := new thread?[4];
             for(i : double = 0; i < 4; i++) {
                 lockers[i] = new thread("locker", count_in_shared);
-                lockers[i].start();
+                lockers[i]!!.start();
             }
-            wait_for_all(lockers);
+            wait_for_all(require_no_nulls(lockers));
             expect(shared.count).should_be(80000);
         }
 
         test "2 threads and the main thread, 20000 each" {
-            helpers := new thread[2];
+            helpers := new thread?[2];
             for(i : double = 0; i < 2; i++) {
                 helpers[i] = new thread("helper", count_in_shared);
-                helpers[i].start();
+                helpers[i]!!.start();
             }
             for(i : double = 0; i < 20000; i++) {
                 lock(shared) {
                     shared.count++;
                 }
             }
-            wait_for_all(helpers);
+            wait_for_all(require_no_nulls(helpers));
             expect(shared.count).should_be(60000);
         }
 
         test "3 threads x 5000 calls adding 2, lock left by return" {
-            callers := new thread[3];
+            callers := new thread?[3];
             for(i : double = 0; i < 3; i++) {
                 callers[i] = new thread("caller", count_in_shared_through_calls);
-                callers[i].start();
+                callers[i]!!.start();
             }
-            wait_for_all(callers);
+            wait_for_all(require_no_nulls(callers));
             expect(shared.count).should_be(30000);
         }
 
         test "3 threads x 2000 increments, lock left by an exception: the main thread can still take the lock afterwards" {
-            throwers := new thread[3];
+            throwers := new thread?[3];
             for(i : double = 0; i < 3; i++) {
                 throwers[i] = new thread("thrower", count_in_shared_with_exceptions);
-                throwers[i].start();
+                throwers[i]!!.start();
             }
-            wait_for_all(throwers);
+            wait_for_all(require_no_nulls(throwers));
             expect(shared.count).named("3 threads x 2000 increments").should_be(6000);
             lock(shared) {
                 shared.count++;
@@ -344,12 +344,12 @@ tests "suite.concurrency.threads" {
     // ================= atomic_int: a counter that needs no lock statement
     test "4 threads x 5000 increments of an atomic" {
         hits = new atomic_int();
-        atomics := new thread[4];
+        atomics := new thread?[4];
         for(i : double = 0; i < 4; i++) {
             atomics[i] = new thread("atomic", count_with_atomic);
-            atomics[i].start();
+            atomics[i]!!.start();
         }
-        wait_for_all(atomics);
+        wait_for_all(require_no_nulls(atomics));
         expect(hits.read()).should_be(20000);
     }
 

@@ -17,6 +17,7 @@ import (
     backend.postprocessor.names,
     backend.reports,
     backend.ide,
+    backend.ide.diagnostics,
     backend.compiler.context,
     backend.compiler.driver,
     backend.compiler.flow,
@@ -176,8 +177,21 @@ def compile_from_command_line(args: string[]) : int {
     if(!options.compile) { check_output_is_not_a_source(files, output_path()); }
     // (`-c` and the editor's `-ide` without `-o` write no executable: none is removed either)
     if(!options.compile && !(options.ide_folder != "" && !options.out_given)) { executable_to_write = output_path(); }
-    return exec_runtime(files);
+    try {
+        return exec_runtime(files);
+    } catch(problem: throwable) {
+        // the editor's check went on past syntax errors and a stage could not take the broken tree: the editor gets the
+        // syntax errors alone, as it did before it could do more
+        if(syntax_errors_are_analysed == 1 && editor_fallback_units != null && options.ide_folder != "") {
+            write_syntax_errors_for_editor(options.ide_folder, editor_fallback_units!!);
+            return 1;
+        }
+        throw problem;
+    }
 }
+
+/** the editor's check with syntax errors in the program: every unit that was read, for the fallback above */
+editor_fallback_units : list<source_unit>? = null;
 
 /**
  * Options that the others make pointless are said once, not dropped in
@@ -273,6 +287,25 @@ def exec_runtime(files: list<string>) : int {
     }
     problems += print_within_limit(syntax_errors, options.max_errors as long);
 
+    // THE EDITOR'S CHECK (-ide) is for a file that is being typed, so it is wrong more often than right: it does not stop at
+    // syntax errors. The files that were read go on through every stage with the tree the parser left (the broken places
+    // are marked), and the syntax errors join the rest in what the editor reads. Only a file that could not be read at all
+    // is left out. (The terminal says what it always said.) Should a stage fail on a broken tree after all, the editor gets
+    // what it got before: the syntax errors alone (the catch at the end of this function).
+    editor_syntax_errors : list<diagnostic>? = null;
+    if(problems > 0 && options.ide_folder != "") {
+        usable := new list<source_unit>();
+        foreach(unit in units) { if(unit.parsed != null) { usable.add(unit); } }
+        if(usable.size() > 0) {
+            println("" + (problems as long) + " error(s) in " + (failed_files as long) + " of "
+                    + units.size() + " file(s)");
+            editor_syntax_errors = syntax_errors_of(units);
+            editor_fallback_units = units;
+            syntax_errors_are_analysed = 1;
+            units = usable;
+            problems = 0;
+        }
+    }
     if(problems > 0) {
         println("" + (problems as long) + " error(s) in " + (failed_files as long) + " of "
                 + units.size() + " file(s)");
@@ -281,7 +314,9 @@ def exec_runtime(files: list<string>) : int {
     }
 
     // (`progress`: printed by the debug compiler only - configuration/build_kind.sharp)
-    if(cache_enabled()) {
+    if(editor_syntax_errors != null) {
+        // (the terminal has said what it says for syntax errors: the rest of the check is for the editor's files)
+    } else if(cache_enabled()) {
         progress("parsed " + units.size() + " file(s), no errors: "
                 + (unchanged_files as long) + " unchanged since the last build, "
                 + (changed_files as long) + " new or changed");
@@ -479,10 +514,21 @@ def exec_runtime(files: list<string>) : int {
     }
 
     if(options.ide_folder != "") {
-        write_for_editor(options.ide_folder, units, whole_program, shown, bodies, analysed);
+        editor_shown := shown;
+        if(editor_syntax_errors != null) {
+            all_found := new list<diagnostic>();
+            all_found.add_all(editor_syntax_errors!!);
+            // (E0991: the compiler could not work out what an expression is - the broken place of a file that does not parse
+            //  is one, and the syntax error says it already)
+            foreach(each in shown) { if(each.code != "E0991") { all_found.add(each); } }
+            editor_shown = in_source_order(all_found, files);
+        }
+        write_for_editor(options.ide_folder, units, whole_program, editor_shown, bodies, analysed);
     }
+    if(editor_syntax_errors != null) { return 1; }          // (the terminal said its piece above)
 
     name_errors : double = print_within_limit(shown, options.max_errors as long);
+    if(editor_syntax_errors != null && name_errors == 0) { name_errors = 1; }          // (the syntax errors were printed above)
     hidden_line := library_warnings_line(warnings_set);
     if(sizeof(hidden_line.data) > 0) { progress(hidden_line); }
     if(name_errors > 0) {

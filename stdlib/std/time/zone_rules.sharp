@@ -76,7 +76,7 @@ class zone_rules {
     static def decode(d: zone_digits) : zone_rules {
         r := new zone_rules();
         types : long = d.unsigned();
-        r.type_offsets = new zone_offset[types];
+        offsets := new list<zone_offset>();
         r.type_seconds = new long[types];
         r.type_dst = new long[types];
         r.type_names = new string[types];
@@ -84,10 +84,11 @@ class zone_rules {
             seconds : long = d.signed();
             packed : long = d.unsigned();
             r.type_seconds[i] = seconds;
-            r.type_offsets[i] = zone_offset.of_total_seconds(seconds);
+            offsets.add(zone_offset.of_total_seconds(seconds));
             r.type_dst[i] = packed % 2;
             r.type_names[i] = zone_database.abbreviation(packed / 2);
         }
+        r.type_offsets = offsets.to_array();
         r.initial_type = d.unsigned();
         n : long = d.unsigned();
         r.count = n;

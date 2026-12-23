@@ -33,7 +33,7 @@ class stopwatch {
 
     /** the elapsed() value at the moment of the last lap (or zero) */
     private last_lap_mark : duration;
-    private lap_times : duration[];
+    private lap_times : duration?[];
     private lap_total : long = 0;
 
     /** a stopped stopwatch on the system clock, showing zero */
@@ -51,7 +51,7 @@ class stopwatch {
         started_at = instant.epoch;
         accumulated = duration.zero;
         last_lap_mark = duration.zero;
-        lap_times = new duration[8];
+        lap_times = new duration?[8];
         lap_total = 0;
         running = false;
     }
@@ -151,7 +151,7 @@ class stopwatch {
         last_lap_mark = total;
 
         if(lap_total >= sizeof(lap_times)) {
-            bigger : duration[] = new duration[sizeof(lap_times) * 2];
+            bigger : duration?[] = new duration?[sizeof(lap_times) * 2];
             for(i : long = 0; i < lap_total; i++) {
                 bigger[i] = lap_times[i];
             }
@@ -176,16 +176,12 @@ class stopwatch {
             throw new out_of_bounds_exception("lap " + time_math.whole_text(index) + " does not exist, there are "
                 + time_math.whole_text(lap_total) + " laps");
         }
-        return lap_times[index];
+        return lap_times[index]!!;
     }
 
     /** all recorded lap times in order, as a new array (empty when there are none) */
     def laps(): duration[] {
-        result : duration[] = new duration[lap_total];
-        for(i : long = 0; i < lap_total; i++) {
-            result[i] = lap_times[i];
-        }
-        return result;
+        return array_of(lap_total, { i -> lap_times[i]!! });
     }
 
     /** the elapsed time in readable form, e.g. "1.25s" (see duration.to_string) */
