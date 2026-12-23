@@ -45,7 +45,8 @@ not know the language: what can be done now, or what behaves differently.
           `localized` variables between coroutines (those of std.log, std.trace and std.metrics are cleared by the library; a thread
           that a coroutine pinned or gave another priority is put back). `task.run({ -> ... })` runs a block on the default pool with no
           job: no handle, result, cancellation or scope, 2x to 7x faster than `launch` for small tasks and far less memory; `task.set_running(n)`
-          fixes how many run at once (0: elastic, the default). In a test with `test_dispatchers()`, a task is held with the rest and run
+          fixes how many run at once (0: elastic, the default: 2 at once, one more for as long as the tasks run for about 125 microseconds
+          or more - `pool_settings.elastic_jobs`, 16 jobs in 2 ms, says where small ends). In a test with `test_dispatchers()`, a task is held with the rest and run
           in order by `work.run()`. Coroutines that wait for each other by polling with `yield()` start a little slower than before (64 of
           them: about 17 ms where it took 2 ms): a channel, `join` or a mutex is the way to wait, and `pooling.off()` brings the old start back.
         * `cpus.allowed()` ON WINDOWS NOW SAYS WHAT THE CALLING THREAD MAY USE (it read the whole program's CPUs, so a thread narrowed with

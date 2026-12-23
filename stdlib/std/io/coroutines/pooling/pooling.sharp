@@ -119,6 +119,14 @@ class pool_settings {
     stall_ms : double = 50;
     /** workers the watchdog may add above `running` */
     extra : long = 256;
+    /**
+     * task.run's elastic limit: how many jobs each running worker must have taken in the last 2 ms for the tasks to count as
+     * SMALL, and the pool to stay at 2 at once (more only fight over the queue). A worker that took fewer means longer tasks, and
+     * the limit goes up by one. 16 is tasks of about 125 us and more. Measured (8 threads): with 8 - tasks of 250 us and more - a
+     * program of 190 us tasks ran 2 at once, 2.9x slower than at 16 and above; 16 to 32 cost the tiny-task programs (2M tasks that
+     * yield, 40 bursts, 1M spawns) nothing, 64 made the 2M burst 25% slower.
+     */
+    elastic_jobs : long = 16;
 
     def copy() : pool_settings {
         c := new pool_settings();
@@ -127,6 +135,7 @@ class pool_settings {
         c.idle_ms = idle_ms;
         c.stall_ms = stall_ms;
         c.extra = extra;
+        c.elastic_jobs = elastic_jobs;
         return c;
     }
 
@@ -136,6 +145,7 @@ class pool_settings {
         if(idle_ms < 0) { throw new illegal_argument_exception("pool_settings.idle_ms is " + idle_ms + ": 0 or more"); }
         if(stall_ms < 1) { throw new illegal_argument_exception("pool_settings.stall_ms is " + stall_ms + ": 1 or more"); }
         if(extra < 0) { throw new illegal_argument_exception("pool_settings.extra is " + extra + ": 0 or more"); }
+        if(elastic_jobs < 1) { throw new illegal_argument_exception("pool_settings.elastic_jobs is " + elastic_jobs + ": 1 or more"); }
     }
 }
 
@@ -675,7 +685,7 @@ class fiber_pool {
                     done = true;
                 } else {
                     busy : long = running_now();
-                    if(elastic_max > 0 && running_cap < elastic_max && busy > 0 && takes - last < busy * 8) {
+                    if(elastic_max > 0 && running_cap < elastic_max && busy > 0 && takes - last < busy * s.elastic_jobs) {
                         running_cap++;                   // long tasks: one more may run at once
                     }
                     last = takes;
