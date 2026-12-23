@@ -53,6 +53,8 @@ class optimizer_report {
     compile_time_calls : string = "";   // what the evaluator did (backend/evaluator); "" when it did not run
     specialised_copies : string = "";   // ... and the copies made for known arguments (specialised_copies.sharp)
     field_arguments : string = "";      // objects handed over as their fields (field_arguments.sharp)
+    self_inlining : string = "";        // the functions that call themselves, counted by what became of them (self_inlining.sharp)
+    self_inlining_functions : list<string> = new list<string>();    // ... and each of them, one line
 
     native_twins : long = 0;      // functions ADDED: the twins of native returns (passes/calls/native_returns.sharp)
     rare_parts : long = 0;        // functions ADDED: the rare parts of split functions (passes/calls/split_functions.sharp)
@@ -112,6 +114,12 @@ class optimizer_report {
         if(sizeof(compile_time_calls.data) > 0) { out.append("compile-time calls  : " + compile_time_calls + "\n"); }
         if(sizeof(specialised_copies.data) > 0) { out.append("specialised copies  : " + specialised_copies + "\n"); }
         if(sizeof(field_arguments.data) > 0) { out.append("field arguments    : " + field_arguments + "\n"); }
+        if(sizeof(self_inlining.data) > 0) {
+            out.append("self inlining      : " + self_inlining + "\n");
+            // (the program's own recursive functions come last among the library's: the last 25 are shown)
+            first : long = self_inlining_functions.size() > 25 ? self_inlining_functions.size() - 25 : 0;
+            for(i : long = first; i < self_inlining_functions.size(); i++) { out.append("  " + self_inlining_functions.at(i) + "\n"); }
+        }
         if(too_large > 0) { out.append("left as they are    : " + too_large + " (too large for the tables of the analyses)\n"); }
         out.append("IR instructions     : " + before + " -> " + after + "\n");
         if(words > 0) { out.append("VM words            : " + words + "\n"); }

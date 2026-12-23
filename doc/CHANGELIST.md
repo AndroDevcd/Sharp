@@ -26,6 +26,19 @@ not know the language: what can be done now, or what behaves differently.
           `foreach` over it reads the size once and then `[i]` for each position, instead of asking for an array of all
           the items first (that is what `loopable<t>` does). A class that is both is always walked by position; the new
           warning W1057 (off unless `-wextra`) says so at the loop.
+        * A FUNCTION THAT CALLS ITSELF GETS ITS OWN BODY PASTED INTO THOSE CALLS (`-O`; `-nself-inlining` leaves it out). The calls of a
+          small recursive function are most of its time, and the optimizer only copied a function into its callers, never into itself.
+          Now its body is pasted into its own calls up to 4 levels deep, and up to 450 bytecode instructions are added to it; the
+          calls left at the bottom are ordinary calls, so the function still works for any depth. It is for small bodies without a loop
+          of their own (a loop that is the recursion - a last-act call made a loop, or a call inside a loop - does not count): a body that
+          does real work gains nothing from losing a call and only grows (quicksort was 7% slower, so it is left alone). Measured: `fib`
+          2.5x faster, Ackermann 2.1x, `tak` 1.6x, binary trees 1.2x, a function that makes the same call twice (Towers of Hanoi) 43x
+          (the pasted copies make the two calls of a function that changes nothing visible to common-subexpressions: it is called once);
+          the numeric Benchmarks Game programs, the compiler compiling itself (which writes the same program) and recursion with bigger
+          bodies are unchanged. A deep recursion goes deeper before the stack runs out (four levels share one frame). As with every inlined
+          function, the pasted levels have no frames of their own in a stack trace. `-Oreport` says, for every recursive function, what
+          was done and why it stopped (the levels, the size, a loop of its own, a body that is large, a `try`). The pasting itself is
+          `body_paster`, shared with the ordinary inliner.
     # Standard library
         * `@packed` IS BACK, AS A COLLECTION THAT READS LIKE A LIST. A pack is `indexed` and `loopable`: `foreach(v in verts)`
           walks it with no array of items built, and the functions every collection has (`filter`, `map`, `sorted_by` ...)

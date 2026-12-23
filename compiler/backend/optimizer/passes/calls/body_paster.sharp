@@ -1,0 +1,115 @@
+mod backend.optimizer.passes.calls;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/** the extra slots of ONE pasted body of a function, per kind of slot */
+class inline_slots {
+    by_kind : list<number_list>;    // [SLOT_INT .. SLOT_REF]: the function's slots of that kind, in the order handed out
+
+    inline_slots() {
+        by_kind = new list<number_list>();
+        for(k : long = 0; k < 4; k++) { by_kind.add(new number_list()); }
+    }
+
+    /** the `n`-th extra slot of `kind`, made in the function when there are not that many yet */
+    def slot(code: ir_function, kind: long, n: long) : long {
+        slots := by_kind.at(kind);
+        while(slots.count <= n) {
+            slots.add(code.slot_kinds.count);
+            code.slot_kinds.add(kind);
+        }
+        return slots.at(n);
+    }
+}
+
+/**
+ * PASTING A BODY IN PLACE OF A CALL: the one place that knows how.
+ *
+ * Both inliners use it: inline_calls.sharp (a small function into its callers) and self_inlining.sharp (a function into its
+ * own calls). Given a function `code` being rebuilt in a list `made`, the instruction that is a call, and the `body` of the
+ * function it calls (its code as an ir_function), it adds to `made`
+ *
+ *  - a copy of each argument into the slot of the body's parameter (`self` first, for a function that has one),
+ *  - the body's instructions with EVERY slot and label renumbered into `code` (each paste gets slots of its own, so one slot never
+ *    holds different kinds of value in different places: scalar replacement needs that; slot_packing.sharp makes the frame small
+ *    again at the end of the optimizer),
+ *  - each return of the body as a copy of its value into the call's target and a jump to the end,
+ *  - the label of that end.
+ *
+ * The `line` marks of the body are not copied: the pasted code belongs to the line of the call. `body` is only read: the same
+ * body may be pasted many times, and may be a snapshot of `code` itself.
+ *
+ *      new body_paster(code).paste(made, call, body);
+ */
+class body_paster {
+    private code : ir_function;
+
+    body_paster(code: ir_function) {
+        self->code = code;
+    }
+
+    def paste(made: list<ir_instruction>, call: ir_instruction, body: ir_function) {
+        shared := new inline_slots();
+        // ---- the body's slots: each one an extra slot of the function of the same kind
+        renumbered := new number_list();
+        taken := new number_list();
+        for(k : long = 0; k < 4; k++) { taken.add(0); }
+        for(s : long = 0; s < body.slot_count(); s++) {
+            kind : long = body.slot_kinds.at(s);
+            renumbered.add(shared.slot(code, kind, taken.at(kind)));
+            taken.replace(kind, taken.at(kind) + 1);
+        }
+        // ---- its labels: new ones of the function, and one for the end of the body
+        first_label : long = code.label_count;
+        code.label_count = code.label_count + body.label_count;
+        end_label : long = code.label_count;
+        code.label_count++;
+
+        // ---- the arguments into the parameters (`self` first)
+        arguments : number_list = call.arguments!!;
+        for(a : long = 0; a < arguments.count; a++) {
+            into := new ir_instruction(IR_COPY);
+            into.target = renumbered.at(a) as int;
+            into.first = arguments.at(a) as int;
+            made.add(into);
+        }
+        // ---- the body
+        total : long = body.instructions.size();
+        for(i : long = 0; i < total; i++) {
+            original := body.instructions.at(i);
+            if(original.kind == IR_LINE) { continue; }
+            if(original.kind == IR_RETURN || original.kind == IR_RETURN_VALUE) {
+                if(original.kind == IR_RETURN_VALUE && call.target >= 0) {
+                    result := new ir_instruction(IR_COPY);
+                    result.target = call.target;
+                    result.first = renumbered.at(original.first) as int;
+                    result.number = original.number;        // the narrowing of the value returned
+                    made.add(result);
+                }
+                leave := new ir_instruction(IR_JUMP);
+                leave.number = end_label;
+                made.add(leave);
+                continue;
+            }
+            copied := copy_of_instruction(original);
+            if(copied.target >= 0) { copied.target = renumbered.at(copied.target) as int; }
+            if(copied.first >= 0) { copied.first = renumbered.at(copied.first) as int; }
+            if(copied.second >= 0) { copied.second = renumbered.at(copied.second) as int; }
+            if(copied.kind == IR_SET_ELEMENT) { copied.detail = renumbered.at(copied.detail); }
+            if((copied.kind == IR_CALL || copied.kind == IR_CALL_VALUE) && copied.arguments != null) {
+                called_with : number_list = copied.arguments!!;
+                for(a : long = 0; a < called_with.count; a++) { called_with.replace(a, renumbered.at(called_with.at(a))); }
+            }
+            if(copied.kind == IR_LABEL) { copied.number = first_label + copied.number; }
+            for(k : long = 0; k < targets_of(copied); k++) { set_target(copied, k, first_label + target_of(copied, k)); }
+            made.add(copied);
+        }
+        end := new ir_instruction(IR_LABEL);
+        end.number = end_label;
+        made.add(end);
+    }
+}

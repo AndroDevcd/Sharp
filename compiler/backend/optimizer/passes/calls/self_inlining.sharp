@@ -1,0 +1,329 @@
+mod backend.optimizer.passes.calls;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.analysis
+)
+
+/**
+ * SELF-INLINING: a function that calls itself gets its own body pasted into those calls, a few levels deep
+ *
+ * inline_calls.sharp never copies a function into itself, so in a recursive function every call stays a real call - and a
+ * call is the most expensive thing ordinary code does (the arguments are pushed, a frame is made, the result is popped: about
+ * 2.8 ns on this VM, several times what a small function's work costs). Pasting the body into its own calls removes the call
+ * and leaves the recursion at the bottom, one level further down:
+ *
+ *      def fib(n) { if(n < 2) return n; return fib(n - 1) + fib(n - 2); }
+ *
+ *      level 1:   `fib(n - 1)` and `fib(n - 2)` are the body of fib: `if(m < 2) a = m; else a = fib(m - 1) + fib(m - 2)` ...
+ *      level 2:   every call level 1 left is the body again: the real calls are half (level 1), a third (2), a quarter (3)
+ *
+ * (fib(30), this VM, -O: 4.9 ms; 2.8, 2.3, 1.9, 1.7 ms for 1 to 4 levels.) GCC does it for recursive functions
+ * (`max-inline-recursive-depth`, `max-inline-insns-recursive`) and the JVM one level of it (`MaxRecursiveInlineLevel`). Sharp
+ * needs no guard: a function with a body is never replaced by another (only a function declared without a body is chosen by the
+ * object's class), so a direct call always goes to that function.
+ *
+ * THE PARTS, each reusable on its own:
+ *
+ *      inline_limits         how far to go: levels, bytecode instructions and slots added, the largest body, whether a loop is allowed -
+ *                            every number with its reason, in one place (inline_limits.for_recursion() is the measured default)
+ *      inline_seed           a function's body kept as it was: what is pasted. Never changed, so each level pastes the seed
+ *                            again, not the body grown by the level before
+ *      body_paster           pastes a body in place of a call (body_paster.sharp: shared with inline_calls.sharp)
+ *      recursive_inliner     the builder that ties them together for one function:
+ *
+ *          result := new recursive_inliner(function).limited_by(inline_limits.for_recursion()).run();
+ *
+ *      recursive_inlining_result   what happened and WHY it stopped (levels, size, slots, no calls left, or the reason it
+ *                            would not begin): the answer to "why was this function not sped up", for -Oreport
+ *      self_inlining_summary       the results of a whole program, counted by reason
+ *
+ * WHICH FUNCTIONS: a function with a body that calls itself directly and
+ *
+ *  - has no `try`, `lock` or `asm`, is not `@unoptimized`, and is not the static part of a class or a test;
+ *  - keeps a call of itself after tail-recursion.sharp (a function whose last act is the call of itself is a loop by then,
+ *    which beats any depth of copies; this pass runs after it);
+ *  - is small and has no loop of its own (the limits): the saving is a call, a few nanoseconds, so a body that does real work,
+ *    above all in a loop that has nothing to do with the recursion, gains nothing from losing one and only grows (quicksort, whose
+ *    partition loops run between its two calls, ran 7% SLOWER with 2 levels pasted). A loop that holds the recursive call - the
+ *    one tail-recursion.sharp makes of a last-act call, or a backtracking loop - is the recursion and does not count.
+ *
+ * WHAT IS VISIBLE: as for every inlined body - no frame of the pasted levels in a stack trace, and an exception raised in one is
+ * shown at the line of the call it was pasted for. A deep recursion makes fewer real calls, each with a larger frame (the pasted
+ * bodies' slots, packed by slot_packing.sharp at the end of the optimizer).
+ *
+ * AFTER IT the function's local passes run again (a pasted call's arguments are known expressions of the ones before it, so
+ * `n - 1 < 2` and the like fold) and common-subexpressions: for a function that changes nothing, the call of the same arguments
+ * in two pasted copies is made once (`hanoi(n - 1) + 1 + hanoi(n - 1)`: 21 times faster, the calls were made twice at every level).
+ *
+ *      C++ comparison: none (the C++ optimizer never inlined a function into itself).
+ */
+
+/**
+ * HOW FAR TO PASTE A FUNCTION INTO ITSELF. Made with a preset and changed with the `with_` functions, which return the limits:
+ *
+ *      inline_limits.for_recursion().with_levels(2).with_loops(true)
+ */
+class inline_limits {
+    /**
+     * How many levels: each pastes the seed at every call the level before left. The gain flattens at 4 (fib: 1.75x, 2.2x, 2.5x,
+     * 2.9x for 1 to 4 levels, 3.8x at 5, erratic past that) while the code doubles at every level for a function with two calls.
+     */
+    levels : long = 4;
+    /**
+     * VM instructions (bytecode) the pasting may add to one function: GCC's 450 (`max-inline-insns-recursive`). The optimizer
+     * counts IR instructions, and one IR instruction is about 1.7 bytecode instructions (measured over the library, inline_calls.sharp),
+     * so the limit is held in the unit the proposal and the bytecode listing (`--bytecode`) use and converted by added_ir().
+     * fib at 4 levels adds 210; at 5 levels it would add 434, the last that fits.
+     */
+    added_bytecode : long = 450;
+    /** slots the pasting may add: every pasted body has slots of its own, until slot-packing joins the ones that do not overlap */
+    added_slots : long = 600;
+    /**
+     * The largest body (instructions, lines and labels not counted) that is pasted. A call costs about as much as a dozen
+     * operations, so a body of more than a hundred gains a small part of its time by losing one, and costs code. (The budget
+     * of added_bytecode is what really keeps a big body to a level or two: this only says where it is not worth beginning.
+     * 48 left out tak and ackermann, which gain 1.7x and 2.4x.)
+     */
+    largest_body : long = 96;
+    /**
+     * may a body with a loop of its own be pasted (a loop that does not hold the recursive call)? Its time is the loop's, not the
+     * call's: quicksort ran 0.93x with its partition loops pasted twice
+     */
+    loops : bool = false;
+
+    /** the measured defaults for a function and its own calls */
+    static def for_recursion() : inline_limits {
+        return new inline_limits();
+    }
+
+    /** the same limit in IR instructions, what the optimizer counts (1.7 bytecode instructions to one) */
+    def added_ir() : long { return added_bytecode * 10 / 17; }
+
+    def with_levels(count: long) : self { levels = count; return self; }
+    def with_added_bytecode(count: long) : self { added_bytecode = count; return self; }
+    def with_added_slots(count: long) : self { added_slots = count; return self; }
+    def with_largest_body(count: long) : self { largest_body = count; return self; }
+    def with_loops(allowed: bool) : self { loops = allowed; return self; }
+}
+
+/**
+ * A FUNCTION'S BODY KEPT AS IT WAS: what a recursive_inliner pastes. Its instructions are shared with the function as it was
+ * when the seed was made, and never changed (the function is rebuilt into new lists), so the seed stays what it was while the
+ * function grows.
+ */
+class inline_seed {
+    body : ir_function;
+    /** instructions, lines and labels not counted */
+    size : long;
+    /** `self` (for a function that has one) and the parameters: how many arguments a call of it has */
+    parameters : long;
+
+    inline_seed(body: ir_function, size: long, parameters: long) {
+        self->body = body;
+        self->size = size;
+        self->parameters = parameters;
+    }
+
+    /** the seed of a function as it is now */
+    static def snapshot_of(function: function_layout) : inline_seed {
+        code : ir_function = function.ir!!;
+        body := new ir_function(code.name);
+        body.instructions = code.instructions;
+        for(s : long = 0; s < code.slot_count(); s++) { body.slot_kinds.add(code.slot_kinds.at(s)); }
+        body.fixed_slots = code.fixed_slots;
+        body.label_count = code.label_count;
+
+        size : long = 0;
+        total : long = code.instructions.size();
+        for(i : long = 0; i < total; i++) {
+            kind : long = code.instructions.at(i).kind;
+            if(kind != IR_LINE && kind != IR_LABEL) { size++; }
+        }
+        return new inline_seed(body, size, (1 - function.is_static) + function.parameter_count());
+    }
+
+    def slots() : long { return body.slot_count(); }
+
+    /** how many instructions pasting it at one call adds: the body, the copies of the arguments and the label at its end */
+    def growth() : long { return body.instructions.size() + parameters; }
+}
+
+/** WHAT A recursive_inliner DID, and why it stopped */
+class recursive_inlining_result {
+    /** the function's full name */
+    name : string = "";
+    /** how big its body was (instructions, lines and labels not counted) and how many direct calls of itself it made */
+    body : long = 0;
+    self_calls : long = 0;
+    /** does the function call itself at all (the other fields mean nothing when it does not) */
+    recursive : bool = false;
+    /** calls pasted over all levels */
+    calls : long = 0;
+    levels : long = 0;
+    /** instructions the function grew by */
+    added : long = 0;
+    /**
+     * Why it went no further, in words that are always the same set (-Oreport counts them): "levels" (the last level was
+     * done), "size" or "slots" (the next level would pass the limit), "no calls left", or the reason it did not begin
+     */
+    stopped : string = "";
+}
+
+/**
+ * THE BUILDER: pastes one function into its own calls.
+ *
+ *      result := new recursive_inliner(function).limited_by(inline_limits.for_recursion()).run();
+ *      if(result.calls > 0) { ... the function changed: its analyses and local passes run again ... }
+ */
+class recursive_inliner {
+    private function : function_layout;
+    private limits : inline_limits = inline_limits.for_recursion();
+
+    recursive_inliner(function: function_layout) {
+        self->function = function;
+    }
+
+    /** go as far as these limits say (the default is inline_limits.for_recursion()) */
+    def limited_by(limits: inline_limits) : self {
+        self->limits = limits;
+        return self;
+    }
+
+    def run() : recursive_inlining_result {
+        result := new recursive_inlining_result();
+        code : ir_function = function.ir!!;
+        result.name = code.name;
+        result.self_calls = count_calls(code);
+        if(result.self_calls == 0) { return result; }
+        result.recursive = true;
+        refusal := refusal_of(code);
+        if(refusal != "") { result.stopped = refusal; return result; }
+
+        seed := inline_seed.snapshot_of(function);
+        result.body = seed.size;
+        if(seed.size > limits.largest_body) { result.stopped = "the body is large"; return result; }
+        if(!limits.loops && has_work_loop(code)) { result.stopped = "the body has a loop of its own"; return result; }
+
+        original : long = code.instructions.size();
+        paster := new body_paster(code);
+        result.stopped = "levels";
+        for(level : long = 0; level < limits.levels; level++) {
+            calls : long = count_calls(code);
+            if(calls == 0) { result.stopped = "no calls left"; break; }
+            // what this level would make the function: every call left becomes the seed
+            if(code.instructions.size() + calls * seed.growth() - original > limits.added_ir()) { result.stopped = "size"; break; }
+            if(code.slot_count() + calls * seed.slots() > limits.added_slots + seed.slots()) { result.stopped = "slots"; break; }
+
+            made := new list<ir_instruction>();
+            total : long = code.instructions.size();
+            for(i : long = 0; i < total; i++) {
+                instruction := code.instructions.at(i);
+                if(!is_call_of_itself(instruction)) {
+                    made.add(instruction);
+                    continue;
+                }
+                paster.paste(made, instruction, seed.body);
+                result.calls++;
+            }
+            code.instructions = made;
+            result.levels++;
+        }
+        result.added = code.instructions.size() - original;
+        return result;
+    }
+
+    /** why this function must not be pasted into itself, or "" */
+    private def refusal_of(code: ir_function) : string {
+        if(code.left_alone == 1) { return "left as written (@unoptimized)"; }
+        if(code.tries.size() > 0) { return "the body has a try"; }
+        if(function.made_from == MADE_STATIC_INIT) { return "the static part of a class"; }
+        if(function.of.is_test_declaration == 1 || function.of.is_tests_entry == 1) { return "a test"; }
+        total : long = code.instructions.size();
+        for(i : long = 0; i < total; i++) {
+            kind : long = code.instructions.at(i).kind;
+            if(kind == IR_ASM || kind == IR_LOCK || kind == IR_UNLOCK) { return "the body has a lock or asm"; }
+        }
+        return "";
+    }
+
+    /**
+     * Does the body loop over something other than the recursion: a loop with no call of the function itself in it? (Quicksort's
+     * partition loops. The loop that tail-recursion.sharp makes of a last-act call, and a loop around the call - backtracking - hold
+     * the recursion itself and are not work of their own.)
+     */
+    private def has_work_loop(code: ir_function) : bool {
+        graph := build_flow_graph(code);
+        forest := find_loops(graph);
+        if(forest.valid == 0) { return false; }
+        total : long = code.instructions.size();
+        for(l : long = 0; l < forest.count; l++) {
+            calls_itself := false;
+            for(i : long = 0; i < total && !calls_itself; i++) {
+                if(i >= sizeof(graph.block_of) || graph.block_of[i] < 0 || forest.has(l, graph.block_of[i]) == 0) { continue; }
+                if(is_call_of_itself(code.instructions.at(i))) { calls_itself = true; }
+            }
+            if(!calls_itself) { return true; }
+        }
+        return false;
+    }
+
+    /** how many direct calls of itself the function makes now */
+    private def count_calls(code: ir_function) : long {
+        found : long = 0;
+        total : long = code.instructions.size();
+        for(i : long = 0; i < total; i++) {
+            if(is_call_of_itself(code.instructions.at(i))) { found++; }
+        }
+        return found;
+    }
+
+    /** a direct call of this function with the arguments it takes (`self`, when it has one, and the parameters) */
+    private def is_call_of_itself(instruction: ir_instruction) : bool {
+        if(instruction.kind != IR_CALL || instruction.number != CALL_HOW_DIRECT || instruction.declaration == null) { return false; }
+        if(instruction.declaration!!.address != function.address) { return false; }
+        return instruction.arguments != null && instruction.arguments!!.count == (1 - function.is_static) + function.parameter_count();
+    }
+}
+
+/**
+ * THE RESULTS OF A WHOLE PROGRAM, counted by what happened: how many recursive functions were pasted into themselves and
+ * stopped by what, how many were left alone and why (-Oreport: "self inlining"). Functions that do not call themselves are
+ * not counted.
+ */
+class self_inlining_summary {
+    private reasons : list<string> = new list<string>();
+    private counts : number_list = new number_list();
+    /** one line for each recursive function of the program: what became of it */
+    private functions : list<string> = new list<string>();
+
+    def add(result: recursive_inlining_result) {
+        if(!result.recursive) { return; }
+        functions.add(result.name + ": a body of " + result.body + " instructions, " + result.self_calls + " call(s) of itself; "
+                      + result.calls + " pasted over " + result.levels + " level(s), " + result.added + " instruction(s) more; stopped: " + result.stopped);
+        prefix : string = "left alone: ";
+        if(result.calls > 0) { prefix = "pasted, stopped by "; }
+        key : string = prefix + result.stopped;
+        for(i : long = 0; i < reasons.size(); i++) {
+            if(reasons.at(i) == key) { counts.replace(i, counts.at(i) + 1); return; }
+        }
+        reasons.add(key);
+        counts.add(1);
+    }
+
+    /** every recursive function with what became of it, one to a line (-Oreport prints the first of them) */
+    def lines() : list<string> { return functions; }
+
+    /** "3 pasted, stopped by levels; 2 left alone: the body has a loop"; "" when no function called itself */
+    def text() : string {
+        out := new string_builder("");
+        for(i : long = 0; i < reasons.size(); i++) {
+            if(i > 0) { out.append("; "); }
+            out.append("" + counts.at(i) + " " + reasons.at(i));
+        }
+        return out.build();
+    }
+}

@@ -475,6 +475,34 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- a function that still calls itself (not as its last act: that is a loop by now) gets its own body pasted
+    // into those calls, a few levels deep (self_inlining.sharp). Before the loop passes below, which see what it brings
+    if(settings.runs("self-inlining") && settings.runs("inline-calls")) {
+        summary := new self_inlining_summary();
+        for(i : long = 0; i < chosen.size(); i++) {
+            code : ir_function = chosen.at(i).ir!!;
+            before : long = code.instructions.size();
+            started : long = now();
+            result := new recursive_inliner(chosen.at(i)).limited_by(inline_limits.for_recursion()).run();
+            report.took("self-inlining", started);
+            summary.add(result);
+            if(result.calls > 0) {
+                report.count("self-inlining", result.calls, before - code.instructions.size());
+                show_trace(passes, code, "self-inlining");
+                kept.at(i).changed();
+                run_local_passes(kept.at(i), passes, report);
+                // (the pasted copies call the same function with arguments that are the same expressions: a function that changes
+                // nothing is then called once for them)
+                if(settings.runs("common-subexpressions") && eliminate_common_subexpressions(kept.at(i)) > 0) {
+                    run_local_passes(kept.at(i), passes, report);
+                }
+                changed.replace(i, 1);
+            }
+        }
+        report.self_inlining = summary.text();
+        report.self_inlining_functions = summary.lines();
+    }
+
     // ---- the counter of an `int` loop that cannot pass the end of an `int` is not cut to 32 bits at every step
     // (before the loop passes below: none of them sees a loop whose step is cut)
     if(settings.runs("int-counters")) {
