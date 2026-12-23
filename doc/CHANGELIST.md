@@ -32,6 +32,24 @@ not know the language: what can be done now, or what behaves differently.
           work on it. It has `add_all`, `first`, `first_or_null`, and `filter` (a new pack of copies); `remove(i)` keeps the
           order and is done with one block move per array; `remove_unordered(i)` moves the last record into place instead.
           Its blocks (`each`, `sum_of`, `count`) give an item for each record, not one item that moves along.
+        * COROUTINES RUN ON REUSED FIBERS, AND `task.run { }` IS THE FAST WAY TO FIRE AND FORGET. With no change to the code that
+          uses them, `launch` and `deferred` on the default pool and on a thread's dispatcher now run on fibers that are kept and
+          reused: bursts of coroutines run about 2x faster (a scope with 20 children each 4.5x) and take a third to a quarter of the
+          memory; one-at-a-time work, waits, channels and CPU-bound work run as before. Every guarantee stays (handle, result, exceptions,
+          cancellation, scopes). At most two coroutines per thread of a pool run at once; one that WAITS (delay, join, await, a channel,
+          a mutex, a scope's end) does not count. A queue that stands still gets more workers, doubling each time: within 2 ms
+          when the running coroutines are polling with `yield()` for ones still queued, after 50 ms when a thread is blocked
+          (`thread.sleep`, a call into C). `pooling.off()` / `pooling.on()` turn it off and on,
+          `dispatchers.shared_pool().set_pooled(false)` for one dispatcher, `pooling.configure(settings)` sets how many run at once
+          (`running`) and the rest, `pooling.stats()` says what it did, `pooling.on_reuse({ -> ... })` clears a program's own
+          `localized` variables between coroutines (those of std.log, std.trace and std.metrics are cleared by the library; a thread
+          that a coroutine pinned or gave another priority is put back). `task.run({ -> ... })` runs a block on the default pool with no
+          job: no handle, result, cancellation or scope, 2x to 7x faster than `launch` for small tasks and far less memory; `task.set_running(n)`
+          fixes how many run at once (0: elastic, the default). In a test with `test_dispatchers()`, a task is held with the rest and run
+          in order by `work.run()`. Coroutines that wait for each other by polling with `yield()` start a little slower than before (64 of
+          them: about 17 ms where it took 2 ms): a channel, `join` or a mutex is the way to wait, and `pooling.off()` brings the old start back.
+        * `cpus.allowed()` ON WINDOWS NOW SAYS WHAT THE CALLING THREAD MAY USE (it read the whole program's CPUs, so a thread narrowed with
+          `cpus.pin_thread` did not show). `cpus.reset_thread()` puts the calling thread back.
     # Virtual machine and standard library
         * THE POOL OF FINISHED FIBERS CAN BE READ AND EMPTIED. `gc.fiber_pool_bytes()` is how much the pool holds (the fibers of
           ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`

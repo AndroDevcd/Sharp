@@ -50,6 +50,8 @@ class pool_dispatcher : coroutine_dispatcher {
     private started : long = 0;
     private parallelism : long = 0;
     private cpu_numbers : list<long>? = null;
+    private pooled : bool = true;
+    private fibers : fiber_pool? = null;
 
     /**
      * @param threads number of worker threads; 0 or less means the automatic
@@ -111,6 +113,27 @@ class pool_dispatcher : coroutine_dispatcher {
             }
         }
         return taken != 0;
+    }
+
+    /** reuse fibers for the coroutines of this dispatcher (on by default; see pooling) */
+    def set_pooled(on: bool) { lock(guard) { pooled = on; } }
+
+    def is_pooled() : bool { return pooled; }
+
+    /** the CPUs set_cpus gave the pool's threads, or null */
+    def cpus_or_null() : list<long>? { return cpu_numbers; }
+
+    /** the fiber pool of this dispatcher; null when pooling is off for it */
+    def fiber_pool_or_null() : fiber_pool? {
+        if(!pooled) { return null; }
+        made := fibers;
+        if(made != null) { return made; }
+        count : long = get_parallelism();
+        lock(guard) {
+            if(fibers == null) { fibers = new fiber_pool(null, count, true, cpu_numbers); }
+            return fibers;
+        }
+        return fibers;
     }
 
     /** true once the worker threads were started */

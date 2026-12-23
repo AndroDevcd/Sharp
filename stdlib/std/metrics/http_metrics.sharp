@@ -1,6 +1,6 @@
 mod std.metrics;
 
-import ( std.io, std.net )
+import ( std.io, std.io.fiber, std.net )
 
 /**
  * THE /metrics PAGE and THE NUMBERS OF AN HTTP SERVER, for http_server - added to it, nothing of it changed.
@@ -67,6 +67,9 @@ class metrics_http {
 
 /** the requests each fiber has begun under the hooks of `attach` and not ended: one `localized` list for each fiber (a worker answers one request at a time) */
 localized pending_requests : list<request_timing>?;
+/** (a reused fiber gets pending_requests cleared, see std.io.fiber fiber_reuse) */
+pending_reset_guard : object = new _object_();
+pending_reset_added : bool = false;
 
 /** when a request began and the route it is counted under: what the hooks of `attach` keep between before and after */
 class request_timing {
@@ -211,7 +214,14 @@ class http_metrics {
         mine.route = route_of(call.path());
         busy.increment();
         list_of : list<request_timing>? = pending_requests;
-        if(list_of == null) { list_of = new list<request_timing>(); pending_requests = list_of; }
+        if(list_of == null) {
+            if(!pending_reset_added) {
+                lock(pending_reset_guard) {
+                    if(!pending_reset_added) { fiber_reuse.add({ -> pending_requests = null; }); pending_reset_added = true; }
+                }
+            }
+            list_of = new list<request_timing>(); pending_requests = list_of;
+        }
         if(left != null) { list_of!!.remove(left!!); }
         list_of!!.add(mine);
     }

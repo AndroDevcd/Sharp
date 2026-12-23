@@ -1,6 +1,6 @@
 mod std.trace;
 
-import ( std.io, std.time )
+import ( std.io, std.io.fiber, std.time )
 
 /** the span the fiber that is running works in (one for each fiber - or thread: every thread runs on a fiber -, see tracer) */
 localized active_span : span?;
@@ -56,6 +56,20 @@ class tracer {
 
     /** the tracer of the whole program */
     static def shared() : tracer { return the_shared; }
+
+    private static reset_guard : object = new _object_();
+    private static reset_added : bool = false;
+
+    /** the first time a span is made current: a reused fiber gets active_span cleared (std.io.fiber fiber_reuse) */
+    static def reset_on_reuse() {
+        if(reset_added) { return; }
+        lock(reset_guard) {
+            if(!reset_added) {
+                fiber_reuse.add({ -> active_span = null; });
+                reset_added = true;
+            }
+        }
+    }
 
     def service_name() : string { return service; }
 
@@ -143,6 +157,7 @@ class tracer {
 
     /** the current span is `one` while `work` runs; what was current before is back after it - also when `work` throws */
     def run_in(one: span, work: ()()) {
+        tracer.reset_on_reuse();
         before : span? = active_span;
         active_span = one;
         try {
@@ -191,6 +206,7 @@ class tracer {
     }
 
     private def run_carried(parent: span?, work: ()()) {
+        tracer.reset_on_reuse();
         before : span? = active_span;
         active_span = parent;
         try {
