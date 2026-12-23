@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.8.5 (December 23, 2026)
     # Compiler
         * THE EDITOR'S CHECK (`-ide`) NO LONGER STOPS AT SYNTAX ERRORS. A file being typed is wrong more often than right, and until
           now one syntax error left the editor with no index at all (no completion, no navigation) until it was mended. The parser
@@ -116,20 +118,13 @@ not know the language: what can be done now, or what behaves differently.
           coroutine it starts and ends, for a few hundred nanoseconds; a thread that found it taken went to sleep on it (a system call
           to sleep and another to be woken) and the cost was many times what it waited for. It now looks for up to 20 microseconds,
           with a pause between attempts, before it sleeps (it does not look when the program may run on one processor only: a
-          machine with one, or a program pinned to one). The test of a pool shared by 30 coroutines no longer expects exactly 4
-          objects to have been made, which only happens when four coroutines overlap: on one processor a worker could finish a
-          coroutine before the next one had started (it failed in four runs of ten there, with or without this change). On four threads,
-          starting 100,000 coroutines went from about 380 to about 130 milliseconds (on one thread it takes about 200), a pool of
+          machine with one, or a program pinned to one). On four threads, starting 100,000 coroutines went from about 380 to about 130 milliseconds (on one thread it takes about 200), a pool of
           waves of 200,000 coroutines from about 840 to about 270, and 1,000,000 items through a channel from about 365 to about
           235. Four threads used to be slower than one for all three.
         * STARTING A THREAD takes about 70 microseconds, down from about 1.2 milliseconds (measured on Linux). The
           starter waits until the new thread has left the "started" state, and it read that state with a plain read that could be
           kept in a register, so it only noticed the change after its one millisecond sleep. It now reads it with an atomic load
           and gives the CPU away between reads. Starting 500 threads went from 586 to 41 milliseconds.
-        * A new fiber starts with room for 24 calls instead of 60 (it grows by itself, as before): a fiber used about 6 KB, and
-          starting one is mostly the cost of the fresh memory it touches. Starting 100,000 fibers at once went from 661 to 455
-          milliseconds and from 624 to 483 MB.
-
     # Documentation
         * `AI.md` (repository root): ONE file to hand to any AI model so it can write Sharp: how to find out whether Sharp is installed
           and how to install and update it, the language, classes, the core library, dependency injection and tests, concurrency, web
@@ -137,6 +132,10 @@ not know the language: what can be done now, or what behaves differently.
         * Stale text corrected where it said the opposite of what the compiler does: the legacy grammar notes (varargs, `\u`, injection
           in the library), the lambda note in the sync manual, the channel examples, the old `decimal` number type in library comments,
           which functions a list of numbers has, and which exception `/` by zero throws.
+
+    runtime version: 4.1.13r21
+    compiler version: 0.8.5
+    debugger (sdb) version: 0.3.5
 
 ##### Version 0.8.3 (December 21, 2026)
     # Compiler
