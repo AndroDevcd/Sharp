@@ -1,0 +1,169 @@
+mod suite.library.system.cpus;
+
+import ( std.io, std.io.coroutines, std.system, std.testing, platform.kernel )
+
+/**
+ * std.system#cpus: which CPUs the program runs on. The suite is ONE program, so the tests that pin the whole program
+ * come last and put the program back (unpin) in a `finally`; the others pin only threads they start themselves.
+ * Where the system cannot pin (macOS) the tests that need it are skipped.
+ */
+
+/** the CPUs the program may use */
+def first_cpu() : long {
+    return cpus.allowed()[0];
+}
+
+def second_cpu() : long {
+    return cpus.allowed()[1];
+}
+
+/** ends the test (as skipped) where this thread cannot be pinned */
+def need_pinning() {
+    result := new list<long>();
+    probe := thread.start(name: "probe") { result.add(cpus.pin_thread({ first_cpu() }) ? 1 : 0); };
+    probe.join();
+    if(result[0] == 0) { skip_test("this system cannot pin a thread to a CPU"); }
+}
+
+def need_two_cpus() {
+    if(cpus.count() < 2) { skip_test("this program may use one CPU only"); }
+}
+
+/** the CPUs a new thread sees after `setup` ran in it, as text: "[0, 1]" */
+def seen_by_new_thread(setup: ()()) : string {
+    seen := new list<string>();
+    t := thread.start(name: "seen") {
+        setup();
+        seen.add("" + cpus.allowed());
+    };
+    t.join();
+    return seen[0];
+}
+
+/** the name of the exception the block throws, "nothing" when it throws none */
+def thrown_by(body: ()()) : string {
+    try { body(); }
+    catch(bad: illegal_argument_exception) { return "illegal_argument_exception"; }
+    catch(state: illegal_state_exception) { return "illegal_state_exception"; }
+    catch(other: throwable) { return "other"; }
+    return "nothing";
+}
+
+tests "suite.library.system.cpus" {
+    test "count is the number of CPUs allowed() lists, and there is at least one" {
+        expect(cpus.count()).should_be(cpus.allowed().size());
+        expect_true(cpus.count() >= 1);
+    }
+    test "allowed() lists the CPU numbers from the lowest" {
+        numbers := cpus.allowed();
+        for(i : long = 1; i < numbers.size(); i++) {
+            expect_true(numbers[i] > numbers[i - 1]);
+        }
+    }
+    test "a program that was not pinned has no pinned() set" {
+        expect_null(cpus.pinned());
+    }
+    test "pin_thread narrows the thread that calls it" {
+        need_pinning();
+        only := first_cpu();
+        expect(seen_by_new_thread({ -> cpus.pin_thread({ only }); })).should_be("[" + only + "]");
+    }
+    test "pin_thread leaves the other threads alone" {
+        need_pinning();
+        before := cpus.count();
+        seen_by_new_thread({ -> cpus.pin_thread({ first_cpu() }); });
+        expect(cpus.count()).should_be(before);
+    }
+    test "a thread started by a pinned thread keeps to the same CPUs" {
+        need_pinning();
+        only := first_cpu();
+        inherited := new list<string>();
+        parent := thread.start(name: "parent") {
+            cpus.pin_thread({ only });
+            child := thread.start(name: "child") { inherited.add("" + cpus.allowed()); };
+            child.join();
+        };
+        parent.join();
+        expect(inherited[0]).should_be("[" + only + "]");
+    }
+    test "thread.current().pin is pin_thread" {
+        need_pinning();
+        only := first_cpu();
+        expect(seen_by_new_thread({ -> thread.current().pin(only); })).should_be("[" + only + "]");
+    }
+    test "a CPU the machine does not have is false, and nothing changes" {
+        need_pinning();
+        if(vm.hardware_concurrency() > 63) { skip_test("this machine has more than 63 CPUs"); }
+        before := cpus.count();
+        expect_false(cpus.pin_thread({ 63 }));
+        expect(cpus.count()).should_be(before);
+    }
+    test "a number that can never be a CPU is illegal_argument_exception" {
+        expect(thrown_by({ -> cpus.pin({ -1 }); })).should_be("illegal_argument_exception");
+        expect(thrown_by({ -> cpus.pin_thread({ 100000 }); })).should_be("illegal_argument_exception");
+        expect(thrown_by({ -> dispatchers.set_cpus({ -5 }); })).should_be("illegal_argument_exception");
+    }
+    test "no number at all is illegal_argument_exception" {
+        expect(thrown_by({ -> cpus.pin(new list<long>()); })).should_be("illegal_argument_exception");
+    }
+    test "thread.pin on a thread that is not the one running throws illegal_state_exception" {
+        other := new thread("never started", { args: object[] -> (int) 0; return 0; });
+        expect(thrown_by({ -> other.pin(0); })).should_be("illegal_state_exception");
+    }
+    test "dispatchers.set_cpus is false once the pool has started" {
+        launch { -> }.join();
+        expect_false(dispatchers.set_cpus({ first_cpu() }));
+    }
+
+    // THE WHOLE PROGRAM (these put it back with unpin)
+    test "pin() keeps the whole program to the CPUs, pinned() says so, unpin() puts it back" {
+        need_pinning();
+        before := "" + cpus.allowed();
+        only := first_cpu();
+        try {
+            expect_true(cpus.pin({ only }));
+            expect("" + cpus.pinned()).should_be("[" + only + "]");
+            expect("" + cpus.allowed()).should_be("[" + only + "]");
+            expect(seen_by_new_thread({ -> })).should_be("[" + only + "]");
+        } finally {
+            cpus.unpin();
+        }
+        expect_null(cpus.pinned());
+        expect("" + cpus.allowed()).should_be(before);
+    }
+    test "a thread cannot be pinned outside a pin of the whole program" {
+        need_pinning();
+        need_two_cpus();
+        first := first_cpu();
+        second := second_cpu();
+        try {
+            cpus.pin({ first });
+            expect(thrown_by({ -> cpus.pin_thread({ second }); })).should_be("illegal_state_exception");
+            expect(thrown_by({ -> thread.current().pin(second); })).should_be("illegal_state_exception");
+            expect(thrown_by({ -> dispatchers.set_cpus({ second }); })).should_be("illegal_state_exception");
+        } finally {
+            cpus.unpin();
+        }
+    }
+    test "a thread can be pinned inside a pin of the whole program" {
+        need_pinning();
+        need_two_cpus();
+        first := first_cpu();
+        second := second_cpu();
+        try {
+            cpus.pin({ first, second });
+            expect(seen_by_new_thread({ -> cpus.pin_thread({ second }); })).should_be("[" + second + "]");
+        } finally {
+            cpus.unpin();
+        }
+    }
+    test "unpin() lifts the limit" {
+        need_pinning();
+        need_two_cpus();
+        first := first_cpu();
+        second := second_cpu();
+        cpus.pin({ first });
+        cpus.unpin();
+        expect(seen_by_new_thread({ -> cpus.pin_thread({ second }); })).should_be("[" + second + "]");
+    }
+}

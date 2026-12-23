@@ -348,8 +348,11 @@ void sched_reap(fiber *fib) {
     tasks.erase(fib->id);
     taskCount = tasks.size();
 
-    fib->free(); // also releases every object lock it held
-    std::free(fib);
+    // kept for the next fiber when the pool has room (it gives the object locks back too), else freed
+    if(!recycle_fiber(fib)) {
+        fib->free(); // also releases every object lock it held
+        std::free(fib);
+    }
 
     sched_lock_released(nullptr);
 }

@@ -215,8 +215,22 @@ def start_coroutine(coroutine: job, owner: job?, where: coroutine_dispatcher?) :
 
     coroutine.dispatcher = placer;
     coroutine.parent = p;
-    coroutine.attached = 1;
 
+    // A child of the root is counted, not linked: nothing cancels the root or waits for its children, and linking every
+    // top level coroutine under the one root lock made all threads wait for each other. attached = 2 marks it
+    // (job.settle_from counts it out again).
+    if(global_scope.is_root(p)) {
+        coroutine.attached = 2;
+        global_scope.count_child(1);
+        if(placer is holding_dispatcher) {
+            (placer as holding_dispatcher).hold(coroutine);
+            return coroutine;
+        }
+        coroutine.start();
+        return coroutine;
+    }
+
+    coroutine.attached = 1;
     if(p.attach_child(coroutine) == 0) {
         // the scope is over or cancelled: the coroutine is born cancelled and never runs
         coroutine.attached = 0;

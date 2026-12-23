@@ -68,6 +68,57 @@ not know the language: what can be done now, or what behaves differently.
           a pattern (`date_time.format("d MMM yyyy")`, `date.format`, `time_of_day.format` ...; `date_time_formatter.of_pattern`
           gives the same formatter for the same pattern). The last 64 patterns are kept; a bad pattern still throws every time. A
           regex is used by one thread at a time, as before.
+        * Coroutines take fewer locks. `dispatchers.shared_pool()` and `global_scope.root()` (both called by every top level `launch`)
+          no longer take the global lock once they exist. A top level coroutine is counted (`global_scope.active_count()`) and no
+          longer linked into the root job's list of children, so threads no longer queue on the root's lock twice for every
+          coroutine. `job.join()` returns at once for a job that has finished. A coroutine that goes to wait (channel, delay, join)
+          no longer locks its job twice: a cancel and the start of a wait find each other with a memory fence instead, and exactly
+          one of them wakes the waiter. Ping-pong over two channels is about 19% faster, many sleeping coroutines about 11%.
+
+        * `std.system#cpus`: which CPUs the program runs on. `cpus.count()` and `cpus.allowed()` say which it may use,
+          `cpus.pin({ 0, 1, 2, 3 })` keeps the whole program to those CPUs (`cpus.pinned()` says what was set, `cpus.unpin()`
+          puts the program back as it was), `cpus.pin_thread(...)` and `thread.current().pin(...)` pin the one thread, and
+          `dispatchers.set_cpus(...)` keeps the default pool's workers on them. The numbers are written as arguments, a braced
+          list or a `list<long>`. While the whole program is pinned, pinning a thread or the pool to a CPU outside that pin
+          throws `illegal_state_exception` (the system would not run it there) instead of doing nothing. Linux and Windows;
+          on macOS (no pinning) `pin` answers false.
+
+        * A HANG IN COROUTINES THAT RUN ON ONE THREAD IS FIXED. Starting 100,000 unconfined coroutines that sleep and joining them hung
+          about once in three runs: the waiter handshake (`std.io.fiber#waiter`) waited for the fiber that wakes it by giving the
+          CPU to other threads, but that fiber was another fiber of the same thread (unconfined coroutines all run on the thread that
+          waits for them), so it never got its turn. Both waiting loops now let the other fibers of the thread run as well.
+
+    # Virtual machine
+        * FINISHED FIBERS ARE REUSED. A fiber that has ended keeps its struct, stack, frames and registers in a pool, and the next
+          fiber that is started takes one instead of allocating and clearing four blocks. A stack or list of frames that grew to
+          more than twice the size a new fiber starts with is not kept (a new one of the starting size takes its place), so one
+          deep recursion does not leave a big stack behind. The pool is limited by BYTES (16 MB), not by a number; a fiber that does
+          not fit is freed as before, and pooled fibers are not counted against the memory limit. A fiber
+          has a debugging flag `isReused`, false when it was made new and true from the first time it was taken from the pool, for
+          the rest of the life of that memory. Starting 200,000 coroutines in waves of 500 is about 16% faster.
+        * A NEW FIBER IS ABOUT 2.8 KB, DOWN FROM ABOUT 4.8 KB. A fiber started with room for 200 stack slots and 24 calls; a survey of
+          390,000 coroutines found that they touch 41 to 80 slots and are 9 to 12 calls deep, and 99.9% of them fit in 100 slots and
+          12 calls, which is what a fiber now starts with (a fiber that needs more grows, as before, by at least doubling). Starting
+          100,000 fibers at once is about a third faster and takes 40% less memory. The ceiling of a fiber's stack is unchanged
+          (16 MB, `-istack`).
+        * A PROGRAM THAT USED COROUTINES ENDS ABOUT 200 MILLISECONDS SOONER. At the end the virtual machine waits for its other threads
+          to finish (the collector's, and the pool's idle workers). That wait spun a whole core for tens of milliseconds before it
+          ever slept, and the first stop signal it sent does not wake a thread parked in the scheduler, so each worker cost a full
+          round of waiting. It now reads the thread's end with an atomic load, sleeps a moment between reads and sends the wake-up at
+          once.
+        * `lock(x) { }` IS CHEAPER: an uncontended lock takes about 16 nanoseconds, down from 43. Three things went. Taking a free
+          lock is one compare-and-swap of its owner instead of a pass through one global mutex. The end of the block finds its lock in
+          the fiber's own list of held locks (the innermost one) instead of looking it up. And each thread remembers the locks it
+          found last, so a block no longer takes the table's mutex and does a hash lookup: a lock leaves the table only when its
+          object died in a collection (every thread stopped), and the collector then makes every thread forget what it remembered.
+          Four threads locking one object 4,000,000 times in all went from 492 to about 145 milliseconds.
+        * STARTING A THREAD takes about 70 microseconds, down from about 1.2 milliseconds (measured on Linux). The
+          starter waits until the new thread has left the "started" state, and it read that state with a plain read that could be
+          kept in a register, so it only noticed the change after its one millisecond sleep. It now reads it with an atomic load
+          and gives the CPU away between reads. Starting 500 threads went from 586 to 41 milliseconds.
+        * A new fiber starts with room for 24 calls instead of 60 (it grows by itself, as before): a fiber used about 6 KB, and
+          starting one is mostly the cost of the fresh memory it touches. Starting 100,000 fibers at once went from 661 to 455
+          milliseconds and from 624 to 483 MB.
 
     # Documentation
         * `AI.md` (repository root): ONE file to hand to any AI model so it can write Sharp: how to find out whether Sharp is installed

@@ -1,0 +1,268 @@
+mod std.system;
+
+import ( std.c, std.io, platform, platform.kernel )
+
+/**
+ * WHICH CPUS THE PROGRAM RUNS ON
+ *
+ *      println(cpus.count());                  // CPUs this program may use
+ *      cpus.pin({ 0, 1, 2, 3 });               // the whole program: only these CPUs from now on
+ *      cpus.pin_thread({ 2 });                 // only the thread that calls this: CPU 2
+ *      cpus.unpin();                           // every CPU of the machine again
+ *
+ *      dispatchers.set_cpus({ 0, 1, 2, 3 });   // the worker threads of the default pool
+ *      thread.current().pin({ 2, 3 });         // the same as cpus.pin_thread({ 2, 3 })
+ *
+ * The numbers can also be written as arguments (cpus.pin(0, 1, 2, 3)), or be a list<long>.
+ *
+ *      cpus.pinned();                          // what pin() set for the whole program, null when it did not
+ *      cpus.allowed();                         // what the system lets the thread that asks use right now
+ *
+ * A PIN OF THE WHOLE PROGRAM IS A LIMIT. While pin() is in force, pinning a thread (cpus.pin_thread, thread.pin) or
+ * the pool (dispatchers.set_cpus) to a CPU OUTSIDE it is a conflict - the system would not run them there - and it
+ * throws illegal_state_exception, saying which CPUs the program is pinned to. A pin inside it is fine (it narrows).
+ * unpin() lifts the limit and puts the program back on the CPUs it had before the first pin.
+ *
+ * CPUs are numbered from 0, as the system numbers them. pin() and pin_thread() return true when the system took
+ * the setting and false when it did not (a CPU the machine does not have, a system that cannot pin). Nothing
+ * else is changed when it returns false. A number that can never be right (below 0, or beyond what the system
+ * can write down) or no number at all is a mistake in the program: illegal_argument_exception.
+ *
+ * pin() sets every thread that exists now, and the threads started after it inherit the setting. pin_thread()
+ * is for ONE operating system thread, the one the code runs on at that moment - a fiber that is not tied to a
+ * thread (a coroutine on the default pool) may be run by another thread later. To keep coroutines on certain CPUs
+ * pin the pool: dispatchers.set_cpus(...), or the whole program with pin().
+ *
+ * SYSTEMS. Linux: sched_setaffinity (up to 1024 CPUs). Windows: SetProcessAffinityMask and SetThreadAffinityMask
+ * (the first 64 CPUs, one processor group: a machine with more than 64 CPUs is split into groups and only the
+ * group the program runs in can be set). macOS has nothing that pins a thread to a CPU: pin() returns false and
+ * count() is the number of processors of the machine.
+ *
+ * To measure two programs fairly, run them on the same CPUs: Kotlin's default pool has a thread for every CPU the
+ * program may use, Sharp's has at most four.
+ *
+ *      Python comparison: os.sched_setaffinity(0, {0, 1}).   C++: pthread_setaffinity_np, SetThreadAffinityMask.
+ *      Java and Kotlin have no way in the language: taskset, or the JNA library.
+ */
+class cpus {
+    extern "linux:c" {
+        private static def sched_getaffinity(pid: c_int, size: c_ulonglong, mask: long[]) : c_int;
+        private static def sched_setaffinity(pid: c_int, size: c_ulonglong, mask: long[]) : c_int;
+        private static def getpid() : c_int;
+    }
+
+    extern "windows:kernel32" {
+        private static def GetCurrentProcess() : pointer;
+        private static def GetCurrentThread() : pointer;
+        private static def GetProcessAffinityMask(process: pointer, process_mask: long[], system_mask: long[]) : c_int;
+        private static def SetProcessAffinityMask(process: pointer, mask: c_ulonglong) : c_int;
+        private static def SetThreadAffinityMask(thread: pointer, mask: c_ulonglong) : c_ulonglong;
+    }
+
+    private static guard : object = new _object_();
+    /** what pin() set for the whole program; null: not pinned as a whole */
+    private static program_pin : list<long>? = null;
+    /** the CPUs the program had before the first change (read when it is first needed) */
+    private static original : list<long>? = null;
+
+    /** the words of a Linux cpu_set_t: 1024 bits, the size the C library uses */
+    private static const unix_words : long = 16;
+    private static const unix_limit : long = 1024;
+    private static const windows_limit : long = 64;
+
+    /** how many CPUs the program may run on (what pin() left, or all of the machine's) */
+    static def count() : long {
+        return allowed().size();
+    }
+
+    /** the numbers of the CPUs the program may run on, in order */
+    static def allowed() : list<long> {
+        found := new list<long>();
+        try {
+            if(build.is_windows()) {
+                mine := new long[1];
+                machine := new long[1];
+                if(GetProcessAffinityMask(GetCurrentProcess(), mine, machine) != 0) {
+                    add_numbers(found, mine, 1);
+                }
+            } else if(build.is_linux()) {
+                mask := new long[unix_words];
+                if(sched_getaffinity(0, unix_words * 8, mask) == 0) {
+                    add_numbers(found, mask, unix_words);
+                }
+            }
+        } catch(missing: unsatisfied_link_error) {
+            // a system without these calls (macOS): the machine's own count below
+        }
+
+        if(found.size() == 0) {
+            for(i : long = 0; i < vm.hardware_concurrency(); i++) { found.add(i); }
+        }
+        return found;
+    }
+
+    /** only these CPUs, for the whole program (every thread now, and the threads they start). false: not taken. */
+    static def pin(numbers: long...) : bool {
+        return pin(list_of(numbers));
+    }
+
+    /** pin({ 0, 1, 2, 3 }): a braced list of whole numbers is an int[] */
+    static def pin(numbers: int[]) : bool {
+        return pin(from_ints(numbers));
+    }
+
+    static def pin(numbers: list<long>) : bool {
+        check_numbers(numbers);
+        started_with();                 // (what unpin() goes back to: noted before the first change)
+        if(!set_program(numbers)) { return false; }
+        lock(guard) { program_pin = sorted_copy(numbers); }
+        return true;
+    }
+
+    /**
+     * The CPUs the whole program was pinned to by pin(), in order; null when it was not (never pinned, or unpin()
+     * was called). allowed() is what the system says the calling thread may use right now, which pin_thread() narrows.
+     */
+    static def pinned() : list<long>? {
+        lock(guard) { return program_pin; }
+        return null;
+    }
+
+    /** the whole program onto these CPUs, without noting it */
+    private static def set_program(numbers: list<long>) : bool {
+        try {
+            if(build.is_windows()) {
+                return SetProcessAffinityMask(GetCurrentProcess(), windows_mask(numbers)) != 0;
+            }
+            if(build.is_linux()) {
+                mask := unix_mask(numbers);
+                // sched_setaffinity sets ONE thread (pid 0: the caller): every thread of the program is named in /proc.
+                // (the process id, not "self": the listing may be made by a shell command, and for that `self` is the command)
+                ok : bool = sched_setaffinity(0, unix_words * 8, mask) == 0;
+                foreach(name in directory_listing.names("/proc/" + getpid() + "/task")) {
+                    // (a thread that ended while this ran is not a failure)
+                    sched_setaffinity(name.to_int(), unix_words * 8, mask);
+                }
+                return ok;
+            }
+        } catch(missing: unsatisfied_link_error) {
+            return false;
+        }
+        return false;
+    }
+
+    /** only these CPUs, for the thread that calls this and the threads it starts afterwards. false: not taken. */
+    static def pin_thread(numbers: long...) : bool {
+        return pin_thread(list_of(numbers));
+    }
+
+    static def pin_thread(numbers: int[]) : bool {
+        return pin_thread(from_ints(numbers));
+    }
+
+    static def pin_thread(numbers: list<long>) : bool {
+        check_thread_numbers(numbers);
+        started_with();
+        try {
+            if(build.is_windows()) {
+                return SetThreadAffinityMask(GetCurrentThread(), windows_mask(numbers)) != 0;
+            }
+            if(build.is_linux()) {
+                return sched_setaffinity(0, unix_words * 8, unix_mask(numbers)) == 0;
+            }
+        } catch(missing: unsatisfied_link_error) {
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * The whole program back on the CPUs it had when it first used `cpus` (before any pin), and pinned() is null again.
+     * Threads that were pinned on their own are set back as well.
+     */
+    static def unpin() : bool {
+        if(!set_program(started_with())) { return false; }
+        lock(guard) { program_pin = null; }
+        return true;
+    }
+
+    /** the CPUs the program had before the first pin, read once */
+    private static def started_with() : list<long> {
+        lock(guard) {
+            if(original == null) { original = allowed(); }
+            return original!!;
+        }
+        return allowed();
+    }
+
+    private static def sorted_copy(numbers: list<long>) : list<long> {
+        result := new list<long>();
+        foreach(n in numbers) {
+            if(!result.contains(n)) { result.add(n); }
+        }
+        result.sort({ a: long, b: long -> (double) return a - b; });
+        return result;
+    }
+
+    /**
+     * check_numbers(), and: while the whole program is pinned (pin()), a thread - or the pool - can only be pinned to
+     * CPUs inside that pin, because the system would not run it anywhere else. This says so loudly, with
+     * illegal_state_exception, instead of leaving a pin that does nothing. unpin() lifts the limit.
+     */
+    static def check_thread_numbers(numbers: list<long>) {
+        check_numbers(numbers);
+        whole := pinned();
+        if(whole == null) { return; }
+        foreach(n in numbers) {
+            if(!whole!!.contains(n)) {
+                throw new illegal_state_exception("cpus: the whole program is pinned to " + whole!! + ", so a thread cannot be pinned to CPU "
+                                                  + n + " - pin the thread inside that set, or call cpus.unpin() first");
+            }
+        }
+    }
+
+    /** throws illegal_argument_exception for no number at all or a number that can never be a CPU (pin() and pin_thread() ask this first) */
+    static def check_numbers(numbers: list<long>) {
+        if(numbers.size() == 0) {
+            throw new illegal_argument_exception("cpus: say at least one CPU");
+        }
+        limit : long = build.is_windows() ? windows_limit : unix_limit;
+        foreach(n in numbers) {
+            if(n < 0 || n >= limit) {
+                throw new illegal_argument_exception("cpus: " + n + " is not a CPU number this system can pin to (0 to " + (limit - 1) + ")");
+            }
+        }
+    }
+
+    private static def from_ints(numbers: int[]) : list<long> {
+        result := new list<long>();
+        foreach(n in numbers) { result.add(n); }
+        return result;
+    }
+
+    private static def bit(place: long) : long {
+        one : long = 1;
+        return one << place;
+    }
+
+    private static def unix_mask(numbers: list<long>) : long[] {
+        mask := new long[unix_words];
+        foreach(n in numbers) { mask[n / 64] = mask[n / 64] | bit(n % 64); }
+        return mask;
+    }
+
+    private static def windows_mask(numbers: list<long>) : c_ulonglong {
+        mask : long = 0;
+        foreach(n in numbers) { mask = mask | bit(n); }
+        return mask as c_ulonglong;
+    }
+
+    /** the numbers of the bits that are set in the first `words` words of `mask`, appended to `into` */
+    private static def add_numbers(into: list<long>, mask: long[], words: long) {
+        for(w : long = 0; w < words; w++) {
+            for(b : long = 0; b < 64; b++) {
+                if(((mask[w] >> b) & 1) != 0) { into.add(w * 64 + b); }
+            }
+        }
+    }
+}

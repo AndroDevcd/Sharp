@@ -61,6 +61,8 @@ bool reserve_bytes_if_room(size_t bytes, bool unsafe);
 void release_bytes(size_t bytes);
 void set_memory_limit(Int limit);
 fib_mutex* create_mutex(sharp_object*);
+/** the lock of an object (made when it has none), through the calling thread's remembered locks: no look in the table */
+fib_mutex* find_mutex(sharp_object*);
 /** after the marking of a collection: the locks of objects that died go (`alive` says which did not) */
 void forget_locks_of_dead_objects(bool (*alive)(sharp_object *o));
 void release_all_mutexes(fiber *task);

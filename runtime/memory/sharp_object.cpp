@@ -26,8 +26,6 @@
 #include <atomic>
 #include <mutex>
 
-std::recursive_mutex lock_mut;
-
 void init_struct(object *o) {
     o->o = nullptr;
 }
@@ -524,15 +522,21 @@ static void leave_lock(fiber *task, fib_mutex *mut) {
     if(--mut->count > 0) return;    // still inside an outer lock(x) block
 
     mut->count = 0;
-    mut->id = -1;
+    __atomic_store_n(&mut->id, (Int) -1, __ATOMIC_RELEASE);     // (lock_object takes it with a compare and swap)
 
     // fibers that failed to take this lock are waiting to be told it is free
     sched_lock_released(mut);
 }
 
 void unlock_object(sharp_object *o) {
-    auto mut = create_mutex(o);
     auto task = thread_self->task;
+
+    // THE USUAL CASE needs no look in the table of locks: the block that ends is the innermost one the fiber is in,
+    // and its record (taken in lock_object) already holds the lock. (Its object is alive: the collector marks the
+    // objects of the locks a fiber holds, so the lock is not freed under it.)
+    fib_mutex *mut;
+    if(task->heldCount > 0 && task->held[task->heldCount - 1].mut->o == o) mut = task->held[task->heldCount - 1].mut;
+    else mut = find_mutex(o);
 
     if(mut->id == task->id) {
         forget_lock_held(task, mut);
@@ -574,7 +578,7 @@ void release_locks_left_by_exception(fiber *task, Int depth, Int fromPc, Int toP
 }
 
 bool lock_object(sharp_object *o) {
-    auto mut = create_mutex(o);
+    auto mut = find_mutex(o);
     auto task = thread_self->task;
     auto thread = thread_self;
 
@@ -587,17 +591,16 @@ bool lock_object(sharp_object *o) {
         task->f_lock = mut;
     }
 
-    lock_mut.lock();
-    if(mut->id == -1) {
-        mut->id = task->id;
+    // Taking a free lock is ONE compare and swap of its owner: two fibers that want it at the same moment cannot
+    // both get it. (It was a global mutex around "look, then set", for every lock of every object.)
+    Int free_lock = -1;
+    if(__atomic_compare_exchange_n(&mut->id, &free_lock, (Int) task->id, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         mut->count = 1;
         task->f_lock = nullptr;
-        lock_mut.unlock();
         held_lock *entry = note_lock_held(task, mut);
         if(entry != nullptr && lock_watch_on.load(std::memory_order_relaxed)) lock_watch_acquired(task, *entry);
         TELEMETRY_COUNT(tm_lock_acquired)
     } else {
-        lock_mut.unlock();
         TELEMETRY_COUNT(tm_lock_contended)
         if(lock_watch_on.load(std::memory_order_relaxed)) lock_watch_blocked(task, mut);
         enable_context_switch(thread, true); // todo: check if in c++ env if so throw an exception

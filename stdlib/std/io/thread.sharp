@@ -5,6 +5,7 @@ import (
     std,
     std.di,
     std.io.fiber,
+    std.system,
     std.time
 )
 
@@ -171,6 +172,28 @@ public class thread {
     }
 
     public static def current() := vm.current_thread();
+
+    /**
+     * Keep THIS thread on these CPUs: thread.current().pin(2, 3) or thread.current().pin({ 2, 3 }). It is cpus.pin_thread
+     * (std.system), which says what it does and when it answers false. Only the thread that is running can be pinned:
+     * on any other thread this throws illegal_state_exception.
+     */
+    public def pin(numbers: long...) : bool {
+        return pin(list_of(numbers));
+    }
+
+    public def pin(numbers: int[]) : bool {
+        converted := new list<long>();
+        foreach(n in numbers) { converted.add(n); }
+        return pin(converted);
+    }
+
+    public def pin(numbers: list<long>) : bool {
+        if(self != thread.current()) {
+            throw new illegal_state_exception("thread.pin: only the thread that is running can be pinned (this is not it)");
+        }
+        return cpus.pin_thread(numbers);
+    }
 
     /**
      * The thread does nothing for this many milliseconds. In a test with a time of its own

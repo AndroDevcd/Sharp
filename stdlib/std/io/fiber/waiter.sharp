@@ -280,6 +280,9 @@ class waiter {
                 break;
             }
 
+            // (the fiber first, then the thread: the owner may be a fiber of THIS thread, waiting for its turn, and
+            // giving the CPU to other threads does not let it run)
+            yield_fiber();
             yield_os_thread();
         }
 
@@ -382,8 +385,11 @@ class waiter {
         done = 1;
 
         if(self_claimed == 0 && polling == 0) {
-            // the waker is at most a few instructions away from setting `unparked`
+            // the waker is at most a few instructions away from setting `unparked` - when it runs. It may be another
+            // fiber of THIS thread (unconfined coroutines all run on the thread that waits for them), and yielding the
+            // OS thread does not let it run: the fiber must be yielded as well, or this loop never ends
             while(unparked == 0) {
+                yield_fiber();
                 yield_os_thread();
             }
         }
