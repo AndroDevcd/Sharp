@@ -86,14 +86,21 @@ class bound_for base bound_loop {
  * no type is written) and stored in `variable` before the body runs. A null
  * array is not an empty one: as in the C++ compiler, looping over null raises
  * the null-pointer exception when its length is read.
+ *
+ * An object whose class is `indexed<t>` is walked by position instead: `collection` is the
+ * object itself, kept in `array_variable`; `size_call` (its size()) is read once into
+ * `count_variable`, and each round `item_call` (its [index_variable]) gives the item.
  */
 class bound_foreach base bound_loop {
     variable : local_variable;              // the item, as the body sees it
-    collection : bound_expression;          // an array (possibly nullable)
+    collection : bound_expression;          // an array (possibly nullable); for an indexed object, the object
     item_type : resolved_type;              // what the array holds
     item_conversion : conversion;           // from item_type to the variable's type
     array_variable : local_variable;        // hidden: the array, evaluated once
     index_variable : local_variable;        // hidden: the position, an long
+    size_call : bound_expression?;          // indexed object: size() of array_variable, read once
+    item_call : bound_expression?;          // indexed object: array_variable[index_variable], read every round
+    count_variable : local_variable?;       // indexed object, hidden: what size_call gave
 
     bound_foreach(unit: source_unit, node: long, variable: local_variable, collection: bound_expression,
                   item_type: resolved_type, item_conversion: conversion, array_variable: local_variable,

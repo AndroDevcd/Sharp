@@ -1,0 +1,78 @@
+mod suite.library.pack.items;
+
+import ( std.testing, std.pack )
+
+/** What `pack[i]` is: a view of one record - read, written, compared, turned into an object - and a read-only pack. */
+
+@packed
+class person { id : long = 0; name : string = ""; age : int = 0; }
+
+@packed(readonly: true)
+class constant_point { x : long = 0; y : long = 0; }
+
+class plain_shape { sides : long = 0; plain_shape(sides: long) { self->sides = sides; } }
+
+@packed
+class needs_arguments { n : long = 0; label : string = ""; }
+
+def two() : person_pack {
+    made := new person_pack();
+    made.add(1, "ann", 30);
+    made.add(2, "bob", 40);
+    return made;
+}
+
+tests "suite.library.pack.items" {
+
+    test "an item writes where the record lies" {
+        made := two();
+        item := made[1];
+        item.age = 41;
+        expect(made[1].age).should_be(41);
+        made[0].name = "anna";
+        expect(item.name).named("an item taken before sees a change made after").should_be("bob");
+        expect(made[0].name).should_be("anna");
+    }
+
+    test "an item knows its place" {
+        made := two();
+        expect(made[0].index()).should_be(0);
+        expect(made[1].index()).should_be(1);
+    }
+
+    test "to_object makes an ordinary object, a copy" {
+        made := two();
+        copy := made[1].to_object();
+        expect(copy.name).should_be("bob");
+        expect(copy.age).should_be(40);
+        copy.age = 99;
+        expect(made[1].age).named("the pack is as it was").should_be(40);
+        made[1].age = 41;
+        expect(copy.age).named("and the copy does not follow the pack").should_be(99);
+    }
+
+    test "items are equal when their values are" {
+        made := two();
+        other := two();
+        expect_true(made[0] == other[0]);
+        expect_false(made[0] == made[1]);
+        other[0].age = 31;
+        expect_false(made[0] == other[0]);
+    }
+
+    test "a read-only pack reads, adds and removes" {
+        fixed := new constant_point_pack();
+        fixed.add(1, 2);
+        fixed.add(3, 4);
+        expect(fixed[1].y).should_be(4);
+        fixed.remove(0);
+        expect(fixed.size()).should_be(1);
+        expect(fixed[0].x).should_be(3);
+    }
+
+    test "a class with no constructor without arguments packs, and has no to_object" {
+        made := new needs_arguments_pack();
+        made.add(5, "five");
+        expect(made[0].label).should_be("five");
+    }
+}

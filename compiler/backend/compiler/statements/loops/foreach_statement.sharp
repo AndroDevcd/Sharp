@@ -10,16 +10,18 @@ import (
     backend.types.typed_tree.statements,
     backend.compiler.context,
     backend.compiler.conversions,
+    backend.compiler.overloads,
     backend.compiler.expressions,
+    backend.compiler.expressions.arithmetic,
     backend.compiler.statements
 )
 
 /**
  * `foreach(item in items) body`  /  `foreach(item: type in items) body`
  *
- * WHAT IS WALKED: an array, or the array a `loopable` object hands over
- * (iterable.sharp). It is evaluated once, before the variable exists:
- * `foreach(x in x)` means the OUTER `x`.
+ * WHAT IS WALKED: an array, or the array a `loopable` object hands over, or an
+ * `indexed` object by position (iterable.sharp). It is evaluated once, before the
+ * variable exists: `foreach(x in x)` means the OUTER `x`.
  *
  * THE VARIABLE (doc/backend.md 7.12.2, checked with the C++ compiler):
  *
@@ -60,12 +62,39 @@ def analyse_foreach(context: analysis_context, node: long) : bound_statement {
     // the collection, before the variable exists - and outside the loop's scope: it is read once, before
     // the first pass, so a lambda in it belongs to the code around the loop
     array : bound_expression = new bound_error(context.unit, node, types.error_type);
+    indexed : bool = false;
     if(collection_node >= 0) {
-        array = collection_as_array(context, analyse_value(context, collection_node, null), collection_node);
+        value := analyse_value(context, collection_node, null);
+        indexed = is_indexed_object(context, value, collection_node);
+        if(indexed) { array = value; }      // (the object itself: walked by position, below)
+        else { array = collection_as_array(context, value, collection_node); }
     }
+    array_variable := context.hidden_local("foreach array", array.type, node);
+    index_variable := context.hidden_local("foreach position", types.int64, node);
+
+    // an indexed object: its size() once, and its [position] for every item
+    size_call : bound_expression? = null;
+    item_call : bound_expression? = null;
+    count_variable : local_variable? = null;
+    if(indexed) {
+        count_variable = context.hidden_local("foreach count", types.int64, node);
+        object_read := new bound_local(context.unit, collection_node, array_variable);
+        size_call = call_operator(context, collection_node, object_read, "size", new list<call_argument>());
+        position := new bound_local(context.unit, collection_node, index_variable);
+        item_call = call_operator(context, collection_node, new bound_local(context.unit, collection_node, array_variable), "operator[]", one_argument(position));
+        if(size_call == null || item_call == null) {
+            report_not_iterable(context, array, collection_node, "its `size()` and `operator[]` are what `indexed<t>` promises, and the class has no pair of them that fits (`size()` and `[long]`)");
+            size_call = null;
+            item_call = null;
+            array = new bound_error(context.unit, node, types.error_type);
+            indexed = false;
+        }
+    }
+
     pass_record := context.open_loop_scope();
     item_type : resolved_type = types.error_type;
-    if(array.type.kind != RT_ERROR) { item_type = array.type.element_type(); }
+    if(indexed) { item_type = item_call!!.type; }
+    else if(array.type.kind != RT_ERROR) { item_type = array.type.element_type(); }
 
     // the variable: the item type, or the type written and the way from one to the other
     name := "item";
@@ -84,9 +113,10 @@ def analyse_foreach(context: analysis_context, node: long) : bound_statement {
     variable.writes++;
     context.declare(variable);
 
-    array_variable := context.hidden_local("foreach array", array.type, node);
-    index_variable := context.hidden_local("foreach position", types.int64, node);
     loop := new bound_foreach(context.unit, node, variable, array, item_type, how, array_variable, index_variable);
+    loop.size_call = size_call;
+    loop.item_call = item_call;
+    loop.count_variable = count_variable;
     loop.pass_record = pass_record;
 
     context.enter_frame(FRAME_LOOP, loop);

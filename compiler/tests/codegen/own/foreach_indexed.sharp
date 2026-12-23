@@ -1,0 +1,145 @@
+mod main;
+
+import ( std.io )
+
+// output:
+// 60
+// 1
+// 3
+// 0
+// 3
+// 6
+// 0
+// 6
+// 1
+// 8
+// 120
+// 102030
+// 12
+// 7
+
+/*
+ * `foreach` over an object whose class is `indexed<t>` (compiler/backend/compiler/statements/loops/iterable.sharp):
+ * it is walked by position - size() once, then [i] for each i - and when the class is `loopable<t>` as well,
+ * the position wins and get_elements() is never called. The output, row by row:
+ *
+ *      60          the items of an indexed class, added in order (10 + 20 + 30)
+ *      1 3 0       size() was read once, [i] three times, get_elements() not at all
+ *      3 6 0       a class that is both: [i] three times (1 + 2 + 3 = 6), and get_elements() not called
+ *      6 1         a class that is only loopable: walked as before, get_elements() called once
+ *      8           break and continue: 10, 30 and 40 are added; 20 is skipped, and 50 ends the loop
+ *      120         a typed variable: each item widened to a decimal (2 * 60)
+ *      102030      a lambda made in the body keeps the item of its own pass
+ *      12          a loop in a loop: two rounds of the outer one, each adding 1 + 2 + 3 twice
+ *      7           the loop variable is a copy: assigning to it does not change what the object holds (1 + 2 + 4 = 7)
+ */
+
+reads : long = 0;
+sizes : long = 0;
+elements_asked : long = 0;
+state : long = 0;
+
+class only_indexed : indexed<long> {
+    count : long = 0;
+    only_indexed(count: long) { self->count = count; }
+    override def size() : long { sizes++; return count; }
+    override def operator[](position: long) : long { reads++; return (position + 1) * 10; }
+}
+
+class both : loopable<long>, indexed<long> {
+    override def size() : long { sizes++; return 3; }
+    override def operator[](position: long) : long { reads++; return position + 1; }
+    override def get_elements() : long[]? { elements_asked++; return new long[] { 100, 200, 300 }; }
+}
+
+class only_loopable : loopable<long> {
+    override def get_elements() : long[]? { elements_asked++; return new long[] { 1, 2, 3 }; }
+}
+
+/** [i] gives 1, 2, 4 (a power of two for each position) */
+class powers : indexed<long> {
+    override def size() : long { return 3; }
+    override def operator[](position: long) : long { return 1 << position; }
+}
+
+/** a function value kept in a list (a list cannot hold one by itself) */
+class one_lambda {
+    work : ()(long);
+    one_lambda(work: ()(long)) { self->work = work; }
+}
+
+def reset() {
+    reads = 0;
+    sizes = 0;
+    elements_asked = 0;
+}
+
+def main() {
+    // the items of an indexed class, in order
+    total : long = 0;
+    foreach(v in new only_indexed(3)) { total += v; }
+    show(total);
+
+    // size() once, [i] once for each item, get_elements() never
+    reset();
+    foreach(v in new only_indexed(3)) { total += v; }
+    show(sizes);
+    show(reads);
+    show(elements_asked);
+
+    // both: by position
+    reset();
+    sum : long = 0;
+    foreach(v in new both()) { sum += v; }
+    show(reads);
+    show(sum);
+    show(elements_asked);
+
+    // only loopable: get_elements() as before
+    reset();
+    sum = 0;
+    foreach(v in new only_loopable()) { sum += v; }
+    show(sum);
+    show(elements_asked);
+
+    // break and continue
+    sum = 0;
+    foreach(v in new only_indexed(6)) {
+        if(v == 20) { continue; }
+        if(v == 50) { break; }
+        sum += v / 10;
+    }
+    show(sum);
+
+    // a typed variable: each item widened to a decimal
+    wide : double = 0;
+    foreach(d: double in new only_indexed(3)) { wide += d * 2; }
+    show(wide as long);
+
+    // a lambda in the body keeps the item of its own pass
+    kept := new list<one_lambda>();
+    foreach(v in new only_indexed(3)) {
+        kept.add(new one_lambda({ -> (long) return v; }));
+    }
+    joined : long = 0;
+    foreach(holder in kept) {
+        read : ()(long) = holder.work;
+        joined = joined * 100 + read();
+    }
+    show(joined);
+
+    // a loop in a loop
+    inner_sum : long = 0;
+    foreach(a in new only_indexed(2)) {
+        foreach(b in new both()) { inner_sum += b; }
+    }
+    show(inner_sum);
+
+    // the variable is the item, not the place: writing to it changes nothing in the object
+    seen : long = 0;
+    foreach(p in new powers()) {
+        seen += p;
+        p = 100;
+    }
+    show(seen);
+}

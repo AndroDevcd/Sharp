@@ -16,7 +16,7 @@ import (
  *      sharpc app.sharp -w             no warnings at all
  *      sharpc app.sharp -wcast         no warnings of the kind "cast" (W1003, W1004, W1017, W1043, W1054, W1055)
  *      sharpc app.sharp -werror        every warning is an error: the build fails on it
- *      sharpc app.sharp -wextra        also the warnings that are off by default (W1034, W1035)
+ *      sharpc app.sharp -wextra        also the warnings that are off by default (W1034, W1035, W1057)
  *      sharpc app.sharp -wlib          also the warnings located in the standard library (hidden by
  *                                      default and counted in one line: is_in_library)
  *      sharpc app.sharp -errlmt 20     print at most 20 errors
@@ -28,7 +28,7 @@ import (
  * asks an option, and -analysis-stats still counts what was found.
  *
  *      general  W1002 W1008 W1010 W1016 W1018 W1019 W1020 W1025 W1030
- *               W1034 W1035 W1036 W1037 W1038 W1044 W1045 W1047
+ *               W1034 W1035 W1036 W1037 W1038 W1044 W1045 W1047 W1057
  *      access   W1005 W1007 W1009 W1012 W1040          (-waccess)
  *      ambig    W1011 W1041 W1042                      (-wambig)
  *      decl     W1001                                  (-wdecl)
@@ -87,6 +87,15 @@ def warning_kind_of(code: string) : long {
 }
 
 /**
+ * A warning that is found whether -wextra is given or not, and printed only with it (W1034 and W1035 are not
+ * found at all without it: usage/unused_declarations.sharp). W1057 is reported by the loop's analysis, which
+ * runs before the options reach the session.
+ */
+def is_off_by_default(code: string) : long {
+    return code == "W1057";
+}
+
+/**
  * The diagnostics as the switches want them printed: warnings that are
  * switched off are left out; with -werror the rest become errors.
  */
@@ -96,6 +105,7 @@ def apply_warning_settings(found: list<diagnostic>, settings: warning_settings, 
         d := found.at(i);
         if(d.severity == SEVERITY_WARNING) {
             if(settings.enabled == 0 || settings.kinds[warning_kind_of(d.code)] == 0) { continue; }
+            if(settings.extra == 0 && is_off_by_default(d.code)) { continue; }
             if(is_in_written_text(prog, d)) { continue; }
             if(is_suppressed(prog, d)) { continue; }
             if(settings.library == 0 && is_in_library(prog, d)) {

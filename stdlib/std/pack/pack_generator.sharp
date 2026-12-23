@@ -1,0 +1,24 @@
+mod std.pack;
+
+import ( std.generate )
+
+/**
+ * The generator for @packed. It sees every @packed class of the build at once (on_written), so a class
+ * that holds another one can keep it inside. For each class: lay it out (pack_layout, which reports what
+ * cannot be packed), then write its pack and its item (pack_source).
+ */
+class pack_generator base generator<packed> {
+    override def write(target: declared, code: generated_code) { }
+
+    override def on_written(all: list<declared>, code: generated_code) {
+        foreach(c in all) {
+            layout := pack_layout.of(c, all, code);
+            if(layout != null) {
+                if(!layout!!.makeable) {
+                    code.warning(c, "@packed: `" + c.name + "` (or a class inside it) has no constructor without arguments, so its pack has no to_object() or to_list()");
+                }
+                code.add_for(c, new pack_source(layout!!).text());
+            }
+        }
+    }
+}

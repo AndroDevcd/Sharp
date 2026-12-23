@@ -21,6 +21,17 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Language and compiler
+        * A NEW COLLECTION KIND, `indexed<t>`, WALKED BY POSITION. A class that is `indexed<t>` has `size()` and `[i]`, and
+          `foreach` over it reads the size once and then `[i]` for each position, instead of asking for an array of all
+          the items first (that is what `loopable<t>` does). A class that is both is always walked by position; the new
+          warning W1057 (off unless `-wextra`) says so at the loop.
+    # Standard library
+        * `@packed` IS BACK, AS A COLLECTION THAT READS LIKE A LIST. A pack is `indexed` and `loopable`: `foreach(v in verts)`
+          walks it with no array of items built, and the functions every collection has (`filter`, `map`, `sorted_by` ...)
+          work on it. It has `add_all`, `first`, `first_or_null`, and `filter` (a new pack of copies); `remove(i)` keeps the
+          order and is done with one block move per array; `remove_unordered(i)` moves the last record into place instead.
+          Its blocks (`each`, `sum_of`, `count`) give an item for each record, not one item that moves along.
     # Virtual machine and standard library
         * THE POOL OF FINISHED FIBERS CAN BE READ AND EMPTIED. `gc.fiber_pool_bytes()` is how much the pool holds (the fibers of
           ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`

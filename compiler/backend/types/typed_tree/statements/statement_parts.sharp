@@ -63,8 +63,11 @@ def statement_parts(statement: bound_statement, expressions: list<bound_expressi
         statements.add(loop.body);
     }
     else if(kind == BS_FOREACH) {
-        expressions.add((statement as bound_foreach).collection);
-        statements.add((statement as bound_loop).body);
+        each := statement as bound_foreach;
+        expressions.add(each.collection);
+        add_if_there(expressions, each.size_call);
+        add_if_there(expressions, each.item_call);
+        statements.add(each.body);
     }
     else if(kind == BS_TRY) {
         attempt := statement as bound_try;
