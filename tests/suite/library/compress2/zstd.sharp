@@ -202,12 +202,12 @@ tests "suite.library.compress2.zstd" {
 
         test "streams run on several threads" {
             results := new long[4];
-            workers := new thread[4];
+            workers := new thread?[4];
             for(t : long = 0; t < 4; t++) {
                 workers[t] = new thread("zstd" + t, 1, zstd_worker);
-                workers[t].start(new object[] { results, new long_ref(t) });
+                workers[t]!!.start(new object[] { results, new long_ref(t) });
             }
-            for(t : long = 0; t < 4; t++) { workers[t].join(); }
+            for(t : long = 0; t < 4; t++) { workers[t]!!.join(); }
             for(t : long = 0; t < 4; t++) { expect(results[t]).should_be(1); }
         }
 

@@ -405,11 +405,12 @@ class mysql_connection : db_connection {
             for(i : long = 0; i < made.parameters; i++) { read_packet(); }
             expect_eof(read_packet());
         }
-        made.columns = new my_column[columns];
+        column_list := new list<my_column>();
         if(columns > 0) {
-            for(i : long = 0; i < columns; i++) { made.columns[i] = mysql_protocol.column_of(read_packet()); }
+            for(i : long = 0; i < columns; i++) { column_list.add(mysql_protocol.column_of(read_packet())); }
             expect_eof(read_packet());
         }
+        made.columns = column_list.to_array();
         return made;
     }
 
@@ -639,12 +640,12 @@ class mysql_cursor : db_cursor {
         count : long = reader.lenenc();
         if(count < 1 || count > 4096) { throw owner.protocol_error("a result with " + count + " columns"); }
         if(reader.remaining() != 0) { throw owner.protocol_error("a column count with bytes behind it"); }
-        found := new my_column[count];
-        for(i : long = 0; i < count; i++) { found[i] = mysql_protocol.column_of(owner.read_packet()); }
+        found := new list<my_column>();
+        for(i : long = 0; i < count; i++) { found.add(mysql_protocol.column_of(owner.read_packet())); }
         eof : char[] = owner.read_packet();
         if(!mysql_protocol.is_eof(eof)) { throw owner.protocol_error("the column definitions are not followed by an end packet"); }
         // a prepared statement told its columns already; the ones of the result are the ones that count
-        columns_known = found;
+        columns_known = found.to_array();
         has_rows = true;
     }
 
@@ -701,12 +702,7 @@ class mysql_cursor : db_cursor {
 
     override def columns() : db_column[] {
         if(columns_made == null) {
-            made := new db_column[sizeof(columns_known)];
-            for(i : long = 0; i < sizeof(columns_known); i++) {
-                column : my_column = columns_known[i];
-                made[i] = db_column.of(column.name, mysql_protocol.name_of(column.type), mysql_protocol.kind_of(column));
-            }
-            columns_made = made;
+            columns_made = array_of(sizeof(columns_known), { i -> db_column.of(columns_known[i].name, mysql_protocol.name_of(columns_known[i].type), mysql_protocol.kind_of(columns_known[i])) });
         }
         return columns_made!!;
     }
@@ -735,42 +731,42 @@ class mysql_cursor : db_cursor {
 
     private def text_row(p: char[]) : db_value[] {
         count : long = sizeof(columns_known);
-        values := new db_value[count];
+        values := new list<db_value>();
         reader := new my_reader(p);
         for(i : long = 0; i < count; i++) {
             if(reader.remaining() == 0) { throw owner.protocol_error("a row with fewer values than the " + count + " columns"); }
-            if(reader.peek() == 0xFB) { reader.int8(); values[i] = db_value.nothing(); continue; }
+            if(reader.peek() == 0xFB) { reader.int8(); values.add(db_value.nothing()); continue; }
             length : long = reader.lenenc();
             if(length > reader.remaining()) { throw owner.protocol_error("a value of " + length + " bytes in a row with " + reader.remaining() + " left"); }
             at : long = reader.position();
             try {
-                values[i] = mysql_protocol.decode_text(columns_known[i], p, at, length);
+                values.add(mysql_protocol.decode_text(columns_known[i], p, at, length));
             } catch(problem: db_protocol_error) {
                 throw owner.protocol_error(problem.get_message());
             }
             reader.skip(length);
         }
         if(reader.remaining() != 0) { throw owner.protocol_error("a row with bytes left after its " + count + " values"); }
-        return values;
+        return values.to_array();
     }
 
     private def binary_row(p: char[]) : db_value[] {
         count : long = sizeof(columns_known);
-        values := new db_value[count];
+        values := new list<db_value>();
         reader := new my_reader(p);
         if(reader.int8() != 0) { throw owner.protocol_error("a binary row that does not start with 0"); }
         bitmap : char[] = reader.bytes((count + 7 + 2) / 8);
         for(i : long = 0; i < count; i++) {
             bit : long = i + 2;
-            if(((bitmap[bit / 8] >> (bit % 8)) & 1) != 0) { values[i] = db_value.nothing(); continue; }
+            if(((bitmap[bit / 8] >> (bit % 8)) & 1) != 0) { values.add(db_value.nothing()); continue; }
             try {
-                values[i] = mysql_protocol.decode_binary(columns_known[i], reader);
+                values.add(mysql_protocol.decode_binary(columns_known[i], reader));
             } catch(problem: db_protocol_error) {
                 throw owner.protocol_error(problem.get_message());
             }
         }
         if(reader.remaining() != 0) { throw owner.protocol_error("a binary row with bytes left after its " + count + " values"); }
-        return values;
+        return values.to_array();
     }
 
     override def close() {

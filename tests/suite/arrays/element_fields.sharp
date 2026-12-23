@@ -15,21 +15,21 @@ class item {
 
 tests "suite.arrays.element_fields" {
     test "a field store through an array element sets the element's field" {
-        items : item[] = new item[3];
+        items : item?[] = new item?[3];
         items[0] = new item();
-        items[0].weight = 6;
-        expect(items[0].weight).should_be(6);
+        items[0]!!.weight = 6;
+        expect(items[0]!!.weight).should_be(6);
     }
     test "field += through an array element" {
-        items : item[] = new item[3];
+        items : item?[] = new item?[3];
         items[0] = new item();
-        items[0].weight = 6;
-        items[0].weight += 2;
-        expect(items[0].weight).should_be(8);
+        items[0]!!.weight = 6;
+        items[0]!!.weight += 2;
+        expect(items[0]!!.weight).should_be(8);
     }
     test "a field store through a null element throws nullptr_exception" {
-        items : item[] = new item[3];
-        expect_throws<nullptr_exception>() { items[1].weight = 5; };
+        items : item?[] = new item?[3];
+        expect_throws<nullptr_exception>() { items[1]!!.weight = 5; };
     }
     test "a[1] = 3 stores into a number array" {
         a : double[] = new double[4];
@@ -41,20 +41,20 @@ tests "suite.arrays.element_fields" {
 
 class holder {
     list : double[] = new double[3];
-    things : item[] = new item[2];
+    things : item?[] = new item?[2];
 }
 
 def more() : double {
-    hs : holder[] = new holder[2];
+    hs : holder?[] = new holder?[2];
     hs[1] = new holder();
-    hs[1].list[2] = 9;
-    hs[1].things[0] = new item();
-    hs[1].things[0].weight = 4;
-    hs[1].things[0].name = "zed";
+    hs[1]!!.list[2] = 9;
+    hs[1]!!.things[0] = new item();
+    hs[1]!!.things[0]!!.weight = 4;
+    hs[1]!!.things[0]!!.name = "zed";
     names : string[] = new string[2];
     names[1] = new string("one");
     if(names[1] != "one") { return 0 - 1; }
-    if(hs[1].things[0].name != "zed") { return 0 - 2; }
-    if(hs[1].things[1] != null) { return 0 - 3; }
-    return hs[1].list[2] + hs[1].things[0].weight;
+    if(hs[1]!!.things[0]!!.name != "zed") { return 0 - 2; }
+    if(hs[1]!!.things[1] != null) { return 0 - 3; }
+    return hs[1]!!.list[2] + hs[1]!!.things[0]!!.weight;
 }

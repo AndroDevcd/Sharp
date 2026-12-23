@@ -57,11 +57,11 @@ excuse stored : (double)(double);
 
 /** twice, add_one, maths.triple */
 def filled_table() : (double)(double)[] {
-    table := new (double)(double)[3];
+    table := new (double)(double)?[3];
     table[0] = twice;
     table[1] = add_one;
     table[2] = maths.triple;
-    return table;
+    return require_no_nulls(table);
 }
 
 tests "suite.functions.pointers" {
@@ -240,7 +240,7 @@ tests "suite.functions.pointers" {
 
     // ---- arrays of function pointers
     test "sizeof" {
-        table := new (double)(double)[3];
+        table := new (double)(double)?[3];
         expect(sizeof(table)).should_be(3);
     }
     test "table[0] is twice" {

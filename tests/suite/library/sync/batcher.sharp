@@ -25,9 +25,9 @@ class tally {
     seen : atomic_int[] = slots(2000);
 
     static def slots(count: long) : atomic_int[] {
-        made := new atomic_int[count];
+        made := new atomic_int?[count];
         for(i : long = 0; i < count; i++) { made[i] = new atomic_int(); }
-        return made;
+        return require_no_nulls(made);
     }
 }
 

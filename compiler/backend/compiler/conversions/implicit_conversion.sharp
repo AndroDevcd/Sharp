@@ -213,6 +213,10 @@ def conversion_of_reference(session: analysis_session, from: resolved_type, to: 
     }
     if(from.kind == RT_OBJECT) { return refused(from, to, WHY_NEEDS_CAST); }
 
+    // `node?[]` and `node[]` are not each other: whether the ITEMS may be null is part of the array's type -
+    // a `node[]` holder would meet the nulls one writes through the other
+    if(from.is_array == 1 && from.has_nullable_items != to.has_nullable_items) { return refused(from, to, WHY_UNRELATED); }
+
     if(from.kind == RT_FUNCTION || to.kind == RT_FUNCTION) {
         // function types are compared exactly: same parameters, same result
         if(from.kind == to.kind && same_resolved_type(from, to)) { return session.nothing_to_do; }

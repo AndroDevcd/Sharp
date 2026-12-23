@@ -31,8 +31,7 @@ tests "suite.library.object_identity" {
     }
 
     test "in a loop run often enough to be compiled to machine code" {
-        kept := new holder[64];
-        for(i : long = 0; i < 64; i++) { kept[i] = new holder(); }
+        kept := array_of(64, { i -> new holder() });
         differ : long = 0;
         for(round : long = 0; round < 20000; round++) {
             at : long = round % 64;

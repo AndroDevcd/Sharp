@@ -63,9 +63,9 @@ def spawn(g: wait_group, block: ()()) {
 }
 
 /**
- * A lambda sees the variables of its function by reference, and a loop body does not make a new set of
- * variables per round: lambdas made in one loop all see the LAST value of a variable declared inside it.
- * So whatever a task needs per round goes through the parameters of a function like these.
+ * A lambda sees the variables of its function by reference. A variable declared inside a loop body is new in
+ * every round, so each lambda sees its own; a variable declared outside the loop is shared by all of them.
+ * These tests hand per-round values over through the parameters of a function like these.
  */
 def hold_key(m: keyed_mutex, g: wait_group, s: state, key: string) {
     spawn(g, { ->
@@ -286,7 +286,7 @@ tests "suite.library.sync.locks" {
         test "plain threads: 3 writers and 5 readers, exclusion holds and every write counts" {
             l := new rw_lock();
             s := new state();
-            threads := new thread[8];
+            threads := new thread?[8];
             for(w : double = 0; w < 3; w++) {
                 threads[w] = new thread("writer", { args: object[] -> (int)
                     for(i : double = 0; i < 100; i++) {
@@ -309,8 +309,8 @@ tests "suite.library.sync.locks" {
                     return 0;
                 });
             }
-            for(i : double = 0; i < 8; i++) { threads[i].start(); }
-            for(i : double = 0; i < 8; i++) { threads[i].join(); }
+            for(i : double = 0; i < 8; i++) { threads[i]!!.start(); }
+            for(i : double = 0; i < 8; i++) { threads[i]!!.join(); }
             expect(s.wrong.read()).should_be(0);
             expect(s.value_a.read()).should_be(300);
         }
@@ -388,15 +388,15 @@ tests "suite.library.sync.locks" {
         test "8 plain threads call run at once: the code runs once" {
             o := new once();
             s := new state();
-            threads := new thread[8];
+            threads := new thread?[8];
             for(i : double = 0; i < 8; i++) {
                 threads[i] = new thread("caller", { args: object[] -> (int)
                     o.run({ -> delay(10); s.ran.increment(); });
                     return 0;
                 });
-                threads[i].start();
+                threads[i]!!.start();
             }
-            for(i : double = 0; i < 8; i++) { threads[i].join(); }
+            for(i : double = 0; i < 8; i++) { threads[i]!!.join(); }
             expect(s.ran.read()).should_be(1);
         }
 
@@ -680,25 +680,25 @@ tests "suite.library.sync.locks" {
 
         test "plain threads: 6 threads add to 3 keys, nothing is lost" {
             m := new keyed_mutex();
-            counts := new plain_number[3];
+            counts := new plain_number?[3];
             for(i : double = 0; i < 3; i++) { counts[i] = new plain_number(); }
-            threads := new thread[6];
+            threads := new thread?[6];
             for(t : double = 0; t < 6; t++) {
                 threads[t] = new thread("adder", { args: object[] -> (int)
                     for(i : double = 0; i < 300; i++) {
                         k := i % 3;
                         m.acquire("k" + k);
-                        counts[k].value = counts[k].value + 1;
+                        counts[k]!!.value = counts[k]!!.value + 1;
                         m.release("k" + k);
                     }
                     return 0;
                 });
-                threads[t].start();
+                threads[t]!!.start();
             }
-            for(t : double = 0; t < 6; t++) { threads[t].join(); }
-            expect(counts[0].value).should_be(600);
-            expect(counts[1].value).should_be(600);
-            expect(counts[2].value).should_be(600);
+            for(t : double = 0; t < 6; t++) { threads[t]!!.join(); }
+            expect(counts[0]!!.value).should_be(600);
+            expect(counts[1]!!.value).should_be(600);
+            expect(counts[2]!!.value).should_be(600);
             expect(m.key_count()).should_be(0);
         }
     }

@@ -157,8 +157,7 @@ class number_list_of_modules {
 
 /** sort modules by their keys (insertion sort: there are a few dozen at most; stable) */
 def sort_modules(modules: list<sharp_module>, keys: number_list_of_modules) {
-    items := new sharp_module[keys.count];
-    for(i : long = 0; i < keys.count; i++) { items[i] = modules.at(i); }
+    items := array_of(keys.count, { i -> modules.at(i) });
     for(i : long = 1; i < keys.count; i++) {
         key : long = keys.keys[i];
         item := items[i];
@@ -177,8 +176,7 @@ def sort_modules(modules: list<sharp_module>, keys: number_list_of_modules) {
 
 /** sort files by their keys (insertion sort, stable; files are a few hundred) */
 def sort_files(files: list<sharp_file>, keys: number_list_of_modules) {
-    items := new sharp_file[keys.count];
-    for(i : long = 0; i < keys.count; i++) { items[i] = files.at(i); }
+    items := array_of(keys.count, { i -> files.at(i) });
     for(i : long = 1; i < keys.count; i++) {
         key : long = keys.keys[i];
         item := items[i];
@@ -202,9 +200,8 @@ def sort_files(files: list<sharp_file>, keys: number_list_of_modules) {
 def sort_classes(list_of: list<class_layout>) {
     count : long = list_of.size();
     if(count < 2) { return; }
-    items := new class_layout[count];
-    scratch := new class_layout[count];
-    for(i : long = 0; i < count; i++) { items[i] = list_of.at(i); }
+    items := array_of(count, { i -> list_of.at(i) });
+    scratch := array_of(count, { i -> list_of.at(i) });
     merge_classes(items, scratch, 0, count);
     list_of.clear();
     for(i : long = 0; i < count; i++) { list_of.add(items[i]); }
@@ -240,9 +237,8 @@ def class_after(a: class_layout, b: class_layout) : long {
 def sort_functions(list_of: list<function_layout>) {
     count : long = list_of.size();
     if(count < 2) { return; }
-    items := new function_layout[count];
-    scratch := new function_layout[count];
-    for(i : long = 0; i < count; i++) { items[i] = list_of.at(i); }
+    items := array_of(count, { i -> list_of.at(i) });
+    scratch := array_of(count, { i -> list_of.at(i) });
     merge_functions(items, scratch, 0, count);
     list_of.clear();
     for(i : long = 0; i < count; i++) { list_of.add(items[i]); }

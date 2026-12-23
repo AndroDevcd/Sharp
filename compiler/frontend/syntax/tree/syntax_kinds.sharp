@@ -65,7 +65,7 @@ const N_OBFUSCATE_ELEMENT : long = 40; // children: N_LITERAL, or type [N_PARAME
 
 // ---- types -----------------------------------------------------------------
 const N_TYPE            : long = 50;  // a type as written.  children: N_TYPE_NAME | N_NATIVE_TYPE | N_FUNCTION_TYPE,
-                                        //                               [N_ARRAY_SUFFIX] [N_NULLABLE] [N_NULLABLE]
+                                        //                               [N_NULLABLE_ITEMS] [N_ARRAY_SUFFIX] [N_NULLABLE] [N_NULLABLE]
 const N_TYPE_NAME       : long = 51;  // std.x#list<int>.node   children: [N_MODULE_PATH] N_TYPE_PART...
 const N_MODULE_PATH     : long = 52;  // std.x  before the #    children: N_NAME...
 const N_TYPE_PART       : long = 53;  // list<int>              token: the name. children: types (the generic arguments)...
@@ -73,6 +73,7 @@ const N_NATIVE_TYPE     : long = 54;  // decimal, int, object    token: the keyw
 const N_FUNCTION_TYPE   : long = 55;  // (int, a: string)(decimal)  children: N_PARAMETERS N_RETURN_TYPE
 const N_ARRAY_SUFFIX    : long = 56;  // []
 const N_NULLABLE        : long = 57;  // ?
+const N_NULLABLE_ITEMS  : long = 58;  // the `?` of `person?[]`: written BEFORE the `[]`, the items may be null and the array may not
 
 // ---- statements ------------------------------------------------------------
 const N_BLOCK           : long = 60;  // { ... }           children: statements...
@@ -230,6 +231,7 @@ def node_kind_name(kind: long) : string {
     if(kind == N_FUNCTION_TYPE) { return "function_type"; }
     if(kind == N_ARRAY_SUFFIX) { return "array_suffix"; }
     if(kind == N_NULLABLE) { return "nullable"; }
+    if(kind == N_NULLABLE_ITEMS) { return "nullable_items"; }
     if(kind == N_BLOCK) { return "block"; }
     if(kind == N_RETURN) { return "return"; }
     if(kind == N_IF) { return "if"; }

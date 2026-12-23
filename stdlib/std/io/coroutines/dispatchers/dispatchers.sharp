@@ -1,6 +1,6 @@
 mod std.io.coroutines;
 
-import ( std.io, std.di )
+import ( std.io, std.di, std.system )
 
 /**
  * dispatchers - the ready made coroutine dispatchers.
@@ -33,6 +33,7 @@ class dispatchers {
     private static loose : unconfined_dispatcher?;
     private static timer_thread : thread_dispatcher?;
     private static wanted_parallelism : long = 0;
+    private static wanted_cpus : list<long>? = null;
     private static io_pool : pool_dispatcher?;
 
     /**
@@ -48,10 +49,16 @@ class dispatchers {
 
     /** the default pool as its own class, for get_parallelism() and is_started() */
     static def shared_pool() : pool_dispatcher {
+        // (made once and never replaced: read without the lock after that, every top level launch comes here)
+        made := pool;
+        if(made != null) { return made!!; }
+
         result : pool_dispatcher? = null;
         lock(guard) {
             if(pool == null) {
-                pool = new pool_dispatcher(wanted_parallelism);
+                created := new pool_dispatcher(wanted_parallelism);
+                if(wanted_cpus != null) { created.set_cpus(wanted_cpus!!); }
+                pool = created;
             }
             result = pool;
         }
@@ -79,6 +86,40 @@ class dispatchers {
 
         if(existing != null) {
             return existing!!.set_parallelism(threads);
+        }
+        return true;
+    }
+
+    /**
+     * Keep the worker threads of the default pool on these CPUs (numbered from 0): dispatchers.set_cpus(0, 1, 2, 3)
+     * or dispatchers.set_cpus({ 0, 1, 2, 3 }). Call it before the first coroutine is started on the pool, as
+     * set_parallelism(); afterwards it has no effect. See std.system#cpus for the whole program or one thread.
+     * @return true when the numbers were taken, false when the pool is running already or the system cannot pin
+     */
+    static def set_cpus(numbers: long...) : bool {
+        return set_cpus(list_of(numbers));
+    }
+
+    static def set_cpus(numbers: int[]) : bool {
+        converted := new list<long>();
+        foreach(n in numbers) { converted.add(n); }
+        return set_cpus(converted);
+    }
+
+    static def set_cpus(numbers: list<long>) : bool {
+        cpus.check_thread_numbers(numbers);
+
+        existing : pool_dispatcher? = null;
+        lock(guard) {
+            if(pool == null) {
+                wanted_cpus = numbers;
+            } else {
+                existing = pool;
+            }
+        }
+
+        if(existing != null) {
+            return existing!!.set_cpus(numbers);
         }
         return true;
     }

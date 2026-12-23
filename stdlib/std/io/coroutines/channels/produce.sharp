@@ -7,13 +7,13 @@ import ( std.io.coroutines )
  * end of that channel.
  *
  * USAGE
- *     squares := produce<int>.start({ out: send_channel<int> ->
+ *     squares := produce<long_ref>.start({ out: send_channel<long_ref> ->
  *         for(i : long = 1; i <= 5; i++) { out.send(i * i); }
  *     });                                              // the channel is closed when the block returns
  *
- *     squares.for_each({ n: int -> println("$n"); });  // 1 4 9 16 25
+ *     squares.for_each({ n: long_ref -> println("$n"); });  // 1 4 9 16 25
  *
- *     // with a buffer and a state object (THE CLOSURE RULE: no captured locals)
+ *     // with a buffer and a state object (the block may also use captured locals)
  *     lines := produce<string>.start(64, file, { out: send_channel<string>, s: object ->
  *         f := s as text_source;
  *         while(f.has_more()) { out.send(f.next_line()); }
@@ -27,8 +27,8 @@ import ( std.io.coroutines )
  * producer's job and with it the parent scope, as for launch.
  *
  * The language has no generic functions, so `produce` is a class whose static
- * functions do the work; write the element type once: produce<int>.start(...).
- * `t` must be an object type.
+ * functions do the work; write the element type once: produce<long_ref>.start(...).
+ * `t` must be an object type (long_ref, int_ref, string, a class), not int.
  *
  * Kotlin equivalent: produce { send(x) }.
  *

@@ -117,7 +117,10 @@ def converted(g: generator, value: long, how: conversion, at: bound_expression) 
         if(how.inner != null) { inner = converted(g, value, how.inner!!, at); }
         if(how.function!!.makes_a_string() == 1) {
             // a text literal is a new string already (`newstring`): there is nothing to copy
-            if(at.kind == BX_CONVERSION && (at as bound_conversion).operand.literal == LIT_TEXT) { return inner; }
+            if(at.kind == BX_CONVERSION && (at as bound_conversion).operand.literal == LIT_TEXT) {
+                share_empty_text(g, inner, (at as bound_conversion).operand);
+                return inner;
+            }
             text : long = g.b.temp(SLOT_REF);
             given := new number_list();
             given.add(inner);
@@ -136,6 +139,29 @@ def converted(g: generator, value: long, how: conversion, at: bound_expression) 
     }
     g.stop("a conversion analysis could not decide", at.unit, at.node);
     return value;
+}
+
+/**
+ * The literal "" made a `string` is the ONE shared empty string, not a new string every time the line runs (16 bytes
+ * for `names[i] = ""`, for the default `label: string = ""` of every call that leaves it out ...), as an unset string
+ * field is (setup.sharp). Nothing can be written into a string with no bytes - not as a `char[]` either - and the
+ * program never changes a string; a program that locks on or compares by identity two `""` should make one with
+ * `new string()`. A longer literal stays a new string: it can be taken as an `char[]` and written into.
+ *
+ * @param slot     the slot the literal's `text` instruction put it in (the last one that does)
+ * @param literal  the literal expression
+ */
+def share_empty_text(g: generator, slot: long, literal: bound_expression) {
+    if(literal.constant == null || literal.constant!!.kind != CONST_TEXT || literal.constant!!.text == null) { return; }
+    if(literal.constant!!.text!!.size() != 0) { return; }
+    all := g.b.code.instructions;
+    for(i : long = all.size() - 1; i >= 0 && i >= all.size() - 8; i--) {
+        made := all.at(i);
+        if(made.kind == IR_TEXT && made.target == slot) {
+            made.detail = TEXT_SHARED;
+            return;
+        }
+    }
 }
 
 /**

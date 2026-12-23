@@ -48,7 +48,7 @@ void op_fiber_start(Int interrupt) {
         // start_fiber.
         Int fiberId;
         try {
-            std::lock_guard<recursive_mutex> keepFiberAlive(task_mutex);
+            std::lock_guard<spinning_mutex> keepFiberAlive(task_mutex);
             fib = create_task(fiberName, &vm.methods[mainFunc % vm.mf.methods], fibObj, fibArgs, binder);
             fiberId = fib->id;
         } catch(vm_exception &e) {

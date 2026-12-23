@@ -77,8 +77,12 @@ void fiber::growFrame() {
     
 }
 
-void init_struct(fiber *fib) {
-    fib = new (fib)fiber();
+/**
+ * Every field of a fiber that says WHERE IT IS IN ITS LIFE, set to what a new fiber has: not the buffers (stack, frames,
+ * registers, the list of held locks), which a new fiber allocates and a recycled one keeps. One list for both, so a
+ * field added to the fiber is reset for both or for none. (`isReused` is not here: see recycle_fiber.)
+ */
+static void reset_life(fiber *fib) {
     fib->main = nullptr;
     fib->pc = 0;
     fib->id = -1;
@@ -92,17 +96,12 @@ void init_struct(fiber *fib) {
     fib->boundThread = NULL;
     fib->exceptionObject.o = NULL;
     fib->fiberObject.o = NULL;
-    fib->stack = NULL;
-    fib->registers = NULL;
-    fib->frames = NULL;
     fib->f_lock = NULL;
     fib->calls = 0;
     fib->callFramePtr = -1;
     fib->rebuildDepth = 0;
     fib->rebuilding = false;
-    fib->held = NULL;
     fib->heldCount = 0;
-    fib->heldCapacity = 0;
     fib->timed = NULL;
     fib->current = NULL;
     fib->ptr = NULL;
@@ -112,18 +111,41 @@ void init_struct(fiber *fib) {
     fib->lockWaiting = false;
     fib->timerArmed = -1;
     fib->stackLimit = virtualStackSize;
+    fib->fp = &fib->stack[vm.mf.threadLocals];
+    fib->sp = (&fib->stack[vm.mf.threadLocals]) - 1;
+}
+
+/** the number of stack slots a new fiber starts with */
+static uInt initial_stack_size() {
+    if(virtualStackSize < INITIAL_STACK_SIZE) {
+        return virtualStackSize;
+    }
+    else if((vm.mf.threadLocals + 50) < INITIAL_STACK_SIZE) {
+        return INITIAL_STACK_SIZE;
+    }
+    return vm.mf.threadLocals + INITIAL_STACK_SIZE;
+}
+
+/** the number of call frames a new fiber starts with */
+static uInt initial_frame_size() {
+    if(virtualStackSize - vm.mf.threadLocals < INITIAL_FRAME_SIZE) {
+        return virtualStackSize - vm.mf.threadLocals;
+    }
+    return INITIAL_FRAME_SIZE;
+}
+
+void init_struct(fiber *fib) {
+    fib = new (fib)fiber();
+    fib->stack = NULL;
+    fib->registers = NULL;
+    fib->frames = NULL;
+    fib->held = NULL;
+    fib->heldCapacity = 0;
+    fib->isReused = false;
     fib->registers = malloc_mem<vm_cell>(REGISTER_SIZE * sizeof(vm_cell));
     // (fib->mut was made by `new (fib) fiber()` at the top, with the other members: it is not made a second time)
 
-    if(virtualStackSize < INITIAL_STACK_SIZE) {
-        fib->stackSize = virtualStackSize;
-    }
-    else if((vm.mf.threadLocals + 50) < INITIAL_STACK_SIZE) {
-        fib->stackSize = INITIAL_STACK_SIZE;
-    }
-    else {
-        fib->stackSize = vm.mf.threadLocals + INITIAL_STACK_SIZE;
-    }
+    fib->stackSize = initial_stack_size();
 
     // a new stack is all zero: every slot's reference null and its number 0, which is what
     // init_struct(stack_item*) sets one slot at a time (and what growStack gives the slots it
@@ -131,17 +153,139 @@ void init_struct(fiber *fib) {
     fib->stack = calloc_mem<stack_item>(fib->stackSize, sizeof(stack_item));
     fib->growAt = fib->stack + fib->stackSize - 1;
     TC(fib->slotTags = (unsigned char*)calloc(fib->stackSize, 1); memset(fib->regTags, 0, sizeof(fib->regTags));)
-    if(virtualStackSize - vm.mf.threadLocals < INITIAL_FRAME_SIZE) {
-        fib->frameSize = virtualStackSize - vm.mf.threadLocals;
-    }
-    else {
-        fib->frameSize = INITIAL_FRAME_SIZE;
-    }
+    fib->frameSize = initial_frame_size();
 
     fib->frames = malloc_mem<frame>(fib->frameSize * sizeof(frame));
     fib->frameLimit = virtualStackSize - vm.mf.threadLocals;
-    fib->fp = &fib->stack[vm.mf.threadLocals];
-    fib->sp = (&fib->stack[vm.mf.threadLocals]) - 1;
+    reset_life(fib);        // (after the buffers: it puts fp and sp into the stack)
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE POOL OF FINISHED FIBERS
+//
+// A fiber that has ended is not freed at once: its struct and its buffers (stack, frames, registers) wait here and
+// the next fiber that is made takes one instead of allocating four blocks and clearing a stack. The pool is limited
+// by BYTES, not by a number: a fiber that recursed deeply owns a stack many times the size of a new one. A fiber that
+// does not fit is freed as before. Pooled fibers are not counted as managed memory (release_bytes) - the memory limit
+// and gc.memory_in_use() do not see a pool that is only waiting - and are counted again when one is handed out.
+// ---------------------------------------------------------------------------------------------
+
+static std::mutex poolMutex;
+static std::vector<fiber*> poolFibers;
+static size_t poolBytes = 0;                           // what the fibers in poolFibers own, held lists included
+static const size_t FIBER_POOL_MAX_BYTES = 16 * 1024 * 1024;
+
+/** what the fiber owns and the memory counters know about (free() gives exactly these back) */
+static size_t counted_bytes(const fiber *fib) {
+    return sizeof(fiber) + sizeof(stack_item) * fib->stackSize + sizeof(vm_cell) * REGISTER_SIZE + sizeof(frame) * fib->frameSize;
+}
+
+static size_t owned_bytes(const fiber *fib) {
+    return counted_bytes(fib) + sizeof(held_lock) * fib->heldCapacity;
+}
+
+/**
+ * A stack or a list of frames that grew to more than this many times the size a new fiber starts with is not kept:
+ * it is replaced by a new one of the starting size. A fiber that recursed once would otherwise hand its big stack to
+ * the next, unrelated fiber, which clears all of it and holds it for as long as it lives, and use up the pool alone.
+ * (A stack grows by at least 512 slots, so one that grew at all is over this.)
+ */
+static const uInt KEPT_SIZE_TIMES = 2;
+
+bool recycle_fiber(fiber *fib) {
+    uInt startStack = initial_stack_size();
+    uInt startFrames = initial_frame_size();
+    bool newStack = fib->stackSize > KEPT_SIZE_TIMES * startStack;
+    bool newFrames = fib->frameSize > KEPT_SIZE_TIMES * startFrames;
+
+    // what it will own when it is in the pool
+    size_t owned = sizeof(fiber) + sizeof(vm_cell) * REGISTER_SIZE + sizeof(held_lock) * fib->heldCapacity
+                 + sizeof(stack_item) * (newStack ? startStack : fib->stackSize)
+                 + sizeof(frame) * (newFrames ? startFrames : fib->frameSize);
+    {
+        std::lock_guard<std::mutex> hold(poolMutex);
+        if(poolBytes + owned > FIBER_POOL_MAX_BYTES) return false;
+        poolBytes += owned;                            // (room is taken before the clean up: nobody else can fill it)
+    }
+
+    // what free() does for what is NOT kept
+    release_all_mutexes(fib);
+    timings_fiber_gone(fib);
+    copy_object(&fib->fiberObject, (sharp_object*)nullptr);
+    copy_object(&fib->exceptionObject, (sharp_object*)nullptr);
+    fib->name.clear();
+    release_bytes(counted_bytes(fib));                 // (the sizes it had: they are what was counted)
+
+    bool lost = false;
+    if(newStack) {
+        std::free(fib->stack);
+        fib->stackSize = startStack;
+        fib->stack = (stack_item*) std::calloc(startStack, sizeof(stack_item));      // (all zero, as a new stack)
+        fib->growAt = fib->stack == nullptr ? nullptr : fib->stack + fib->stackSize - 1;
+        TC(std::free(fib->slotTags); fib->slotTags = (unsigned char*) std::calloc(startStack, 1);)
+        if(fib->stack == nullptr) lost = true;
+    } else {
+        // a stack is all zero when it is new (the collector reads its slots as roots: nothing stale may stay in one)
+        memset(fib->stack, 0, sizeof(stack_item) * fib->stackSize);
+        TC(memset(fib->slotTags, 0, fib->stackSize);)
+    }
+    TC(memset(fib->regTags, 0, sizeof(fib->regTags));)
+
+    if(newFrames) {
+        std::free(fib->frames);
+        fib->frameSize = startFrames;
+        fib->frames = (frame*) std::malloc(sizeof(frame) * startFrames);
+        if(fib->frames == nullptr) lost = true;
+    }
+
+    if(lost) {
+        // no memory for the new buffer: nothing is left worth keeping
+        {
+            std::lock_guard<std::mutex> hold(poolMutex);
+            poolBytes -= owned;
+        }
+        if(fib->held != NULL) std::free(fib->held);
+        std::free(fib->stack);
+        std::free(fib->registers);
+        std::free(fib->frames);
+        TC(std::free(fib->slotTags);)
+        fib->~fiber();
+        std::free(fib);
+        return true;
+    }
+
+    std::lock_guard<std::mutex> hold(poolMutex);
+    poolFibers.push_back(fib);
+    return true;
+}
+
+fiber *take_recycled_fiber() {
+    fiber *fib = nullptr;
+    {
+        std::lock_guard<std::mutex> hold(poolMutex);
+        if(poolFibers.empty()) return nullptr;
+        fib = poolFibers.back();
+        poolFibers.pop_back();
+        poolBytes -= owned_bytes(fib);
+    }
+
+    try {
+        reserve_bytes(counted_bytes(fib), true);
+    } catch(vm_exception &e) {
+        // no room for it any more: it goes the way of a fiber that did not fit
+        if(fib->held != NULL) std::free(fib->held);
+        std::free(fib->stack);
+        std::free(fib->registers);
+        std::free(fib->frames);
+        TC(std::free(fib->slotTags);)
+        fib->~fiber();
+        std::free(fib);
+        throw;
+    }
+
+    reset_life(fib);
+    fib->isReused = true;                              // for good: DEBUGGING ONLY, see fiber.h
+    return fib;
 }
 
 void fiber::growStack(Int requiredSize) {

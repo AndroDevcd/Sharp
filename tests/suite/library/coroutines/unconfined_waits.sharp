@@ -1,0 +1,48 @@
+mod suite.library.coroutines.unconfined_waits;
+
+import (
+    std.testing,
+    std.io.coroutines,
+    std.io.coroutines.channels,
+    std.io
+)
+
+/**
+ * Unconfined coroutines have no thread of their own: the thread that waits for them (join_all) runs them all, so the
+ * coroutine that wakes the waiting fiber and the waiting fiber are fibers of ONE thread. The waiter handshake
+ * (std.io.fiber#waiter) must let the other fiber run while it waits for the first to finish waking it; when it only
+ * gave the CPU to other THREADS, the program hung about once in three runs of this size.
+ *
+ * It needs this many fibers: the hang is a time slice that ends in a narrow place, and a hundred thousand sleeping
+ * fibers make a few hundred thousand of them. A run that hangs ends as the test timeout, not as a failed expectation.
+ */
+
+/** start `count` unconfined coroutines that sleep a little, join them all, and say how many finished */
+def finished_after_sleeping(count: long) : long {
+    hits := new atomic_int();
+    jobs := new list<job>();
+    for(i : long = 0; i < count; i++) {
+        jobs.add(launch_on(dispatchers.unconfined(), { -> delay(100); hits.increment(); }));
+    }
+    join_all(jobs);
+    return hits.read();
+}
+
+tests "suite.library.coroutines.unconfined_waits" {
+    test "100,000 unconfined coroutines that sleep all finish and are all joined, round after round" {
+        for(round : long = 0; round < 3; round++) {
+            expect(finished_after_sleeping(100000)).named("round " + round).should_be(100000);
+        }
+    }
+    test "unconfined coroutines that wait on a channel are all woken" {
+        gate := new channel<long_ref>(0);
+        hits := new atomic_int();
+        jobs := new list<job>();
+        for(i : long = 0; i < 2000; i++) {
+            jobs.add(launch_on(dispatchers.unconfined(), { -> gate.receive(); hits.increment(); }));
+        }
+        for(i : long = 0; i < 2000; i++) { gate.send(new long_ref(i)); }
+        join_all(jobs);
+        expect(hits.read()).should_be(2000);
+    }
+}

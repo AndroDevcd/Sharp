@@ -1,0 +1,72 @@
+mod suite.classes.constructor_defaults;
+
+import ( std.testing )
+
+/**
+ * A constructor whose parameters ALL have defaults can be called with no arguments, so `new x()` runs it
+ * with its defaults (as in Kotlin, C#, Python and C++). Where no constructor without parameters is written
+ * it takes that place: the compiler adds no empty one beside it. The default values of the FIELDS are
+ * applied by every constructor, as always.
+ *
+ *      class counter { n : long = 5; counter(start: long = 10) { n = start; } }
+ *      new counter().n         10, not 5
+ *
+ * Two such constructors make `new x()` ambiguous: a compile error (compiler/tests/backend/fail/constructor_defaults.sharp).
+ */
+
+class counter { n : long = 5; counter(start: long = 10) { n = start; } }
+
+class pair { a : long = 1; b : long = 2; c : long = 3; pair(x: long = 40) { a = x; } }
+
+class written { n : long = 5; written() { n = 1; } written(start: long = 10) { n = start; } }
+
+class needs_one { n : long = 5; needs_one(x: long, y: long = 2) { n = x + y; } }
+
+class two_defaults { n : long = 5; two_defaults(a: long = 1, b: long = 2) { n = a + b; } }
+
+class plain { n : long = 5; }
+
+class animal { name : string = "none"; animal(called: string = "animal") { name = called; } }
+class dog base animal { dog() { } }
+class cat base animal { cat(called: string) -> base(called) { } }
+
+class either { text : string = ""; number : long = 0; either(t: string = "hi") { text = t; } either(n: long = 10) { number = n; } }
+
+tests "suite.classes.constructor_defaults" {
+
+    test "new x() runs the constructor whose parameters all have defaults" {
+        expect(new counter().n).named("the default of the parameter").should_be(10);
+        expect(new counter(3).n).named("a value given").should_be(3);
+        expect(new two_defaults().n).named("two defaults").should_be(3);
+        expect(new two_defaults(5).n).named("one of two given").should_be(7);
+        expect(new two_defaults(5, 6).n).named("both given").should_be(11);
+    }
+
+    test "the default values of the fields still apply" {
+        made := new pair();
+        expect(made.a).named("set by the constructor").should_be(40);
+        expect(made.b).named("a field the constructor leaves alone").should_be(2);
+        expect(made.c).named("another one").should_be(3);
+        expect(new plain().n).named("a class with no constructor at all").should_be(5);
+    }
+
+    test "a constructor written without parameters wins over one with defaults" {
+        expect(new written().n).named("no arguments: the written one").should_be(1);
+        expect(new written(7).n).named("an argument: the other").should_be(7);
+    }
+
+    test "a constructor with a required parameter is not called with no arguments" {
+        expect(new needs_one(1).n).named("the required value and a default").should_be(3);
+        expect(new needs_one(1, 5).n).named("both given").should_be(6);
+    }
+
+    test "a class that leaves out -> base(...) gets the default constructor of the class above" {
+        expect(new dog().name).named("the base default").should_be("animal");
+        expect(new cat("tom").name).named("a written base call is as it was").should_be("tom");
+    }
+
+    test "two constructors with defaults are each reached by an argument" {
+        expect(new either("x").text).named("a string").should_be("x");
+        expect(new either(5).number).named("a number").should_be(5);
+    }
+}

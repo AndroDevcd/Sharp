@@ -127,6 +127,8 @@ void release_bytes(size_t bytes) {
 // 20,000 of them walked that list tens of thousands of times.
 // ---------------------------------------------------------------------------------
 
+static std::atomic<uInt> lockTableEpoch { 0 };     // changes whenever locks leave the table (find_mutex, below)
+
 fib_mutex* get_mutex(sharp_object *o) {
     if(!o->has_lock()) return nullptr;      // never locked: nothing to look for
     auto found = gc.f_locks.find(o);
@@ -142,11 +144,16 @@ fib_mutex* get_mutex(sharp_object *o) {
  */
 void forget_locks_of_dead_objects(bool (*alive)(sharp_object *o)) {
     guard_mutex(gc_lock)
+    bool removed = false;
     for(auto entry = gc.f_locks.begin(); entry != gc.f_locks.end(); ) {
         if(alive(entry->first)) { ++entry; continue; }
         delete entry->second;
         entry = gc.f_locks.erase(entry);
+        removed = true;
     }
+
+    // the threads' remembered locks (find_mutex) may be among those that went
+    if(removed) lockTableEpoch.fetch_add(1, std::memory_order_release);
 }
 
 fib_mutex* create_mutex(sharp_object *o) {
@@ -163,6 +170,46 @@ fib_mutex* create_mutex(sharp_object *o) {
         gc.f_locks[o] = mut;
         return mut;
     }
+}
+
+/*
+ * THE LOCK OF AN OBJECT WITHOUT THE LOCK OF THE TABLE. Every lock(x) block looks up the lock of x, and the table is
+ * guarded by gc_lock: a mutex taken and given back, and a hash lookup, for each block of each thread - a coroutine
+ * locks its own job a few times, and four threads locking one object queued up behind the table instead of behind
+ * the lock.
+ *
+ * Each thread therefore remembers the locks it found last (lockCache: the object, and its lock). An entry is right
+ * for as long as the table is not cleaned: a lock is only ever removed by forget_locks_of_dead_objects, with every
+ * thread stopped, and only for an object that died; when it removes any, lockTableEpoch changes and every thread
+ * throws its entries away at its next lock. (An object a thread uses is alive, so its lock is not among them; an
+ * entry of a dead object cannot match a new object at the same address, because the entry is gone first.)
+ */
+#define LOCK_CACHE_SLOTS 64     // a power of two
+
+struct cached_lock {
+    sharp_object *o;
+    fib_mutex *mut;
+};
+
+static thread_local cached_lock lockCache[LOCK_CACHE_SLOTS];
+static thread_local uInt lockCacheEpoch = 0;
+
+fib_mutex* find_mutex(sharp_object *o) {
+    uInt epoch = lockTableEpoch.load(std::memory_order_acquire);
+    if(lockCacheEpoch != epoch) {
+        for(cached_lock &entry : lockCache) entry.o = nullptr;
+        lockCacheEpoch = epoch;
+    }
+
+    cached_lock &slot = lockCache[((uintptr_t) o >> 4) & (LOCK_CACHE_SLOTS - 1)];
+    if(slot.o == o) return slot.mut;
+
+    fib_mutex *mut = create_mutex(o);
+    if(lockTableEpoch.load(std::memory_order_acquire) == epoch) {   // (the table was not cleaned meanwhile)
+        slot.o = o;
+        slot.mut = mut;
+    }
+    return mut;
 }
 
 /**

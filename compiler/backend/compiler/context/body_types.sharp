@@ -50,7 +50,7 @@ import (
 /** step 1: the written type of an N_TYPE node in a body, with its names looked up; made once per node */
 def written_type_at(context: analysis_context, type_node: long) : sharp_type {
     file : sharp_file = context.file;
-    if(file.body_types == null) { file.body_types = new sharp_type[context.tree.count]; }
+    if(file.body_types == null) { file.body_types = new sharp_type?[context.tree.count]; }
     known := file.body_types!![type_node];
     if(known != null) { return known!!; }
 
@@ -143,6 +143,7 @@ def local_alias_type_at(context: analysis_context, type_node: long) : resolved_t
     type : resolved_type = found!!;
     is_array : long = tree.child_of_kind(type_node, N_ARRAY_SUFFIX) >= 0;
     is_nullable : long = tree.child_of_kind(type_node, N_NULLABLE) >= 0;
-    if(is_array == 0 && is_nullable == 0) { return type; }
-    return type.with_marks(is_array == 1 || type.is_array == 1, is_nullable == 1 || type.is_nullable == 1, type.has_nullable_items);
+    items_nullable : long = tree.child_of_kind(type_node, N_NULLABLE_ITEMS) >= 0;
+    if(is_array == 0 && is_nullable == 0 && items_nullable == 0) { return type; }
+    return type.with_marks(is_array == 1 || type.is_array == 1, is_nullable == 1 || type.is_nullable == 1, type.has_nullable_items == 1 || items_nullable == 1);
 }

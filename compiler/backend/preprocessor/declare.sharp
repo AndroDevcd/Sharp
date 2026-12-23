@@ -54,7 +54,7 @@ def pre_process(units: list<source_unit>, problems: list<diagnostic>, collects_t
 
     for(i : long = 0; i < units.size(); i++) {
         unit := units.at(i);
-        if(!unit.is_good()) { continue; }       // a file with syntax errors has no tree to trust
+        if(!unit.has_a_tree_to_use()) { continue; }       // a file with syntax errors has no tree to trust (but for the editor's check: source_unit.sharp)
 
         module := prog.module_named(module_name_of(unit));
         module.units.add(unit);
@@ -651,6 +651,7 @@ def make_type(unit: source_unit, node: long) : sharp_type {
 
     type : sharp_type? = null;
     nullable_marks : long = 0;
+    nullable_items : long = 0;
     is_array : long = 0;
 
     child : long = tree.first_child!![node];
@@ -668,6 +669,8 @@ def make_type(unit: source_unit, node: long) : sharp_type {
             is_array = 1;
         } else if(kind == N_NULLABLE) {
             nullable_marks++;
+        } else if(kind == N_NULLABLE_ITEMS) {
+            nullable_items = 1;
         }
         child = tree.next_sibling!![child];
     }
@@ -677,7 +680,7 @@ def make_type(unit: source_unit, node: long) : sharp_type {
     }
     type!!.is_array = is_array as int;
     type!!.is_nullable = nullable_marks >= 1;
-    type!!.has_nullable_items = nullable_marks >= 2;
+    type!!.has_nullable_items = nullable_marks >= 2 || nullable_items == 1;
     return type!!;
 }
 

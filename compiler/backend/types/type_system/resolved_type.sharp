@@ -101,7 +101,7 @@ class resolved_type {
         if(plain != null) { root = plain!!; }
         if(array == 0 && nullable == 0 && nullable_items == 0) { return root; }
 
-        if(root.marked_forms == null) { root.marked_forms = new resolved_type[8]; }
+        if(root.marked_forms == null) { root.marked_forms = new resolved_type?[8]; }
         slot : long = array + 2 * nullable + 4 * nullable_items;
         found := root.marked_forms!![slot];
         if(found != null) { return found!!; }
@@ -236,9 +236,12 @@ class resolved_type {
             else { text.append("?"); }
         }
 
-        if(is_array == 1) { text.append("[]"); }
-        if(is_nullable == 1) { text.append("?"); }
-        if(has_nullable_items == 1) { text.append("?"); }
+        if(is_array == 1 && has_nullable_items == 1 && is_nullable == 0) { text.append("?[]"); }
+        else {
+            if(is_array == 1) { text.append("[]"); }
+            if(is_nullable == 1) { text.append("?"); }
+            if(has_nullable_items == 1) { text.append("?"); }
+        }
         return text.build();
     }
 }

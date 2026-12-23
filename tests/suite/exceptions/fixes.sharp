@@ -84,9 +84,9 @@ tests "suite.exceptions.fixes" {
     // (used to be wrong: no exception, the store went somewhere)
     test "storing to a field of a null array element throws" {
         where : double = 0;
-        shapes := new shape[3];                     // three null elements
+        shapes := new shape?[3];                     // three null elements
         try {
-            shapes[1].sides = 5;
+            shapes[1]!!.sides = 5;
             where = 1;
         } catch(e: nullptr_exception) {
             where = 2;

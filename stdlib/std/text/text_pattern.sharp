@@ -294,12 +294,25 @@ class text_pattern {
      * Throws parse_exception if the pattern is malformed.
      */
     static def matches(pattern: string, text: string): bool {
-        return new text_pattern(pattern).matches(text);
+        return read(pattern, false).matches(text);
     }
 
     /** One-off match that treats ASCII capital and small letters as equal. */
     static def matches_ignore_case(pattern: string, text: string): bool {
-        return new text_pattern(pattern, true).matches(text);
+        return read(pattern, true).matches(text);
+    }
+
+    /** the patterns read lately: a pattern used again is not read again (a text_pattern does not change once made) */
+    private static kept : parse_cache<text_pattern> = new parse_cache<text_pattern>(64);
+
+    private static def read(pattern: string, ignore_case: bool) : text_pattern {
+        key : string = pattern;
+        if(ignore_case) key = "i:" + pattern; else key = "c:" + pattern;
+        found := kept.find(key);
+        if((found as object) != null) { return found!!; }
+        made := new text_pattern(pattern, ignore_case);
+        kept.keep(key, made);
+        return made;
     }
 
     /** true if `text` contains a character that is special in a pattern: * ? [ or \ */

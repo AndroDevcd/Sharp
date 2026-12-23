@@ -49,13 +49,13 @@ def values_of(r: range): string {
 }
 
 def make_people(): person[] {
-    people := new person[5];
+    people := new person?[5];
     people[0] = new person("dora", 31);
     people[1] = new person("adam", 25);
     people[2] = new person("cleo", 31);
     people[3] = new person("bert", 19);
     people[4] = new person("eve", 25);
-    return people;
+    return require_no_nulls(people);
 }
 
 // (new string(...): assigning a literal to an empty string array element used to be a bug, see language/assign_to_null_targets.sharp)
@@ -310,8 +310,7 @@ tests "suite.library.util.ordering" {
 
         test "sorting nothing, and sorting one element" {
             by_age.sort(new person[0]);
-            lonely := new person[1];
-            lonely[0] = young;
+            lonely := new person[] { young };
             by_age.sort(lonely);
             expect(names_of(lonely)).should_be("young");
         }

@@ -193,7 +193,7 @@ class EndToEndWithRealCompilerTest : BasePlatformTestCase() {
 
     // ------------------------------------------------------------------ a syntax error
 
-    fun testASyntaxErrorShowsOnlyThePlainErrorAndKeepsTheLastGoodIndex() {
+    fun testASyntaxErrorIsShownAndTheIndexIsMadeFromWhatIsAroundIt() {
         if (!realSetup) return
         val good = IndexFixture("completion")
         val path = makeProgram("syntax", good.sourceBytes)
@@ -209,10 +209,12 @@ class EndToEndWithRealCompilerTest : BasePlatformTestCase() {
         }
         val run = runCompiler()
 
-        assertEquals("level", "syntax-errors", run.manifest.level)
+        // the check goes on past a syntax error (compiler/doc/ide.md 4.2): the run is `full`, the syntax error among its
+        // diagnostics, and the index is the new run's - the file's classes are in it though the file does not parse
+        assertEquals("level", "full", run.manifest.level)
         assertTrue("errors: ${run.diagnostics}", run.manifest.errors >= 1)
-        assertTrue(run.diagnostics.all { it.code.startsWith("E01") })
-        assertSame("the last good index stays", goodIndex, service.index)
+        assertTrue(run.diagnostics.any { it.code.startsWith("E01") })
+        assertNotNull("an index from the broken file", service.index)
         val found = marks()
         assertTrue("the syntax error is marked", found.isNotEmpty())
         assertEquals(HighlightSeverity.ERROR, found[0].severity)

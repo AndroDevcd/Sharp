@@ -1,0 +1,156 @@
+mod backend.compiler.program;
+
+import (
+    std.io,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.compiler.context
+)
+
+/**
+ * STATICS AND GLOBALS THAT START FROM EACH OTHER
+ *
+ *      class settings {
+ *          static first : option = make_first();       E0732: make_first() reads `second`, which
+ *          static second : option = new option();      is set up after it - `first` would read null
+ *          static def make_first() : option { return second; }
+ *      }
+ *
+ *      a : item = b;                                   E0732: `a` and `b` start from each other:
+ *      b : item = a;                                   one of them would read the other before it has a value
+ *
+ * A static field or a global is given its value where it is declared, when the class (or the module) is
+ * first used, the values in the order they are written. Until then it is null, like every object. So
+ * one that cannot be null and is written with a value must not, while that value is made - directly or
+ * in any function the value calls, however deep -
+ *
+ *   - read a static or global of the same class (or module, in the same file) that is written LATER; nor
+ *   - come back to itself through others: the first one to be set up would find the other still empty.
+ *
+ * (A static of ANOTHER class is set up when it is first read: that is fine, as long as it does not lead
+ * back here.) What is looked at is `sharp_declaration.uses` (usage/references.sharp): everything a
+ * typed tree names, so a function called is followed into.
+ *
+ * LEFT ALONE: a type that may be null, `object`, a number, `string` and the number classes, `excuse`,
+ * `inject`; a static field given its value in a `static init { }` block (required_values.sharp asks
+ * for that one).
+ *
+ *      E0732   a static field or a global is read before it has its value, or starts from itself
+ */
+def check_set_up_order(session: analysis_session, analysed: analysed_program) {
+    starts := new list<sharp_field>();
+    for(i : long = 0; i < analysed.modules.size(); i++) {
+        fields := analysed.modules.at(i).fields;
+        for(j : long = 0; j < fields.size(); j++) { note_if_set_up_by_value(session, fields.at(j), starts); }
+    }
+    for(i : long = 0; i < analysed.classes.size(); i++) {
+        fields := analysed.classes.at(i).fields;
+        for(j : long = 0; j < fields.size(); j++) {
+            if(fields.at(j).has(FLAG_STATIC)) { note_if_set_up_by_value(session, fields.at(j), starts); }
+        }
+    }
+    if(starts.size() == 0) { return; }
+
+    // which of them each one reads (while its value is made). A start is marked with its place, below
+    // zero; a function looked into with the number of the walk that did it.
+    reads := new list<list<long>>();
+    for(i : long = 0; i < starts.size(); i++) { starts.at(i).order_mark = (0 - 1 - i) as int; }
+    for(i : long = 0; i < starts.size(); i++) { reads.add(fields_read_by(starts.at(i), i + 1)); }
+    for(i : long = 0; i < starts.size(); i++) { starts.at(i).order_mark = 0; }
+
+    for(i : long = 0; i < starts.size(); i++) {
+        field := starts.at(i);
+        listed := reads.at(i);
+        for(j : long = 0; j < listed.size(); j++) {
+            other := starts.at(listed.at(j));
+            if(other == field) {
+                report_set_up_order(session, field, other, "its value leads back to itself");
+            } else if(is_written_later_in_same_place(field, other) == 1) {
+                report_set_up_order(session, field, other, "`" + other.name + "` is written after it, so it is set up after it");
+            } else if(leads_back(reads, listed.at(j), i) == 1) {
+                report_set_up_order(session, field, other, "`" + other.name + "` in turn needs `" + field.name + "`: one of the two is set up first and finds the other empty");
+            }
+        }
+    }
+}
+
+/** a static or a global that cannot be null and is written with its value */
+def note_if_set_up_by_value(session: analysis_session, field: sharp_field, starts: list<sharp_field>) {
+    if(field.value_type == null || field.bound_initializer == null) { return; }
+    if(field.inject_node >= 0 || field.injected_from != null || field.has(FLAG_EXCUSE) || field.getter != null || field.setter != null) { return; }
+    if(field.unit.written_by_compiler == 1) { return; }
+    type : resolved_type = field.value_type!!;
+    if(type.is_nullable == 1) { return; }
+    if(type.is_array == 0 && type.kind != RT_FUNCTION) {
+        if(type.kind != RT_CLASS || type.class_of == null) { return; }
+        made : sharp_class = type.class_of!!;
+        if(session.known.is_box(made) || made == session.known.string_class) { return; }
+    }
+    starts.add(field);
+}
+
+/**
+ * The places (in `starts`) of the statics and globals the value of `field` reads, in its own typed tree or
+ * in any function it names, as far as that goes. A function is looked into once per walk (`visit`).
+ */
+def fields_read_by(field: sharp_field, visit: long) : list<long> {
+    found := new list<long>();
+    waiting := new list<sharp_declaration>();
+    if(field.uses != null) {
+        for(i : long = 0; i < field.uses!!.size(); i++) { waiting.add(field.uses!!.at(i)); }
+    }
+    while(waiting.size() > 0) {
+        next : sharp_declaration = waiting.pop_last();
+        if(next.kind == D_FIELD) {
+            if(next.order_mark < 0) {
+                place : long = 0 - 1 - next.order_mark;
+                if(!found.contains(place)) { found.add(place); }
+            }
+            continue;
+        }
+        if(next.kind != D_FUNCTION && next.kind != D_CONSTRUCTOR && next.kind != D_INIT) { continue; }
+        if(next.order_mark == visit || next.uses == null) { continue; }
+        next.order_mark = visit as int;
+        for(i : long = 0; i < next.uses!!.size(); i++) { waiting.add(next.uses!!.at(i)); }
+    }
+    return found;
+}
+
+/** is `other` written after `field`, in the same class or the same file of globals? */
+def is_written_later_in_same_place(field: sharp_field, other: sharp_field) : long {
+    if(field.owner != other.owner || field.unit != other.unit) { return 0; }
+    return other.node > field.node;
+}
+
+/** does `from` lead (through what the fields read) to field number `target`? */
+def leads_back(reads: list<list<long>>, from: long, target: long) : long {
+    seen := new char[reads.size()];
+    waiting := new list<long>();
+    waiting.add(from);
+    while(waiting.size() > 0) {
+        at : long = waiting.pop_last();
+        if(at == target) { return 1; }
+        if(seen[at] == 1) { continue; }
+        seen[at] = 1;
+        listed := reads.at(at);
+        for(i : long = 0; i < listed.size(); i++) { waiting.add(listed.at(i)); }
+    }
+    return 0;
+}
+
+def report_set_up_order(session: analysis_session, field: sharp_field, other: sharp_field, why: string) {
+    context := declaration_context(session, field);
+    if(context == null) { return; }
+    what := "the global `" + field.name + "`";
+    if(field.owner != null) { what = "the static field `" + field.name + "` of `" + field.owner!!.written.name + "`"; }
+    d := error_at_names("E0732", what + " would read another that has no value yet", field.unit, field.node);
+    d.with_label("the value of this makes use of `" + other.name + "`, which is not set up yet");
+    d.with_related_place(place_of_declaration(other, "`" + other.name + "` is here"));
+    d.with_note(why);
+    d.with_note("a static field or a global is given its value where it is declared, when its class or module is first used, one after the other as they are written; until then it is null");
+    d.with_help("write the one that is read first, or make `" + field.name + "` the value of a function that is called when it is needed, or mark one of them `T?` or `excuse`");
+    report(context!!, d);
+}

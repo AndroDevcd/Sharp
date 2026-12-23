@@ -263,7 +263,11 @@ def report_ambiguous(context: analysis_context, name: string, node: long, tied: 
                     + " functions fit " + argument_types_text(arguments) + " equally well", node);
     d.with_label("cannot tell which `" + name + "` is meant");
     for(i : long = 0; i < tied.size() && i < 6; i++) { d.with_note(signature_of(tied.at(i).function)); }
-    d.with_note("each of them needs a conversion of the arguments, and none needs a better one than the others");
+    if(arguments.size() == 0) {
+        d.with_note("every parameter of each of them has a default, so each can be called with no arguments");
+    } else {
+        d.with_note("each of them needs a conversion of the arguments, and none needs a better one than the others");
+    }
 
     // the first argument where the tied functions want different types: a cast there decides
     for(position : long = 0; position < arguments.size(); position++) {

@@ -259,7 +259,7 @@ def plan_formula(code: ir_function, graph: flow_graph, forest: loop_forest, l: l
     }
 
     // ---- one round, symbolically
-    holds := new formula[slots + 1];
+    holds := array_of(slots + 1, { i -> new formula() });
     cut_last := new long[slots + 1];          // per slot: 1 when what was written last is a value cut to 32 bits
     for(s : long = 0; s < slots; s++) {
         start := new formula();

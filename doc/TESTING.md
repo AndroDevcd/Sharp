@@ -1,5 +1,11 @@
 # Testing Sharp: which command, when
 
+This page is about the repository's OWN tests, run through `test.py`. It says nothing about how you write tests
+for your own Sharp program. Those are declared in the source, next to the code:
+`tests "group" { test "name" { expect(...) ... } }`; `sharpc -tests` builds the tests instead of `main`
+(add `-run` to run them). The language guide is `GETTING_STARTED.md` (tests are shown there) and `AI.md`
+(the flags of `sharpc` and the testing library).
+
 One command runs every test: `test.py` at the top of the repository (`python test.py ...` on Windows,
 `python3 test.py ...` on Linux / WSL). `python test.py help` lists everything.
 

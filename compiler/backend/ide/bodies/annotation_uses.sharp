@@ -38,9 +38,9 @@ def add_annotation_uses(prog: sharp_program, walker: use_walker, bodies: file_bo
     declared := prog.file_of(bodies.file.unit);
     if(declared == null || declared!!.annotations == null) { return; }
     tree : syntax_tree = bodies.file.unit.parsed!!.tree;
-    slots : annotation_uses[]? = declared!!.annotations!!;
+    slots := declared!!.annotations!!;
     for(i : long = 0; i < sizeof(slots); i++) {
-        found := slots!![i];
+        found := slots[i];
         if(found == null) { continue; }
         for(j : long = 0; j < found!!.uses.size(); j++) {
             use := found!!.uses.at(j);

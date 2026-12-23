@@ -1,5 +1,7 @@
 mod std.io.coroutines;
 
+import ( std.io )
+
 /**
  * global_scope - the scope of coroutines that belong to nobody: they live
  * until they are finished or the program ends.
@@ -16,15 +18,24 @@ mod std.io.coroutines;
  *
  * Kotlin equivalent: GlobalScope (and like there: prefer a scope with an end).
  *
- * LOCKING DISCIPLINE: `guard` protects root (created once, on first use).
+ * LOCKING DISCIPLINE: `guard` protects root (created once, on first use). The coroutines of the root are not kept in
+ * its list of children: that would make every thread take the root's lock twice for every coroutine. They are counted
+ * (`live`); nothing cancels the root, waits for its children or asks them anything else.
  */
 class global_scope {
 
     private static guard : object = new _object_();
     private static root_job : job?;
 
+    /** top level coroutines that are not finished yet: they are counted, not linked into the root (see start_coroutine) */
+    private static live : atomic_int = new atomic_int();
+
     /** the job every top level coroutine is a child of. It is never cancelled or completed. */
     static def root() : job {
+        // (made once and never replaced: read without the lock after that, every top level launch comes here)
+        known := root_job;
+        if(known != null && known!!.dispatcher != null) { return known!!; }
+
         result : job? = null;
         lock(guard) {
             if(root_job == null) {
@@ -42,12 +53,17 @@ class global_scope {
         return r;
     }
 
+    /** a top level coroutine started (+1) or finished (-1) */
+    static def count_child(change: long) {
+        live.add(change);
+    }
+
     /** is `j` the job every top level coroutine is a child of? (read without the lock: it is made once) */
     static def is_root(j: job) : bool {
         return j == root_job;
     }
 
-    /** Start a top level coroutine, also from inside another coroutine. THE CLOSURE RULE applies. Kotlin: GlobalScope.launch { } */
+    /** Start a top level coroutine, also from inside another coroutine. Kotlin: GlobalScope.launch { } */
     static def launch(block: ()()) : job {
         return start_coroutine(new job(block), root(), null);
     }
@@ -64,6 +80,6 @@ class global_scope {
 
     /** number of top level coroutines that are not finished yet */
     static def active_count() : long {
-        return root().child_count();
+        return live.read();
     }
 }

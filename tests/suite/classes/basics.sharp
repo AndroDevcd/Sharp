@@ -408,16 +408,16 @@ tests "suite.classes.basics" {
 
     // ---- many objects in an array
     test "many objects in an array, each with its own count" {
-        counters : counter[] = new counter[5];
+        counters : counter?[] = new counter?[5];
         for(i : double = 0; i < 5; i++) {
             counters[i] = new counter();
             for(j : double = 0; j < i * 2; j++) {
-                counters[i].next();
+                counters[i]!!.next();
             }
         }
-        expect(counters[0].count).named("object 0 of 5").should_be(0);
-        expect(counters[1].count).named("object 1 of 5").should_be(2);
-        expect(counters[4].count).named("object 4 of 5").should_be(8);
+        expect(counters[0]!!.count).named("object 0 of 5").should_be(0);
+        expect(counters[1]!!.count).named("object 1 of 5").should_be(2);
+        expect(counters[4]!!.count).named("object 4 of 5").should_be(8);
     }
 
     // ---- objects as fields

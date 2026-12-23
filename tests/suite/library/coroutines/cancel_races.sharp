@@ -1,0 +1,140 @@
+mod suite.library.coroutines.cancel_races;
+
+import (
+    std.testing,
+    std.io.coroutines,
+    std.io.coroutines.channels,
+    std.io
+)
+
+/**
+ * A coroutine that waits (channel, delay, join) is woken by cancel() exactly once, however cancel() and the wait race,
+ * and the bookkeeping around starting and joining coroutines loses nothing. These are the behaviours the library's
+ * waiting and top level launching rely on; a missed wake-up shows up here as a test that never ends, so a run that
+ * hangs is the failure, and the counts below are the failures that do end.
+ */
+
+/** how many of `rounds` cancelled coroutines were NOT cancelled afterwards (0 is right) */
+def stuck_on_receive(rounds: long) : long {
+    stuck : long = 0;
+    for(r : long = 0; r < rounds; r++) {
+        empty := new channel<long_ref>();
+        waiting := launch { -> empty.receive(); };
+        delay(1);
+        waiting.cancel_and_join();
+        if(!waiting.is_cancelled()) { stuck++; }
+    }
+    return stuck;
+}
+
+def stuck_on_send(rounds: long) : long {
+    stuck : long = 0;
+    for(r : long = 0; r < rounds; r++) {
+        full := new channel<long_ref>();
+        waiting := launch { -> full.send(new long_ref(1)); };
+        delay(1);
+        waiting.cancel_and_join();
+        if(!waiting.is_cancelled()) { stuck++; }
+    }
+    return stuck;
+}
+
+def stuck_on_delay(rounds: long) : long {
+    stuck : long = 0;
+    for(r : long = 0; r < rounds; r++) {
+        waiting := launch { -> delay(100000); };
+        delay(1);
+        waiting.cancel_and_join();
+        if(!waiting.is_cancelled()) { stuck++; }
+    }
+    return stuck;
+}
+
+def stuck_on_join(rounds: long) : long {
+    stuck : long = 0;
+    for(r : long = 0; r < rounds; r++) {
+        never := launch { -> delay(100000); };
+        waiting := launch { -> never.join(); };
+        delay(1);
+        waiting.cancel_and_join();
+        never.cancel_and_join();
+        if(!waiting.is_cancelled()) { stuck++; }
+    }
+    return stuck;
+}
+
+/** cancel() lands before the body starts, while it goes to sleep, or after it is asleep: started bodies that did not finish */
+def unfinished_after_race(rounds: long) : long {
+    started := new atomic_int();
+    finished := new atomic_int();
+    for(r : long = 0; r < rounds; r++) {
+        ch := new channel<long_ref>();
+        j := launch { -> started.increment(); try { ch.receive(); } finally { finished.increment(); } };
+        for(k : long = 0; k < r % 4; k++) { yield(); }
+        j.cancel();
+        j.join();
+    }
+    return started.read() - finished.read();
+}
+
+/** the sum of what 3 consumers got from 3 producers through a channel of 8 */
+def sum_through_channel(n: long) : long {
+    ch := new channel<long_ref>(8);
+    total := new atomic_int();
+    producers := new list<job>();
+    consumers := new list<job>();
+    for(p : long = 0; p < 3; p++) {
+        producers.add(launch { -> for(i : long = 0; i < n; i++) { ch.send(new long_ref(i)); } });
+    }
+    for(c : long = 0; c < 3; c++) {
+        consumers.add(launch { ->
+            v := ch.receive_or_null();
+            while(v != null) { total.add(v!!.value); v = ch.receive_or_null(); }
+        });
+    }
+    join_all(producers);
+    ch.close();
+    join_all(consumers);
+    return total.read();
+}
+
+tests "suite.library.coroutines.cancel_races" {
+    test "cancel wakes a coroutine that waits to receive" {
+        expect(stuck_on_receive(200)).should_be(0);
+    }
+    test "cancel wakes a coroutine that waits to send" {
+        expect(stuck_on_send(200)).should_be(0);
+    }
+    test "cancel wakes a coroutine that sleeps in delay" {
+        expect(stuck_on_delay(200)).should_be(0);
+    }
+    test "cancel wakes a coroutine that waits in join" {
+        expect(stuck_on_join(200)).should_be(0);
+    }
+    test "cancel racing the first wait: every body that started ran its finally, and every join returned" {
+        expect(unfinished_after_race(2000)).should_be(0);
+    }
+    test "3 producers and 3 consumers through a channel of 8 deliver every element exactly once" {
+        n : long = 20000;
+        expect(sum_through_channel(n)).should_be(3 * (n * (n - 1) / 2));
+    }
+    test "active_count counts the top level coroutines that are not finished" {
+        gate := new channel<long_ref>();
+        jobs := new list<job>();
+        for(i : long = 0; i < 10; i++) { jobs.add(launch { -> gate.receive(); }); }
+        delay(5);
+        during := global_scope.active_count();
+        for(i : long = 0; i < 10; i++) { gate.send(new long_ref(i)); }
+        join_all(jobs);
+        delay(5);
+        expect(during).should_be(10);
+        expect(global_scope.active_count()).should_be(0);
+    }
+    test "join of a job that has finished returns at once, again and again" {
+        j := launch { -> };
+        j.join();
+        j.join();
+        expect_true(j.is_completed());
+    }
+    // (a top level coroutine that throws is reported and failed: isolated/uncaught_coroutine, which may end the program)
+}

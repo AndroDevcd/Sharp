@@ -13,9 +13,9 @@
  *
  *   the VM stack       where Sharp code keeps its locals, arguments and temporaries.
  *                      One per fiber. It is a CEILING: a fiber starts with
- *                      INITIAL_STACK_SIZE slots (fiber.h, about 3 KB) and its stack
+ *                      INITIAL_STACK_SIZE slots (fiber.h, 1.6 KB) and its stack
  *                      doubles when it runs out (fiber::growStack), so a fiber that
- *                      stays shallow costs 3 KB however high the ceiling is. The
+ *                      stays shallow costs about 3 KB in all however high the ceiling is. The
  *                      ceiling only decides how deep a program may recurse before
  *                      it gets a stack_overflow_exception.   -istack <size>
  *

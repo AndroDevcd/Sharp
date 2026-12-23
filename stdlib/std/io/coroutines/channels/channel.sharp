@@ -12,7 +12,7 @@ import (
  * caught up.
  *
  * USAGE
- *     numbers := new channel<int>(16);                 // see `channels` for the capacities
+ *     numbers := new channel<long_ref>(16);                 // see `channels` for the capacities
  *
  *     launch(numbers) { out ->                         // the producer: `out` is `numbers`
  *         for(i : long = 0; i < 100; i++) { out.send(i); }
@@ -23,9 +23,9 @@ import (
  *     for( ;; ) {                                      // the consumer
  *         n := numbers.receive_or_null();
  *         if(n == null) { break; }                     // closed and empty
- *         total += n!!.value;
+ *         total += n!!;
  *     }
- *     // or: numbers.for_each({ n: int -> ... });
+ *     // or: numbers.for_each({ n: long_ref -> ... });
  *
  * Any number of coroutines may send and receive on the same channel; every
  * element is received exactly once. Elements of one sender arrive in the order
@@ -41,7 +41,7 @@ import (
  *   cancel()  close() from the consumer side: also throws away what is in the
  *             channel and makes waiting senders fail.
  *
- * `t` must be an object type (channel<int>, not channel<decimal>).
+ * `t` must be an object type (channel<long_ref>, channel<int_ref> or channel<string>, not channel<int>).
  *
  * Kotlin equivalent: kotlinx.coroutines.channels.Channel<E>.
  * Java equivalent: java.util.concurrent.BlockingQueue (SynchronousQueue,

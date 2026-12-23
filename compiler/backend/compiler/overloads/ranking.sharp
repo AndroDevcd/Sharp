@@ -20,7 +20,9 @@ import (
  *   3. EXACT. A candidate that takes every argument as it is (the same type,
  *      or the same type with a `?`, or `null` for something that may be null)
  *      wins; of several, the first in candidate order (the nearest class
- *      first). This is "the first exact match" of the C++ compiler.
+ *      first). This is "the first exact match" of the C++ compiler. Not for a
+ *      call with no arguments: nothing is taken as it is, so candidates that
+ *      only differ in the defaults they fill in go on to step 6 and tie.
  *   4. ONLY ONE applicable candidate: it wins.
  *   5. THE PLAIN-NUMBER RULE. One candidate takes every plain-number argument
  *      as a plain number (not as an object built from it): it wins.
@@ -74,7 +76,7 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
     count : long = functions.size();
     argument_count : long = arguments.size();
     has_lambda : long = lambda_argument_in(arguments);
-    tried := new call_candidate[count];         // what the quick pass found, by position; null: the count is wrong
+    tried := new call_candidate?[count];         // what the quick pass found, by position; null: the count is wrong
     for(i : long = 0; i < count; i++) {
         if(could_take_count(functions.at(i), arguments) == 0) { continue; }
         quick := fit_candidate(session, functions.at(i), arguments, 0);
@@ -114,7 +116,11 @@ def choose_overload(session: analysis_session, functions: list<sharp_function>, 
     // differ only in the function type they want from it, the first wins.
     // (Its written parameter types and result already removed the ones it
     // cannot be: applicability.sharp.)
-    for(i : long = 0; i < applicable.size(); i++) {
+    // (a call with NO arguments takes nothing as it is: every candidate would be "exact", and the first one
+    // declared would win. Candidates that all need defaults - `a(s: string = "hi")` and `a(n: int = 10)` for
+    // `new a()` - are left to the ranking below, which finds nothing to prefer: ambiguous, as in C++, C# and Kotlin.
+    // Ones that differ in how many defaults they need were told apart above.)
+    for(i : long = 0; argument_count > 0 && i < applicable.size(); i++) {
         if(is_exact(applicable.at(i))) {
             result.best = applicable.at(i);
             if(has_lambda == 1) { result.exact_with_lambda = exact_after(applicable, i); }

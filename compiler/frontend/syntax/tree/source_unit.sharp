@@ -21,6 +21,12 @@ import (
  * (It replaces the `parser` object of frontend/parser, which was the parser,
  * its result and its error list in one.)
  */
+/**
+ * Set by the editor's check (-ide, main.sharp): a file with syntax errors is analysed all the same, from the tree the
+ * parser left. A build never sets it: it stops at the first syntax error.
+ */
+syntax_errors_are_analysed : long = 0;
+
 class source_unit {
     file : string;
     text : string = "";
@@ -80,6 +86,17 @@ class source_unit {
     def is_good() : double {
         if(parsed == null) { return 0; }
         return parsed!!.error_count == 0;
+    }
+
+    /**
+     * 1 when the file has a syntax tree the later stages may use: it was read and has no syntax error - or,
+     * for the EDITOR's check (-ide: `syntax_errors_are_analysed`), it has errors but the parser went on
+     * after each one and left a tree with the broken places marked (N_ERROR), so that what is written
+     * around a mistake still gives completion and navigation while it is being typed.
+     */
+    def has_a_tree_to_use() : double {
+        if(parsed == null) { return 0; }
+        return parsed!!.error_count == 0 || syntax_errors_are_analysed == 1;
     }
 
     /** how many problems the file has (not being readable counts as one) */

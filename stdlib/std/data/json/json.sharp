@@ -22,15 +22,18 @@ import ( std.io, std.reflect )
  *      everyone := json.to<list<user> >(text);     // a json array
  *      text := json.of(someone);                   // {"name":"ann","age":31,"admin":false, ...}
  *
- * A json object fills an object FIELD BY FIELD, by name. Nothing is written
- * per class: no annotations, no from_json().
+ * A json object fills an object FIELD BY FIELD, by name. For json.to<t>() and
+ * json.of() nothing is written per class: no annotations, no from_json().
+ * (Code that calls the class's own from_json / to_json does need `@json` on the
+ * class: http_response.json<t>() and the @api client are such code, and
+ * without `@json` they are error E0402.)
  *
  *      json                field
  *      "text"              string
- *      12, 1.5             any number type (long, decimal, int, long, double ...); "12" in quotes is read too
+ *      12, 1.5             any number type (int, long, double ...); "12" in quotes is read too
  *      true, false         bool, boolean
  *      { ... }             a class of yours - filled the same way, as deep as it goes
- *      [ ... ]             list<T>, T[] (T any of the above), a number array (long[], decimal[] ...)
+ *      [ ... ]             list<T>, T[] (T any of the above), a number array (long[], double[] ...)
  *      "text"              char[]: the characters (and json.of writes an char[] as a text)
  *      anything            json_value: the value as it is, for parts without a fixed shape
  *      null, or missing    the field keeps what its constructor gave it
@@ -303,7 +306,7 @@ class json_objects {
             size : long = count!!.number(source);
             held : type_info = reflect.type_of(raw);
             if(held.is_array && held.kind != KIND_CLASS) {
-                // a list of plain numbers (list<long>, list<decimal>) keeps them in a number array: read as numbers,
+                // a list of plain numbers (list<long>, list<double>) keeps them in a number array: read as numbers,
                 // never as objects (reading `5` as an object crashed)
                 whole := array_value(raw!!, held.kind, depth + 1);
                 for(i : long = 0; i < size; i++) { made.add(whole.at(i)); }

@@ -245,18 +245,18 @@ tests "suite.library.sync.waiting" {
             c := new counters();
             g := new wait_group();
             g.add(8);
-            workers := new thread[8];
+            workers := new thread?[8];
             for(i : double = 0; i < 8; i++) {
                 workers[i] = new thread("worker", { args: object[] -> (int)
                     for(k : double = 0; k < 1000; k++) { c.ran.increment(); }
                     g.done();
                     return 0;
                 });
-                workers[i].start();
+                workers[i]!!.start();
             }
             expect_true(g.wait_for(20000));
             expect(c.ran.read()).should_be(8000);
-            for(i : double = 0; i < 8; i++) { workers[i].join(); }
+            for(i : double = 0; i < 8; i++) { workers[i]!!.join(); }
         }
 
         test "a cancelled waiter leaves; the group still completes" {
@@ -424,7 +424,7 @@ tests "suite.library.sync.waiting" {
         test "four plain threads, 30 rounds" {
             c := new counters();
             b := new cyclic_barrier(4);
-            threads := new thread[4];
+            threads := new thread?[4];
             for(p : double = 0; p < 4; p++) {
                 threads[p] = new thread("party", { args: object[] -> (int)
                     for(round : double = 0; round < 30; round++) {
@@ -435,9 +435,9 @@ tests "suite.library.sync.waiting" {
                     }
                     return 0;
                 });
-                threads[p].start();
+                threads[p]!!.start();
             }
-            for(p : double = 0; p < 4; p++) { threads[p].join(); }
+            for(p : double = 0; p < 4; p++) { threads[p]!!.join(); }
             expect(c.wrong.read()).should_be(0);
             expect(c.arrived.read()).should_be(120);
         }
@@ -463,9 +463,9 @@ class hash_set_of_numbers {
     private slots : atomic_int[] = make_slots();
 
     private static def make_slots() : atomic_int[] {
-        made := new atomic_int[8];
+        made := new atomic_int?[8];
         for(i : double = 0; i < 8; i++) { made[i] = new atomic_int(); }
-        return made;
+        return require_no_nulls(made);
     }
 
     def add(n: long) { slots[n].increment(); }

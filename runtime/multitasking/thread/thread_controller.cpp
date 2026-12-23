@@ -837,15 +837,21 @@ void kill_all_threads() {
 
 void wait_for_thread_exit(sharp_thread* thread) {
     gc_safe_region waiting; // only waits, touches no objects
-    const int sMaxRetries = 10000000;
-    int retryCount = 0;
     // THE STOP LADDER (sni/sni_runtime.h). The VM cannot interrupt C++. A thread that was asked to
     // stop and is still inside a native function after the grace time is ABANDONED: nobody waits for
     // it any more. It is never killed there - it may hold a lock or be half way through changing
     // memory. If it ever comes back it stops at the boundary; else it ends with the process.
     uint64_t waitingSince = Clock::steadyTimeInNSecs();
+    // (the first nudge goes at once: a thread parked in the scheduler only wakes for the notification, and the signal
+    //  that was sent before this call does not wake it)
+    uint64_t lastSent = waitingSince - 50ULL * 1000000ULL;
+    int rounds = 0;
 
-    while (!thread->exited)
+    // (`exited` is written by the thread that ends: an atomic load, so that it is read again every round.
+    //  This loop used to spin ten million rounds - tens of milliseconds of a whole core, at the end of every
+    //  program that has a collector thread - before it ever slept; now it gives the CPU away at once and
+    //  sleeps a moment when the thread takes longer)
+    while (!__atomic_load_n(&thread->exited, __ATOMIC_ACQUIRE))
     {
         if(sni_was_abandoned(thread)) return;           // (said once already: nobody waits for it)
         if(sni_in_native(thread) && NANO_TOMILL(Clock::steadyTimeInNSecs() - waitingSince) >= (uint64_t) sni_grace_millis) {
@@ -855,23 +861,22 @@ void wait_for_thread_exit(sharp_thread* thread) {
             sni_abandon(thread);
             return;
         }
-        if (retryCount++ == sMaxRetries)
+        // the stop signal is sent again now and then: the thread may not have been in a place to see the first one
+        uint64_t now = Clock::steadyTimeInNSecs();
+        if (NANO_TOMILL(now - lastSent) >= 50)
         {
-            retryCount = 0;
-            if(thread->exited)
+            lastSent = now;
+            if(__atomic_load_n(&thread->exited, __ATOMIC_ACQUIRE))
                 return;
             else if(thread->state == THREAD_SCHED) {
                 send_notification(&thread->queueNotification);
             } else {
                 send_interrupt_signal(thread);
             }
-#ifdef WIN32_
-            Sleep(1);
-#endif
-#ifdef POSIX_
-            usleep(1*POSIX_USEC_INTERVAL);
-#endif
         }
+
+        if(++rounds < 200) std::this_thread::yield();
+        else std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
 }
 
@@ -900,8 +905,15 @@ uInt wait_for_thread_start(sharp_thread* thread) {
     // never saw THREAD_RUNNING, spun until it gave up and start() returned
     // result_max_spin (255) for a thread that had started fine - which was
     // the usual outcome for a short thread.
-    while (thread->state == THREAD_STARTED)
+    // `state` is a plain field that the new thread writes: read it with an atomic load (a plain read may be made
+    // once and kept in a register, and then the loop only sees the change after the sleep below) and give the CPU
+    // away between the reads, so the new thread can run at once when there are more threads than CPUs
+    // `state` is a plain field that the new thread writes: read it with an atomic load (a plain read may be made
+    // once and kept in a register, and then the loop only sees the change after the sleep below) and give the CPU
+    // away between the reads, so the new thread can run at once when there are more threads than CPUs
+    while (__atomic_load_n(&thread->state, __ATOMIC_ACQUIRE) == THREAD_STARTED)
     {
+        std::this_thread::yield();
         if (retryCount++ == sMaxRetries)
         {
             retryCount = 0;

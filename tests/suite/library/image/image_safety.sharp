@@ -365,9 +365,9 @@ tests "suite.library.image.safety" {
         test "many threads decode, resize and encode at the same time" {
             threads := 8;
             results := new long[threads];
-            workers := new thread[threads];
+            workers := new thread?[threads];
             for(t : long = 0; t < threads; t++) { workers[t] = start_worker(results, t); }
-            for(t : long = 0; t < threads; t++) { workers[t].join(); }
+            for(t : long = 0; t < threads; t++) { workers[t]!!.join(); }
             for(t : long = 0; t < threads; t++) { expect(results[t]).named("thread " + t).should_be(1); }
         }
     }

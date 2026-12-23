@@ -1,0 +1,80 @@
+mod suite.language.shared_empty_literal;
+
+import ( std.testing, std.io, std.system )
+
+/**
+ * The literal "" made a `string` is the ONE shared empty string, not a new 16-byte string every time the line
+ * runs - as an unset string field is (default_strings.sharp). Nothing can be written into a string with no bytes,
+ * and the program never changes a string. A longer literal stays a new string each time (it can be taken as an
+ * `char[]` and written into).
+ */
+
+class record { name : string = ""; count : long = 0; }
+
+def live() : long {
+    gc.collect();
+    gc.collect();
+    return gc.stats().memory_in_use;
+}
+
+def remember(into: string[], at: long, text: string = "") { into[at] = text; }
+
+/** the bytes of `n` items each set by `work` (the array is made before the first count) */
+def bytes_per_item(n: long, work: (string[])()) : long {
+    items := new string[n];
+    before : long = live();
+    work(items);
+    after : long = live();
+    return (after - before) / n;
+}
+
+tests "suite.language.shared_empty_literal" {
+
+    test "the empty literal is the empty string" {
+        s : string = "";
+        expect(s.size()).should_be(0);
+        expect(s + "x" + "").should_be("x");
+        expect_true(s == "");
+        expect_true(s != "a");
+        buffer : char[] = "";
+        expect(sizeof(buffer)).named("as an array of characters").should_be(0);
+    }
+
+    test "an empty literal stored again and again is not a new string each time" {
+        n : long = 20000;
+        per_item := bytes_per_item(n, { items -> for(i : long = 0; i < n; i++) { items[i] = ""; } });
+        expect(per_item).named("bytes a stored empty literal takes").should_be_at_most(4);
+    }
+
+    test "an empty default of a parameter is not a new string for every call" {
+        n : long = 20000;
+        per_item := bytes_per_item(n, { items -> for(i : long = 0; i < n; i++) { remember(items, i); } });
+        expect(per_item).named("bytes a stored empty default takes").should_be_at_most(4);
+    }
+
+    test "a field written with an empty literal does not carry a string of its own" {
+        n : long = 20000;
+        slots := new record?[n];
+        before : long = live();
+        for(i : long = 0; i < n; i++) { slots[i] = new record(); }
+        after : long = live();
+        expect((after - before) / n).named("bytes an object takes").should_be_at_most(24);
+        expect(slots[n - 1]!!.name).should_be("");
+    }
+
+    test "a longer literal is still a new string each time" {
+        n : long = 20000;
+        longer := bytes_per_item(n, { items -> for(i : long = 0; i < n; i++) { items[i] = "abc"; } });
+        expect(longer).named("bytes a stored \"abc\" takes").should_be_at_least(16);
+    }
+
+    test "giving a value to a variable that held the empty literal changes nothing else" {
+        a : string = "";
+        b : string = "";
+        a = a + "set";
+        expect(a).should_be("set");
+        expect(b).should_be("");
+        expect(new record().name).should_be("");
+    }
+}
+

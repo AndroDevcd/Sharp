@@ -20,7 +20,9 @@ fiber* create_task(string &name, sharp_function *main, sharp_object *fibObject, 
     TELEMETRY_COUNT(tm_fibers_created)
 
     try {
-        fib = malloc_struct<fiber>(sizeof(fiber), 1);
+        fib = take_recycled_fiber();                    // a finished fiber, when there is one (fiber.cpp)
+        if(fib == nullptr)
+            fib = malloc_struct<fiber>(sizeof(fiber), 1);
         fib->name = name;
         fib->main = main;
         fib->id = taskIds++;

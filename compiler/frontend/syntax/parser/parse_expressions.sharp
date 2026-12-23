@@ -751,13 +751,19 @@ def parse_operator_name(p: parse_state) : long {
  *      new point(1, 2)             an object
  *      new int[5]                  an array of 5
  *      new string[] { "a", "b" }   an array with these items
+ *      new person?[5]              an array of 5 whose items may be null
  */
 def parse_new(p: parse_state) : long {
     start : long = p.position;
     p.advance();
 
     holder : long = p.tree.add(N_NEW, start);
-    parse_naked_type(p, holder);
+    made_type : long = parse_naked_type(p, holder);
+    if(p.at(P_QUESTION) && p.peek(1) == P_LBRACKET) {
+        // `new person?[5]`: an array whose items may be null (the element type is the nullable `person?`)
+        p.child(made_type, N_NULLABLE);
+        p.advance();
+    }
 
     if(p.at(P_LBRACKET)) {
         p.tree.kinds!![holder] = N_NEW_ARRAY;

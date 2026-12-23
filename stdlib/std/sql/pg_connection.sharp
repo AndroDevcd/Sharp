@@ -444,7 +444,7 @@ class pg_connection : db_connection, db_batching {
     def fields_of(m: pg_message) : pg_field[] {
         reader := new pg_reader(m.body);
         count : long = reader.int16();
-        made := new pg_field[count];
+        made := new list<pg_field>();
         for(i : long = 0; i < count; i++) {
             field := new pg_field();
             field.name = reader.cstring();
@@ -454,9 +454,9 @@ class pg_connection : db_connection, db_batching {
             field.size = reader.int16_signed();
             field.modifier = reader.int32();
             field.format = reader.int16();
-            made[i] = field;
+            made.add(field);
         }
-        return made;
+        return made.to_array();
     }
 
     /** Bind and Execute of a parsed statement with these values, the rows ready to be read */
@@ -550,16 +550,17 @@ class pg_connection : db_connection, db_batching {
     override def run_batch(batch: db_statement[]) : db_cursor[] {
         usable();
         if(active != null) { throw new db_error("a result of this connection is still being read"); }
-        parsed := new pg_statement[sizeof(batch)];
+        parsed_list := new list<pg_statement>();
         for(i : long = 0; i < sizeof(batch); i++) {
             if(sizeof(batch[i].values) > 65535) { throw new db_error("a statement takes at most 65535 values, not " + sizeof(batch[i].values)).in_statement(batch[i].text); }
             try {
-                parsed[i] = statement_of(batch[i].text);
+                parsed_list.add(statement_of(batch[i].text));
             } catch(problem: db_error) {
                 if(problem.statement.size() == 0 && problem.sqlstate.size() > 0) { problem.in_statement(batch[i].text); }
                 throw problem;
             }
         }
+        parsed := parsed_list.to_array();
         out := new byte_buffer();
         put_closes(out);
         for(i : long = 0; i < sizeof(batch); i++) { put_bind_and_execute(out, parsed[i], batch[i].values, batch[i].text); }
@@ -567,7 +568,7 @@ class pg_connection : db_connection, db_batching {
         pg_protocol.end_message(out, start);
         send(out);
 
-        made := new db_cursor[sizeof(batch)];
+        made := new list<db_cursor>();
         at : long = 0;
         rows := new list<db_held_row>();
         reader := new pg_cursor(self, parsed[0].fields, batch[0].text);
@@ -593,7 +594,7 @@ class pg_connection : db_connection, db_batching {
                 outcome := db_outcome.of(pg_protocol.rows_of_tag(tag), 0 - 1);
                 outcome.command = tag;
                 if(tag.size() == 0) { outcome.rows_affected = 0; }
-                made[at] = new db_held_cursor(reader.columns(), rows, outcome);
+                made.add(new db_held_cursor(reader.columns(), rows, outcome));
                 at++;
                 rows = new list<db_held_row>();
                 if(at < sizeof(batch)) { reader = new pg_cursor(self, parsed[at].fields, batch[at].text); }
@@ -605,7 +606,7 @@ class pg_connection : db_connection, db_batching {
         }
         if(failed != null) { throw failed!!; }
         if(at != sizeof(batch)) { throw bad("" + at + " answers for a batch of " + sizeof(batch) + " statements"); }
-        return made;
+        return made.to_array();
     }
 
     private def extended_cursor(text: string, args: db_value[]) : pg_cursor {
@@ -805,9 +806,7 @@ class pg_connection : db_connection, db_batching {
 
     /** NOTIFY on a channel (the payload goes as a value, not pasted into the text) */
     def notify(channel: string, payload: string) {
-        args := new db_value[2];
-        args[0] = db_value.of_text(channel);
-        args[1] = db_value.of_text(payload);
+        args := new db_value[] { db_value.of_text(channel), db_value.of_text(payload) };
         execute("SELECT pg_notify(?, ?)", args);
     }
 
@@ -998,11 +997,7 @@ class pg_cursor : db_cursor {
 
     override def columns() : db_column[] {
         if(columns_made == null) {
-            made := new db_column[sizeof(fields)];
-            for(i : long = 0; i < sizeof(fields); i++) {
-                made[i] = db_column.of(fields[i].name, pg_types.name_of(fields[i].type_oid), pg_types.kind_of(fields[i].type_oid));
-            }
-            columns_made = made;
+            columns_made = array_of(sizeof(fields), { i -> db_column.of(fields[i].name, pg_types.name_of(fields[i].type_oid), pg_types.kind_of(fields[i].type_oid)) });
         }
         return columns_made!!;
     }
@@ -1014,22 +1009,22 @@ class pg_cursor : db_cursor {
         reader := new pg_reader(m.body);
         count : long = reader.int16();
         if(count != sizeof(fields)) { throw owner.protocol_error("a row of " + count + " values for " + sizeof(fields) + " columns"); }
-        values := new db_value[count];
+        values := new list<db_value>();
         data : char[] = m.body;
         for(i : long = 0; i < count; i++) {
             length : long = reader.int32();
-            if(length == 0 - 1) { values[i] = db_value.nothing(); continue; }
+            if(length == 0 - 1) { values.add(db_value.nothing()); continue; }
             if(length < 0 || length > reader.remaining()) { throw owner.protocol_error("a value of " + length + " bytes in a row with " + reader.remaining() + " left"); }
             at : long = reader.position();
             try {
-                if(fields[i].format == 1) { values[i] = pg_types.decode_binary(fields[i].type_oid, data, at, length); }
-                else { values[i] = pg_types.decode_text(fields[i].type_oid, data, at, length); }
+                if(fields[i].format == 1) { values.add(pg_types.decode_binary(fields[i].type_oid, data, at, length)); }
+                else { values.add(pg_types.decode_text(fields[i].type_oid, data, at, length)); }
             } catch(problem: db_protocol_error) {
                 throw owner.protocol_error(problem.get_message() + " (column `" + fields[i].name + "`)");
             }
             reader.skip(length);
         }
-        return values;
+        return values.to_array();
     }
 
     override def fetch() : db_value[]? {

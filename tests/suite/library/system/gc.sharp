@@ -64,13 +64,13 @@ def normal_worker(args: object[]) : int {
 
 /** six threads, four asking for manual blocks and two for normal ones; waits for all of them */
 def run_six_workers() {
-    workers := new thread[6];
+    workers := new thread?[6];
     for(i : long = 0; i < 6; i++) {
         if(i % 3 == 2) { workers[i] = new thread("gc normal " + i, normal_worker); }
         else { workers[i] = new thread("gc manual " + i, manual_worker); }
     }
-    for(i : long = 0; i < 6; i++) { workers[i].start(); }
-    for(i : long = 0; i < 6; i++) { workers[i].join(); }
+    for(i : long = 0; i < 6; i++) { workers[i]!!.start(); }
+    for(i : long = 0; i < 6; i++) { workers[i]!!.join(); }
 }
 
 tests "suite.library.system.gc" {

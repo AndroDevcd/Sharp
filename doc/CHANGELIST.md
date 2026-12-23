@@ -21,6 +21,122 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Compiler
+        * THE EDITOR'S CHECK (`-ide`) NO LONGER STOPS AT SYNTAX ERRORS. A file being typed is wrong more often than right, and until
+          now one syntax error left the editor with no index at all (no completion, no navigation) until it was mended. The parser
+          already goes on after each mistake; the check now goes on with the tree it left, so the run is `full`: the syntax errors
+          are among the diagnostics, and the classes, functions, locals and names around the mistake are in the index. A build
+          still stops at the first syntax error; the terminal says what it said. (`level: syntax-errors` is left for a run where
+          no file could be read, or a stage failed on a broken tree.)
+        * NON-NULL IS ENFORCED WHERE IT WAS NOT. Six holes that let a null into something that says it cannot hold one:
+          - A local of a type that cannot be null (a class, an interface, an enum, a function, an array) written without a
+            value must have one on every path before anything reads it, or the compiler stops (`E0729`): `n : node; if(c) { n = new node(); } use(n);`
+            is refused. `excuse n : node;` says "trust me" as it does for a field, `node?` may be null; a variable written
+            straight inside a `tests` group is a fixture that `before_each` fills and is left alone. An `asm` block that names a local counts as giving it its value.
+          - `new node[5]` (items of a type that cannot be null, with nothing to put in them) is refused (`E0731`). Say that the items
+            may be null with the new spelling `new node?[5]` (the type `node?[]`: an array whose items may be null; the array itself may not),
+            or make every item at once: `array_of(5, { i -> new node() })`, `new node[] { a, b }`; `require_no_nulls(items)` turns a filled `node?[]` into a `node[]`.
+            `node?[]` and `node[]` are different types: neither goes where the other is wanted. Numbers, `string`, `object` and generic `new t[n]` are as before.
+          - `maybe as person` tests for null where the cast is (`nullptr_exception`, as `!!` does): the result is a `person` for certain.
+          - `x := null;` is refused (`E0618`): `null` is no type.
+          - A field read before it has a value is now also found through a call: a constructor or a field's value that calls a function of the class
+            which reads a field not yet given a value (`E0727`), and a field written with a value that reads a field written after it. Handing the
+            object out (`self` as an argument) while a field has no value is the warning `W1056`.
+          - `excuse` is refused where it excuses nothing (`E0733`): on a number or `bool`, `string` or a number class, `object`, a type with a `?`,
+            a variable written with a value, and a `const`. It stays for a class, interface, enum, function or array that cannot be null and is written without a value.
+          - A static field or a global that starts from one written after it, or from itself through others, is refused (`E0732`).
+        * The literal `""` used as a `string` is the ONE shared empty string, as an unset string field already was: `names[i] = ""`,
+          an empty default (`label: string = ""`) and `return ""` no longer make a new 16-byte string each time the line
+          runs. Nothing can be written into a string with no bytes, also not as a `char[]`, and the program never changes
+          a string; a program that locks on or compares by identity two `""` should give them a string of their own.
+          A longer literal is still a new string each time (it can be taken as a `char[]` and written into).
+        * A constructor whose parameters ALL have defaults (`counter(start: long = 10)`) now counts as the constructor
+          without parameters, so `new counter()` runs it with `start = 10`. Before, the compiler added an empty
+          `counter()` next to it and `new counter()` called that one: the constructor's code never ran and its defaults
+          were never applied. A class that leaves out `-> base(...)` gets the same: the default constructor of the class
+          above runs, with its defaults. Two such constructors (`a(s: string = "hi")` and `a(n: int = 10)`) are ambiguous
+          for `new a()` and for the implied base call: error E0503, where before the first one written was silently called.
+          The same holds for any function called with no arguments that has two overloads with only defaults.
+        * `list[i].x` and the like (a function that returns a small object read only at once) no longer make an object
+          for every read: inlined bodies no longer share one slot for different values, so the object is removed. A view
+          over an array of a million records reads as fast as the array itself.
+
+    # Standard library
+        * The one-call helpers that read a pattern from text keep the patterns they read, so calling one in a loop no longer reads
+          the pattern again each time: `regex.is_match` and `regex.matches` (about 8 times faster for a short text), `glob.matches`,
+          `glob.matches_ignore_case` and `glob.filter`, `text_pattern.matches`, and every date and time format or parse that takes
+          a pattern (`date_time.format("d MMM yyyy")`, `date.format`, `time_of_day.format` ...; `date_time_formatter.of_pattern`
+          gives the same formatter for the same pattern). The last 64 patterns are kept; a bad pattern still throws every time. A
+          regex is used by one thread at a time, as before.
+        * Coroutines take fewer locks. `dispatchers.shared_pool()` and `global_scope.root()` (both called by every top level `launch`)
+          no longer take the global lock once they exist. A top level coroutine is counted (`global_scope.active_count()`) and no
+          longer linked into the root job's list of children, so threads no longer queue on the root's lock twice for every
+          coroutine. `job.join()` returns at once for a job that has finished. A coroutine that goes to wait (channel, delay, join)
+          no longer locks its job twice: a cancel and the start of a wait find each other with a memory fence instead, and exactly
+          one of them wakes the waiter. Ping-pong over two channels is about 19% faster, many sleeping coroutines about 11%.
+
+        * `std.system#cpus`: which CPUs the program runs on. `cpus.count()` and `cpus.allowed()` say which it may use,
+          `cpus.pin({ 0, 1, 2, 3 })` keeps the whole program to those CPUs (`cpus.pinned()` says what was set, `cpus.unpin()`
+          puts the program back as it was), `cpus.pin_thread(...)` and `thread.current().pin(...)` pin the one thread, and
+          `dispatchers.set_cpus(...)` keeps the default pool's workers on them. The numbers are written as arguments, a braced
+          list or a `list<long>`. While the whole program is pinned, pinning a thread or the pool to a CPU outside that pin
+          throws `illegal_state_exception` (the system would not run it there) instead of doing nothing. Linux and Windows;
+          on macOS (no pinning) `pin` answers false.
+
+        * A HANG IN COROUTINES THAT RUN ON ONE THREAD IS FIXED. Starting 100,000 unconfined coroutines that sleep and joining them hung
+          about once in three runs: the waiter handshake (`std.io.fiber#waiter`) waited for the fiber that wakes it by giving the
+          CPU to other threads, but that fiber was another fiber of the same thread (unconfined coroutines all run on the thread that
+          waits for them), so it never got its turn. Both waiting loops now let the other fibers of the thread run as well.
+
+    # Virtual machine
+        * FINISHED FIBERS ARE REUSED. A fiber that has ended keeps its struct, stack, frames and registers in a pool, and the next
+          fiber that is started takes one instead of allocating and clearing four blocks. A stack or list of frames that grew to
+          more than twice the size a new fiber starts with is not kept (a new one of the starting size takes its place), so one
+          deep recursion does not leave a big stack behind. The pool is limited by BYTES (16 MB), not by a number; a fiber that does
+          not fit is freed as before, and pooled fibers are not counted against the memory limit. A fiber
+          has a debugging flag `isReused`, false when it was made new and true from the first time it was taken from the pool, for
+          the rest of the life of that memory. Starting 200,000 coroutines in waves of 500 is about 16% faster.
+        * A NEW FIBER IS ABOUT 2.8 KB, DOWN FROM ABOUT 4.8 KB. A fiber started with room for 200 stack slots and 24 calls; a survey of
+          390,000 coroutines found that they touch 41 to 80 slots and are 9 to 12 calls deep, and 99.9% of them fit in 100 slots and
+          12 calls, which is what a fiber now starts with (a fiber that needs more grows, as before, by at least doubling). Starting
+          100,000 fibers at once is about a third faster and takes 40% less memory. The ceiling of a fiber's stack is unchanged
+          (16 MB, `-istack`).
+        * A PROGRAM THAT USED COROUTINES ENDS ABOUT 200 MILLISECONDS SOONER. At the end the virtual machine waits for its other threads
+          to finish (the collector's, and the pool's idle workers). That wait spun a whole core for tens of milliseconds before it
+          ever slept, and the first stop signal it sent does not wake a thread parked in the scheduler, so each worker cost a full
+          round of waiting. It now reads the thread's end with an atomic load, sleeps a moment between reads and sends the wake-up at
+          once.
+        * `lock(x) { }` IS CHEAPER: an uncontended lock takes about 16 nanoseconds, down from 43. Three things went. Taking a free
+          lock is one compare-and-swap of its owner instead of a pass through one global mutex. The end of the block finds its lock in
+          the fiber's own list of held locks (the innermost one) instead of looking it up. And each thread remembers the locks it
+          found last, so a block no longer takes the table's mutex and does a hash lookup: a lock leaves the table only when its
+          object died in a collection (every thread stopped), and the collector then makes every thread forget what it remembered.
+          Four threads locking one object 4,000,000 times in all went from 492 to about 145 milliseconds.
+        * THREADS NO LONGER SLEEP ON THE SCHEDULER'S LOCK AT ONCE. Every thread that runs coroutines takes the scheduler's lock for each
+          coroutine it starts and ends, for a few hundred nanoseconds; a thread that found it taken went to sleep on it (a system call
+          to sleep and another to be woken) and the cost was many times what it waited for. It now looks for up to 20 microseconds,
+          with a pause between attempts, before it sleeps (it does not look when the program may run on one processor only: a
+          machine with one, or a program pinned to one). The test of a pool shared by 30 coroutines no longer expects exactly 4
+          objects to have been made, which only happens when four coroutines overlap: on one processor a worker could finish a
+          coroutine before the next one had started (it failed in four runs of ten there, with or without this change). On four threads,
+          starting 100,000 coroutines went from about 380 to about 130 milliseconds (on one thread it takes about 200), a pool of
+          waves of 200,000 coroutines from about 840 to about 270, and 1,000,000 items through a channel from about 365 to about
+          235. Four threads used to be slower than one for all three.
+        * STARTING A THREAD takes about 70 microseconds, down from about 1.2 milliseconds (measured on Linux). The
+          starter waits until the new thread has left the "started" state, and it read that state with a plain read that could be
+          kept in a register, so it only noticed the change after its one millisecond sleep. It now reads it with an atomic load
+          and gives the CPU away between reads. Starting 500 threads went from 586 to 41 milliseconds.
+        * A new fiber starts with room for 24 calls instead of 60 (it grows by itself, as before): a fiber used about 6 KB, and
+          starting one is mostly the cost of the fresh memory it touches. Starting 100,000 fibers at once went from 661 to 455
+          milliseconds and from 624 to 483 MB.
+
+    # Documentation
+        * `AI.md` (repository root): ONE file to hand to any AI model so it can write Sharp: how to find out whether Sharp is installed
+          and how to install and update it, the language, classes, the core library, dependency injection and tests, concurrency, web
+          and data programs, and a list of the mistakes a newcomer makes. Every example in it was compiled with the compiler.
+        * Stale text corrected where it said the opposite of what the compiler does: the legacy grammar notes (varargs, `\u`, injection
+          in the library), the lambda note in the sync manual, the channel examples, the old `decimal` number type in library comments,
+          which functions a list of numbers has, and which exception `/` by zero throws.
 
 ##### Version 0.8.3 (December 21, 2026)
     # Compiler

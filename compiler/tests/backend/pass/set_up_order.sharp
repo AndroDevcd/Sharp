@@ -1,0 +1,37 @@
+mod app;
+
+import ( std.io )
+
+// What may read what, while an object, a class or a module is set up (what is refused:
+// fail/set_up_order.sharp).
+
+class node { n : long = 0; }
+
+class fields_in_order {
+    first : node = new node();
+    second : node = pick();
+    def pick() : node { return first; }
+}
+class hands_out_itself_when_ready {
+    item : node;
+    hands_out_itself_when_ready() { item = new node(); register(self); }
+}
+def register(who: hands_out_itself_when_ready) { }
+
+class statics_in_order {
+    static first : node = new node();
+    static second : node = make();
+    static def make() : node { return first; }
+}
+class one_class_needs_another {
+    static one : node = new node();
+}
+class the_other_needs_it {
+    static two : node = one_class_needs_another.one;
+}
+global_first : node = new node();
+global_second : node = global_first;
+class may_be_null_cycle {
+    static a : node? = may_be_null_cycle.b;
+    static b : node? = may_be_null_cycle.a;
+}

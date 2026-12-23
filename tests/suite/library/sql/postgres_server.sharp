@@ -24,15 +24,15 @@ def hex_bytes(text: string) : char[] {
 def no_values() : db_value[] { return new db_value[0]; }
 
 def values_of_text(first: string) : db_value[] {
-    made := new db_value[1];
+    made := new db_value?[1];
     made[0] = db_value.of_text(first);
-    return made;
+    return require_no_nulls(made);
 }
 
 def values_of_whole(first: long) : db_value[] {
-    made := new db_value[1];
+    made := new db_value?[1];
     made[0] = db_value.of_whole(first);
-    return made;
+    return require_no_nulls(made);
 }
 
 def read_all(connection: pg_connection, text: string, args: db_value[]) : list<db_row> {
@@ -545,13 +545,13 @@ tests "suite.library.sql.postgres_server" {
             server := server_started();
             server.add(fake_rule.of("select '?' where a = $1 and b = $2 and c = $3 and d = $4 and e = $5").column("x", 25));
             c := connected(server);
-            args := new db_value[5];
+            args := new db_value?[5];
             args[0] = db_value.of_text("it's");
             args[1] = db_value.of_bool(true);
             args[2] = db_value.nothing();
             args[3] = db_value.of_whole(0 - 12);
             args[4] = db_value.of_real(1.25);
-            read_all(c, "select '?' where a = ? and b = ? and c = ? and d = ? and e = ?", args);
+            read_all(c, "select '?' where a = ? and b = ? and c = ? and d = ? and e = ?", require_no_nulls(args));
             expect(server.logged("B:sharp_s1:[it's|t|" + fake_rule.NULL_VALUE + "|-12|1.25]")).should_be(1);
             c.close();
             server.stop();
@@ -565,9 +565,9 @@ tests "suite.library.sql.postgres_server" {
             items.add(db_value.of_whole(1));
             items.add(db_value.of_text("a\"b"));
             items.add(db_value.nothing());
-            args := new db_value[1];
+            args := new db_value?[1];
             args[0] = db_value.of_array(items);
-            read_all(c, "select 1 where a = any(?)", args);
+            read_all(c, "select 1 where a = any(?)", require_no_nulls(args));
             expect(server.logged("B:sharp_s1:[{1,\"a\\\"b\",NULL}]")).should_be(1);
             c.close();
             server.stop();
@@ -577,10 +577,10 @@ tests "suite.library.sql.postgres_server" {
             server := server_started();
             server.add(fake_rule.of("insert into f values ($1, $2)").param(17).param(25).tag("INSERT 0 1"));
             c := connected(server);
-            args := new db_value[2];
+            args := new db_value?[2];
             args[0] = db_value.of_bytes(hex_bytes("00ff10"));
             args[1] = db_value.of_text("x");
-            expect(c.execute("insert into f values (?, ?)", args).rows_affected).should_be(1);
+            expect(c.execute("insert into f values (?, ?)", require_no_nulls(args)).rows_affected).should_be(1);
             expect(server.logged("B:sharp_s1:[bytes:00ff10|x]")).should_be(1);
             c.close();
             server.stop();

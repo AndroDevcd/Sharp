@@ -63,17 +63,17 @@ class pool_cursor : db_cursor {
     private at : long = 0;
 
     override def columns() : db_column[] {
-        made := new db_column[1];
+        made := new db_column?[1];
         made[0] = db_column.of("n", "int", db_value.WHOLE);
-        return made;
+        return require_no_nulls(made);
     }
 
     override def fetch() : db_value[]? {
         if(at >= 3) { return null; }
         at++;
-        made := new db_value[1];
+        made := new db_value?[1];
         made[0] = db_value.of_whole(at);
-        return made;
+        return require_no_nulls(made);
     }
 
     override def close() { at = 3; }

@@ -32,7 +32,7 @@ def call_it(block: ()()) { block(); }
  * Collects one lambda per level, deepest level last. Each lambda returns the
  * depth of the call that made it.
  */
-def collect(depth: double, into: ()(double)[]) {
+def collect(depth: double, into: ()(double)?[]) {
     mine := new box();
     mine.value = depth;
     into[depth] = { -> (double) return mine.value; };
@@ -110,7 +110,7 @@ fiber_done := new box();
 tests "suite.functions.lambdas_capture_per_call" {
     // 1. recursion
     test "the lambda of each recursion level kept its own variable" {
-        made := new ()(double)[4];
+        made := new ()(double)?[4];
         collect(3, made);
         for(i : double = 0; i < 4; i++) {
             expect(made[i]()).named("level " + i).should_be(i + 100);
@@ -157,7 +157,7 @@ tests "suite.functions.lambdas_capture_per_call" {
     test "a named function passed as an argument" { expect(use(twice, 4)).should_be(8); }
 
     test "function values in an array" {
-        steps := new (double)(double)[2];
+        steps := new (double)(double)?[2];
         steps[0] = twice;
         steps[1] = { x: double -> (double) return x + 1; };
         expect(steps[1](steps[0](5))).should_be(11);

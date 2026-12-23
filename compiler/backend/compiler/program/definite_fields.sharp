@@ -38,7 +38,7 @@ import (
  *      throw                   no object is made: nothing is asked
  *      a && b, c ? a : b,      the parts may not run: nothing they assign counts
  *      a ?: b, a?.b, with { }
- *      a lambda                runs later, when it is called: not looked into
+ *      a lambda                runs later, when it is called: not looked into (for the locals: see below)
  *      set_up(a, b)            a PRIVATE function of the class called on the object itself: what it
  *                              assigns on every path counts, as if its body stood there (below)
  *
@@ -77,18 +77,95 @@ class field_flow {
     first_read : bound_expression[]??;  // per field: the first read of it while it was not assigned; null: none
     helpers : list<sharp_function>;     // the private functions of the class looked into so far ...
     helper_assigns : list<field_flow>;  // ... and what each assigns for certain (nothing, while it is being walked)
+    track_locals : long = 0;          // 1: the same walk also follows the local variables written without a value
+                                      // (definite_locals.sharp); they take the places after the fields
+    tracked : list<local_variable>;     // those locals, in the order the walk met their declarations
+    walking : list<sharp_function>;     // the functions of the class whose bodies are being read for what they read (below)
+    leak : bound_expression?;           // the first call that hands the object out - `self` as an argument, an overridable function
+                                        // called on it - while a field asked about has no value yet; null: none
+    leaked_field : sharp_field?;        // ... and the field that had none
 
     field_flow(fields: list<sharp_field>) {
         self->fields = fields;
         assigned = new char[fields.size()];
         at_return = new char[fields.size()];
-        first_read = new bound_expression[fields.size()];
+        first_read = new bound_expression?[fields.size()];
         helpers = new list<sharp_function>();
         helper_assigns = new list<field_flow>();
+        tracked = new list<local_variable>();
+        walking = new list<sharp_function>();
+    }
+
+    /**
+     * A function of the class called on the object itself while it is being set up: what its body reads
+     * before it assigns it counts as read HERE, at the call, when that field has no value yet. (The body is
+     * walked once with nothing assigned, as call_helper does; what it calls is looked into the same way.)
+     */
+    def read_by_call(callee: sharp_function, call: bound_expression) {
+        if(fields.size() == 0 || callee.bound_body == null) { return; }
+        for(i : long = 0; i < walking.size(); i++) {
+            if(walking.at(i) == callee) { return; }
+        }
+        walking.add(callee);
+        inside := new field_flow(fields);
+        inside.walking = walking;
+        inside.close(assign_in_statement(callee.bound_body!!, inside));
+        walking.pop_last();
+        for(i : long = 0; i < fields.size(); i++) {
+            if(inside.first_read!![i] != null && assigned[i] == 0 && first_read!![i] == null) { first_read!![i] = call; }
+        }
+    }
+
+    /** the object is handed out (or an overridable function runs on it) at `call`: noted when a field asked about has no value yet */
+    def note_leak(call: bound_expression) {
+        if(leak != null) { return; }
+        for(i : long = 0; i < fields.size(); i++) {
+            if(assigned[i] == 0) {
+                leak = call;
+                leaked_field = fields.at(i);
+                return;
+            }
+        }
+    }
+
+    /**
+     * A local variable written without a value: it is not assigned from here on. (Met again - its
+     * declaration inside a loop - it starts over.) Its place comes after the fields', and the arrays grow.
+     */
+    def track(variable: local_variable) {
+        at : long = place_of_local(variable);
+        if(at < 0) {
+            tracked.add(variable);
+            need : long = fields.size() + tracked.size();
+            old_assigned := assigned;
+            old_returned := at_return;
+            old_read := first_read;
+            assigned = new char[need];
+            at_return = new char[need];
+            first_read = new bound_expression?[need];
+            for(i : long = 0; i < need - 1; i++) {
+                assigned[i] = old_assigned[i];
+                at_return[i] = old_returned[i];
+                first_read!![i] = old_read!![i];
+            }
+            at = need - 1;
+        }
+        assigned[at] = 0;
+        at_return[at] = 1;
+        first_read!![at] = null;
+    }
+
+    /** the place of a tracked local; -1 for any other variable */
+    def place_of_local(variable: local_variable) : long {
+        for(i : long = 0; i < tracked.size(); i++) {
+            if(tracked.at(i) == variable) { return fields.size() + i; }
+        }
+        return 0 - 1;
     }
 
     /** the private function `helper` is called on the object itself: what it assigns for certain is assigned now */
     def call_helper(helper: sharp_function) {
+        if(fields.size() == 0) { return; }       // (a walk of local variables only: no field to be assigned by it)
         found : field_flow? = null;
         for(i : long = 0; i < helpers.size(); i++) {
             if(helpers.at(i) == helper) { found = helper_assigns.at(i); }
@@ -105,11 +182,11 @@ class field_flow {
             walked.helpers = helpers;
             walked.helper_assigns = helper_assigns;
             walked.close(assign_in_statement(body, walked));
-            for(i : long = 0; i < sizeof(assigned); i++) { inside.assigned[i] = walked.assigned[i]; }
+            for(i : long = 0; i < fields.size(); i++) { inside.assigned[i] = walked.assigned[i]; }
             found = inside;
         }
         if(found == null) { return; }
-        for(i : long = 0; i < sizeof(assigned); i++) {
+        for(i : long = 0; i < fields.size(); i++) {
             if(found!!.assigned[i] == 1) { assigned[i] = 1; }
         }
     }
@@ -129,13 +206,14 @@ class field_flow {
         return copy;
     }
 
+    /** (a local tracked after `from` was taken lives in a block that has ended: it is left alone) */
     def restore(from: char[]) {
-        for(i : long = 0; i < sizeof(assigned); i++) { assigned[i] = from[i]; }
+        for(i : long = 0; i < sizeof(from) && i < sizeof(assigned); i++) { assigned[i] = from[i]; }
     }
 
     /** only what `other` has too stays assigned (two ways arrive here) */
     def keep_common(other: char[]) {
-        for(i : long = 0; i < sizeof(assigned); i++) {
+        for(i : long = 0; i < sizeof(other) && i < sizeof(assigned); i++) {
             if(other[i] == 0) { assigned[i] = 0; }
         }
     }
@@ -183,8 +261,10 @@ def assign_in_statement(statement: bound_statement, flow: field_flow) : long {
         return 1;
     }
     if(kind == BS_LOCAL_DECLARATION) {
-        value := (statement as bound_local_declaration).value;
+        declared := statement as bound_local_declaration;
+        value := declared.value;
         if(value != null) { assign_in_expression(value!!, flow); }
+        else if(flow.track_locals == 1 && local_must_be_given_a_value(declared)) { flow.track(declared.variable); }
         return 1;
     }
     if(kind == BS_RETURN) {
@@ -208,6 +288,18 @@ def assign_in_statement(statement: bound_statement, flow: field_flow) : long {
         held := statement as bound_lock;
         assign_in_expression(held.locked, flow);
         return assign_in_statement(held.body, flow);
+    }
+    if(kind == BS_ASM && flow.track_locals == 1) {
+        // an `asm` block that names a local (`popl [raw]`) may be what gives it its value: trusted
+        written := statement as bound_asm;
+        for(i : long = 0; i < written.instructions.size(); i++) {
+            operands := written.instructions.at(i).operands;
+            for(j : long = 0; j < operands.size(); j++) {
+                if(operands.at(j).variable == null) { continue; }
+                given : long = flow.place_of_local(operands.at(j).variable!!);
+                if(given >= 0) { flow.assigned[given] = 1; }
+            }
+        }
     }
     return 1;       // an empty statement, an asm block
 }
@@ -318,10 +410,21 @@ def assign_in_expression(expression: bound_expression, flow: field_flow) {
     while(waiting.size() > 0) {
         next : bound_expression = waiting.pop_last();
         kind : long = next.kind;
-        if(kind == BX_LAMBDA) { continue; }             // its body runs later, when it is called
+        if(kind == BX_LAMBDA) {
+            // its body runs later, when it is called: for the fields not looked into; for the locals every
+            // one it names must have its value by the time the lambda is made
+            if(flow.track_locals == 1) { read_in_lambda(next as bound_lambda, flow); }
+            continue;
+        }
 
         if(kind == BX_ASSIGN) {
             assign := next as bound_assign;
+            if(flow.track_locals == 1 && assign.operation == 0 && assign.target.kind == BX_LOCAL) {
+                assign_in_expression(assign.value, flow);       // the value first ...
+                given : long = flow.place_of_local((assign.target as bound_local).variable);
+                if(given >= 0) { flow.assigned[given] = 1; }    // ... then the store
+                continue;
+            }
             target := field_of_this_object(assign.target);
             if(assign.operation == 0 && target != null) {
                 // (the one place that calls itself: once per `a = b = c`, never deep)
@@ -330,6 +433,10 @@ def assign_in_expression(expression: bound_expression, flow: field_flow) {
                 if(at >= 0) { flow.assigned[at] = 1; }          // ... then the store
                 continue;
             }
+        }
+        if(kind == BX_LOCAL && flow.track_locals == 1) {
+            note_local_read(next, flow);
+            continue;
         }
         read := field_of_this_object(next);
         if(read != null) {
@@ -341,6 +448,7 @@ def assign_in_expression(expression: bound_expression, flow: field_flow) {
             assign_in_condition(next, flow);
             continue;
         }
+        if(kind == BX_CALL && flow.fields.size() > 0) { note_call_while_set_up(next as bound_call, flow); }
         if(kind == BX_CALL && is_private_helper_call(next as bound_call)) {
             // its arguments first (once per such call, never deep), then what its body assigns
             call := next as bound_call;
@@ -376,9 +484,18 @@ def assign_in_condition(expression: bound_expression, flow: field_flow) {
     while(waiting.size() > 0) {
         next : bound_expression = waiting.pop_last();
         kind : long = next.kind;
-        if(kind == BX_LAMBDA) { continue; }
+        if(kind == BX_LAMBDA) {
+            if(flow.track_locals == 1) { read_in_lambda(next as bound_lambda, flow); }
+            continue;
+        }
         if(kind == BX_ASSIGN) {
             assign := next as bound_assign;
+            if(flow.track_locals == 1 && assign.operation == 0 && assign.target.kind == BX_LOCAL) {
+                given : long = flow.place_of_local((assign.target as bound_local).variable);
+                if(given >= 0) { flow.assigned[given] = 1; }
+                waiting.add(assign.value);
+                continue;
+            }
             target := field_of_this_object(assign.target);
             if(assign.operation == 0 && target != null) {
                 at : long = flow.index_of(target!!);
@@ -386,6 +503,10 @@ def assign_in_condition(expression: bound_expression, flow: field_flow) {
                 waiting.add(assign.value);
                 continue;
             }
+        }
+        if(kind == BX_LOCAL && flow.track_locals == 1) {
+            note_local_read(next, flow);
+            continue;
         }
         read := field_of_this_object(next);
         if(read != null) {
@@ -409,4 +530,56 @@ def assign_in_condition(expression: bound_expression, flow: field_flow) {
         for(i : long = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
     }
     flow.restore(before);
+}
+
+/**
+ * A LOCAL VARIABLE written without a value, and whose type cannot be null (an object of a class, an
+ * interface, an enum, a function, an array): it must be given one before it is read (E0729,
+ * unset_locals.sharp) - unless it is `excuse`d. A number, `string` and a number class start as a value
+ * of their own (`default_constructor`); a type that may be null starts as null, which it says it can hold.
+ */
+def local_must_be_given_a_value(declared: bound_local_declaration) : long {
+    variable : local_variable = declared.variable;
+    if(declared.is_injected == 1 || declared.default_constructor != null || variable.is_excused == 1 || variable.is_hidden == 1) { return 0; }
+    if(is_test_fixture(variable) == 1) { return 0; }
+    type : resolved_type = variable.type;
+    if(type.is_nullable == 1) { return 0; }
+    if(type.is_array == 1 || type.kind == RT_FUNCTION) { return 1; }
+    return type.kind == RT_CLASS && type.class_of != null;
+}
+
+/** a read of a local: noted (the first one) while the walk says it is not assigned for certain */
+def note_local_read(read: bound_expression, flow: field_flow) {
+    at : long = flow.place_of_local((read as bound_local).variable);
+    if(at >= 0 && flow.assigned[at] == 0 && flow.first_read!![at] == null) { flow.first_read!![at] = read; }
+}
+
+/**
+ * A lambda made here: the locals its body names are read when it runs, which can be at any time after
+ * this - so each must have its value now. What the body assigns does not count outside it.
+ */
+def read_in_lambda(made: bound_lambda, flow: field_flow) {
+    body := made.function.bound_body;
+    if(body == null) { return; }
+    before := flow.saved();
+    assign_in_statement(body!!, flow);
+    flow.restore(before);
+}
+
+/**
+ * A call met while an object is being set up (a constructor, an `init { }` block, the value of a field):
+ *   - a function of the class called on the object itself reads what it reads HERE: a field it reads
+ *     before assigning it, that has no value yet, is read too early (E0727);
+ *   - the object handed out - `self` as an argument, or an overridable function run on it, which a class
+ *     below may have written to read ITS fields, not set up yet - while a field has no value (W1056).
+ */
+def note_call_while_set_up(call: bound_call, flow: field_flow) {
+    on_self : long = call.on != null && call.on!!.kind == BX_SELF;
+    if(on_self == 1 && call.function.has(FLAG_STATIC) == 0) { flow.read_by_call(call.function, call); }
+    if(on_self == 1 && call.dispatch != CALL_DIRECT) { flow.note_leak(call); }
+    if(call.arguments != null) {
+        for(i : long = 0; i < call.arguments!!.size(); i++) {
+            if(call.arguments!!.at(i).kind == BX_SELF) { flow.note_leak(call); }
+        }
+    }
 }

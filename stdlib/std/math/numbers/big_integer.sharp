@@ -352,19 +352,13 @@ class big_integer {
      * the divisor. The caller guarantees the divisor is not zero.
      */
     private static def divide_magnitude(a: long[], b: long[]): big_integer[] {
-        answer := new big_integer[2];
-
         if(sizeof(a) >= NATIVE_DIVIDEND && native_library.is_used()) {
             found := native_door.big_divide(a, b);
-            answer[0] = new big_integer(false, found[0] as long[]);
-            answer[1] = new big_integer(false, found[1] as long[]);
-            return answer;
+            return new big_integer[] { new big_integer(false, found[0] as long[]), new big_integer(false, found[1] as long[]) };
         }
 
         if(compare_magnitude(a, b) < 0) {
-            answer[0] = new big_integer(false, new long[1]);
-            answer[1] = new big_integer(false, a);
-            return answer;
+            return new big_integer[] { new big_integer(false, new long[1]), new big_integer(false, a) };
         }
 
         quotient := new long[sizeof(a)];
@@ -411,9 +405,7 @@ class big_integer {
             quotient[i] = digit;
         }
 
-        answer[0] = new big_integer(false, quotient);
-        answer[1] = new big_integer(false, remainder);
-        return answer;
+        return new big_integer[] { new big_integer(false, quotient), new big_integer(false, remainder) };
     }
 
     // ------------------------------------------------------------------
@@ -513,10 +505,7 @@ class big_integer {
             throw new division_by_zero_exception("big_integer: division by zero");
 
         parts := divide_magnitude(limbs, other.limbs);
-        result := new big_integer[2];
-        result[0] = new big_integer(negative != other.negative, parts[0].limbs);
-        result[1] = new big_integer(negative, parts[1].limbs);
-        return result;
+        return new big_integer[] { new big_integer(negative != other.negative, parts[0].limbs), new big_integer(negative, parts[1].limbs) };
     }
 
     /**

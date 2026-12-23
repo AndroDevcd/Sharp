@@ -77,9 +77,9 @@ def proved_copy(from: item[], to: item[]) : long {
 }
 
 def items(count: long, value: long) : item[] {
-    made := new item[count];
+    made := new item?[count];
     for(k : long = 0; k < count; k++) { made[k] = new item(value); }
-    return made;
+    return require_no_nulls(made);
 }
 
 tests "suite.jit.optimizer_bounds_checks" {

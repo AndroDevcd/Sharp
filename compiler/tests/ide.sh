@@ -13,7 +13,7 @@
 #   shapes        a clean program: modules, classes, inheritance, a generic class and its instances, a lambda,
 #                 an extension function, a property with get/set, an enum, an alias, a global
 #   errors        a declaration error, a body error and a warning: the index is still written (level `full`)
-#   syntax        a file that does not parse: the syntax errors only, no index
+#   syntax        a file that does not parse: the syntax errors and an index all the same
 #   weird         a file with tabs, CRLF line ends, non-ASCII text in strings and comments, and an emoji
 #   corners       two files: a generic function, `mutate`, a nested class, an operator, static members, a one-line
 #                 function, a lambda in a field's value, a base call; the text each kind of local can be seen in

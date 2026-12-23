@@ -64,9 +64,9 @@ import (
  */
 
 /**
- * The build stopped at syntax errors: only they can be written.
- * (A file with a syntax error has no tree to trust, so nothing was analysed;
- * the plugin keeps the last good index.)
+ * The check stopped at syntax errors: only they can be written. (The editor's check goes on past a file that does
+ * not parse - main.sharp, `syntax_errors_are_analysed` - so this is for the rest: no file could be read, or a stage
+ * failed on a broken tree. The plugin then keeps the last good index.)
  */
 def write_syntax_errors_for_editor(folder: string, units: list<source_unit>) {
     try {

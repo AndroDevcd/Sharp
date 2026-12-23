@@ -26,7 +26,8 @@ import (
  * What may be cast to what is the table in
  * conversions/explicit_conversion.sharp. The RESULT always has exactly the
  * type written after `as`: `maybe_animal as dog` is a `dog`, not a `dog?` -
- * to keep the `?`, write it (`x as dog?`).
+ * to keep the `?`, write it (`x as dog?`). A value that may be null is tested for null at the cast
+ * (`cast_must_refuse_null`): the result is a `dog` for certain, or the cast throws.
  *
  * A text literal is not cast to `string` ("abc" as string): a cast never
  * builds an object. The literal becomes a string by itself wherever one is
@@ -64,9 +65,25 @@ def analyse_cast(context: analysis_context, node: long) : bound_expression {
         else { d.with_help("remove ` as " + wanted.to_text() + "`: a `" + value.type.to_text() + "` is accepted wherever a `" + wanted.to_text() + "` is wanted"); }
         report(context, d);
     }
+    // a value that may be null cannot become a type that cannot: the cast tests it, as `!!` does
+    if(cast_must_refuse_null(wanted, value.type)) { value = new bound_not_null(context.unit, value.node, value, value.type.as_non_null()); }
     result := new bound_cast(context.unit, node, value, how, wanted);
     if(how.kind == CONV_NUMERIC && value.constant != null) { result.constant = converted_constant(value.constant!!, wanted); }
     return result;
+}
+
+/**
+ * `maybe as dog` where `maybe` may be null (a `dog?`, an `object`) gives a `dog`: so the value is tested
+ * for null where the cast is, and a null stops there (`nullptr_exception`) instead of travelling on as
+ * a `dog` that holds nothing. A cast to `object`, to a type that may be null (`x as dog?`) or to a
+ * plain number is left as it is.
+ */
+def cast_must_refuse_null(wanted: resolved_type, from: resolved_type) : long {
+    if(wanted.kind == RT_ERROR || wanted.kind == RT_OBJECT || wanted.is_nullable == 1) { return 0; }
+    if(wanted.is_array == 0 && wanted.kind != RT_CLASS && wanted.kind != RT_FUNCTION) { return 0; }
+    if(from.kind == RT_NULL || from.kind == RT_ERROR) { return 0; }
+    if(from.is_array == 0 && from.kind != RT_CLASS && from.kind != RT_FUNCTION && from.kind != RT_OBJECT) { return 0; }
+    return from.is_nullable == 1 || from.kind == RT_OBJECT;
 }
 
 /**

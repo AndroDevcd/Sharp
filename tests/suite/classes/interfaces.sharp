@@ -227,12 +227,12 @@ def pick_calculator(multiply: double): calculator {
 
 /* four shapes of two classes: areas 10, 24, 1, 6 and perimeters 14, 24, 4, 12 */
 def four_shapes(): measurable[] {
-    shapes : measurable[] = new measurable[4];
+    shapes : measurable?[] = new measurable?[4];
     shapes[0] = new rectangle(2, 5);
     shapes[1] = new right_triangle(6, 8, 10);
     shapes[2] = new rectangle(1, 1);
     shapes[3] = new right_triangle(3, 4, 5);
-    return shapes;
+    return require_no_nulls(shapes);
 }
 
 tests "suite.classes.interfaces" {
@@ -322,23 +322,23 @@ tests "suite.classes.interfaces" {
         expect(perimeters).should_be(54);
     }
     test "a named array of three classes" {
-        names : named[] = new named[3];
+        names : named?[] = new named?[3];
         names[0] = new dot();
         names[1] = new right_triangle(3, 4, 5);
         names[2] = new rectangle(1, 2);
-        expect(names[0].name()).named("element 0").should_be("dot");
-        expect(names[1].name()).named("element 1").should_be("triangle");
-        expect(names[2].name()).named("element 2").should_be("rectangle");
+        expect(names[0]!!.name()).named("element 0").should_be("dot");
+        expect(names[1]!!.name()).named("element 1").should_be("triangle");
+        expect(names[2]!!.name()).named("element 2").should_be("rectangle");
     }
     test "every element of a resizable array resized" {
         c := new counter();
         resize_twice(c, 5);
-        resizables : resizable[] = new resizable[2];
+        resizables : resizable?[] = new resizable?[2];
         small := new rectangle(1, 2);
         resizables[0] = small;
         resizables[1] = c;
         for(i : double = 0; i < 2; i++) {
-            resizables[i].resize(10);
+            resizables[i]!!.resize(10);
         }
         expect(small.area()).named("the rectangle").should_be(200);
         expect(c.count).named("the counter").should_be(250);

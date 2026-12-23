@@ -8,7 +8,7 @@ tests/ide.sh runs the compiler and then this, once per case. The cases (doc/ide.
 
     shapes        a clean program: every kind of declaration and every kind of use
     errors        a declaration error + body errors + a warning: level `full`, the sound function still described
-    syntax        a file that does not parse: diagnostics only, no index
+    syntax        a file that does not parse: the syntax errors and an index all the same
     weird         tabs, CRLF line ends, non-ASCII text and an emoji: positions cut the right text out
     corners       a generic function, `mutate`, a nested class, an operator, static members, a one-line function,
                   a lambda in a field's value, a base call, and the text every kind of local can be seen in
@@ -524,21 +524,25 @@ def case_errors(run, output_text, sources):
 
 
 def case_syntax(run, output_text, sources):
+    """a file that does not parse: the syntax errors AND an index - the parser goes on after each mistake"""
     case = "syntax"
     common(case, run, output_text, sources)
-    check(case, run.ide["level"] == "syntax-errors", "level is %s" % run.ide["level"])
-    check(case, run.ide["types"] is None and run.ide["declarations"] is None, "a syntax-error run must have no index")
+    check(case, run.ide["level"] == "full", "level is %s: the editor's check goes on past syntax errors" % run.ide["level"])
+    check(case, run.ide["types"] is not None and run.ide["declarations"] is not None, "a run past syntax errors has an index")
     present = sorted(os.listdir(run.folder))
-    check(case, present == ["diagnostics.json", "ide.json"], "files written: %s" % present)
+    check(case, "declarations.json" in present and "diagnostics.json" in present and "types.json" in present, "files written: %s" % present)
     diagnostics = run.diagnostics["diagnostics"]
-    check(case, len(diagnostics) >= 1 and all(d["code"].startswith("E01") for d in diagnostics), "syntax errors expected: %s" % [d["code"] for d in diagnostics])
+    check(case, len(diagnostics) >= 1 and diagnostics[0]["code"].startswith("E01"), "a syntax error first: %s" % [d["code"] for d in diagnostics])
     units = editor_text(sources[0])
     first = diagnostics[0]
     line, column = line_and_column(units, first["from"])
     check(case, (first["line"], first["column"]) == (line, column), "line/column of the syntax error")
     check(case, first["line"] == 10, "the syntax error is on line %d, expected 10" % first["line"])
     entry = run.ide["files"][run.file_index("syntax_error.sharp")]
-    check(case, entry["module"] is None and entry["bodies"] is None and entry["size"] > 0, "manifest entry at level syntax-errors: %s" % entry)
+    check(case, entry["module"] == "syntax_error" and entry["size"] > 0, "manifest entry past syntax errors: %s" % entry)
+    declarations = run.declarations
+    names = [c["name"] for m in declarations["modules"] for c in m.get("classes", [])]
+    check(case, "broken" in names, "the class around the mistake is declared: %s" % names[:10])
 
 
 def case_weird(run, output_text, sources):
@@ -770,9 +774,9 @@ def case_bare(run, output_text, sources):
     """a call with type arguments written without `()`, and a `;` left out: said clearly, with the repair"""
     case = "bare"
     common(case, run, output_text, sources)
-    check(case, run.ide["level"] == "syntax-errors", "level is %s" % run.ide["level"])
+    check(case, run.ide["level"] == "full", "level is %s: the check goes on past syntax errors" % run.ide["level"])
     units = editor_text(sources[0])
-    diagnostics = run.diagnostics["diagnostics"]
+    diagnostics = [d for d in run.diagnostics["diagnostics"] if d["code"].startswith("E01")]       # (the syntax errors; the analysis may add its own)
     found = [(d["code"], d["message"], [(f["title"], f["text"]) for f in d.get("fixes", [])]) for d in diagnostics]
     expected = [
         ("E0101", "expected `()` after `provide<counter>`", [("Add `()`", "()")]),

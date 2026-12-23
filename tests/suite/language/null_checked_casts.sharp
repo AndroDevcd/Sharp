@@ -1,0 +1,49 @@
+mod suite.language.null_checked_casts;
+
+import ( std.testing )
+
+/**
+ * `maybe as person` gives a `person` for certain: when the value is null the cast throws
+ * nullptr_exception AT the cast, so a null never travels on as a `person` that holds nothing.
+ * (`as person?` keeps the `?` and does not throw; a cast to `object` does not test.)
+ */
+class person { name : string = "ann"; }
+
+def no_person() : person? { return null; }
+def a_person() : person? { return new person(); }
+def nothing_as_object() : object { return a_person()!!; }
+
+/** "nullptr" when the block throws nullptr_exception, "other" for anything else, "nothing" when it throws nothing */
+def thrown_by(body: ()()) : string {
+    try { body(); }
+    catch(none: nullptr_exception) { return "nullptr"; }
+    catch(other: throwable) { return "other"; }
+    return "nothing";
+}
+
+tests "suite.language.null_checked_casts" {
+    test "a null person? cast to person throws at the cast" {
+        expect(thrown_by({ -> p := no_person() as person; })).should_be("nullptr");
+    }
+    test "the value that is there passes" {
+        p := a_person() as person;
+        expect(p.name).should_be("ann");
+    }
+    test "a null object cast to person throws at the cast" {
+        o : object = no_person();
+        expect(thrown_by({ -> p := o as person; })).should_be("nullptr");
+    }
+    test "a cast that keeps the ? does not throw" {
+        p := no_person() as person?;
+        expect_null(p);
+    }
+    test "a cast of a null to object does not throw" {
+        o := no_person() as object;
+        expect_null(o);
+    }
+    test "the null does not reach a list" {
+        found := new list<person>();
+        expect(thrown_by({ -> found.add(no_person() as person); })).should_be("nullptr");
+        expect(found.size()).should_be(0);
+    }
+}

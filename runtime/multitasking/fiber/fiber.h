@@ -19,11 +19,16 @@ enum fiber_state {
     FIB_KILLED=3
 };
 
-#define INITIAL_FRAME_SIZE 60 // ~1.2kb
-#define FRAME_GROW_SIZE 150 // ~3kb
+// THE START SIZES come from a survey of the fibers of the test suite (390,000 coroutines, 2026-12-23): a coroutine touches
+// 41 to 80 stack slots and is 9 to 12 calls deep; 99.9% of them stay inside 100 slots and 12 frames. A call takes about 4
+// slots (70 bytes) in the compiled code of the library. A fiber that needs more grows (below) - it costs one copy.
+#define INITIAL_FRAME_SIZE 12 // 480 bytes (a frame is 40 bytes)
+#define FRAME_GROW_SIZE 24 // at least this many more; the list at least doubles (fiber::growFrame)
 
-#define INITIAL_STACK_SIZE 200 // ~3.2kb
-#define STACK_GROW_SIZE 512 // ~8kb
+#define INITIAL_STACK_SIZE 100 // 1.6kb (a slot is 16 bytes)
+#define STACK_GROW_SIZE 128 // at least this many more; the stack at least doubles (fiber::growStack)
+
+// a new fiber is about 2.8 kb in all: this stack and frame list, the registers and the fiber's own record
 
 struct fib_mutex {
     Int id;             // id of the fiber that holds the lock, -1 = free
@@ -45,9 +50,9 @@ struct held_lock {
     int site;           // ... and the place it was entered at (memory/lock_watch.cpp); -1 when it is not watched
 };
 
-// cost per fiber: 4.4kb
-// cost per 100k fibers: 440Mb
-// cost per 1Mil fibers: 4.4Gb
+// cost per fiber: 2.8kb
+// cost per 100k fibers: 280Mb
+// cost per 1Mil fibers: 2.8Gb
 class fiber {
 public:
     fiber()
@@ -132,8 +137,21 @@ public:
     Int heldCapacity;
 
     void *timed;                // the timed functions and blocks it is inside (interrupts/timings.cpp); null: none yet
+
+    // DEBUGGING ONLY, nothing reads it: false for a fiber that was made new; true from the moment a finished fiber was
+    // taken from the pool (recycle_fiber below) and for the rest of the life of this memory, however often it is
+    // reused. Look at it when a fiber does something no fiber made new would: it may carry something of an earlier life.
+    bool isReused = false;
 };
 
 void init_struct(fiber*);
+
+/**
+ * THE POOL OF FINISHED FIBERS (fiber.cpp). recycle_fiber keeps a fiber that has ended, with its buffers, up to a limit of
+ * bytes; false: it does not fit and the caller frees it. take_recycled_fiber gives one back, set to the state of a new
+ * fiber (with isReused set), or null when there is none.
+ */
+bool recycle_fiber(fiber *fib);
+fiber *take_recycled_fiber();
 
 #endif //SHARP_FIBER_H

@@ -59,10 +59,7 @@ class keyed_mutex {
     private shards : keyed_shard[];
 
     keyed_mutex() {
-        shards = new keyed_shard[16];
-        for(i : long = 0; i < 16; i++) {
-            shards[i] = new keyed_shard();
-        }
+        shards = array_of(16, { i -> new keyed_shard() });
     }
 
     private def shard_of(key: string) : keyed_shard {

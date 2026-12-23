@@ -87,6 +87,14 @@ def explain_mismatch(context: analysis_context, d: diagnostic, value: bound_expr
         if(sizeof(part.data) > 0) { d.with_note("the function given " + part); }
         d.with_note("a function value fits a function type with the same parameter types and the same result; only a `?` may differ, on the safe side: a parameter that takes `t?` where a `t` is passed, a result `t` where `t?` is promised (never for a number)");
         d.with_help("wrap it in a function of the wanted type that calls it");
+    } else if(from.is_array == 1 && to.is_array == 1 && from.has_nullable_items != to.has_nullable_items) {
+        if(from.has_nullable_items == 1) {
+            d.with_note("the items of a `" + from.to_text() + "` may be null, and the items of a `" + to.to_text() + "` cannot be");
+            d.with_help("make the array from items that cannot be null: `array_of(count, { i -> ... })` or `new " + to.element_type().as_non_null().to_text() + "[] { a, b }`");
+        } else {
+            d.with_note("the items of a `" + to.to_text() + "` may be null: through it null could be written into the `" + from.to_text() + "`, which promises none");
+            d.with_help("make the array with the `?`: `new " + to.element_type().as_non_null().to_text() + "?[count]`");
+        }
     } else if(from.kind == RT_CLASS && to.kind == RT_CLASS && from.is_array == to.is_array) {
         explain_unrelated_classes(d, from, to);
     } else if(from.is_array == 1 && to.is_array == 1) {

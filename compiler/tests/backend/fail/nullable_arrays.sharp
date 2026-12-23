@@ -1,0 +1,21 @@
+// expect: E0731 E0731 E0731 E0501 E0501 E0410
+mod app;
+
+import ( std.io )
+
+// `new node[5]` is five places for a node and no node to put in them: a node[] promises that none of
+// its items is null. Make them (`array_of`, `new node[] { a, b }`), or say they may be null (`node?[]`).
+// (What is right: pass/nullable_arrays.sharp.)
+
+class node { n : long = 0; }
+interface shape { def area() : double; }
+enum colour { red, green }
+def need(n: node) : long { return n.n; }
+
+def of_a_class() { items := new node[5]; }                                      // E0731
+def of_an_interface() { items := new shape[5]; }                                // E0731
+def of_an_enum() { items := new colour[5]; }                                    // E0731
+def an_item_may_be_null() { items := new node?[5]; need(items[0]); }           // E0501: the item may be null
+def the_array_is_not_a_node_array() { items := new node?[5]; take(items); }     // E0501: node?[] is not node[]
+def take(items: node[]) { }
+def assigned_to_the_other() { maybe := new node?[2]; sure : node[] = maybe; }  // E0410

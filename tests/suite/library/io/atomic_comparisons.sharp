@@ -79,12 +79,12 @@ def raise_high(args: object[]) : int {
 }
 
 def run_four(work: (object[])(int)) {
-    threads := new thread[4];
+    threads := new thread?[4];
     for(i : long = 0; i < 4; i++) {
         threads[i] = new thread("atomic " + i, work);
-        threads[i].start(new object[] { new long_ref(i * 10000) });
+        threads[i]!!.start(new object[] { new long_ref(i * 10000) });
     }
-    for(i : long = 0; i < 4; i++) { threads[i].join(); }
+    for(i : long = 0; i < 4; i++) { threads[i]!!.join(); }
 }
 
 tests "suite.library.io.atomic_comparisons" {

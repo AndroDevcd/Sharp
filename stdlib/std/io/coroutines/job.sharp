@@ -303,6 +303,11 @@ class job : coroutine_body {
     def join() {
         ensure_active();
 
+        // finished already: `state` only ever grows and 4 and 5 are final, so no lock is needed to see that
+        if(state > 3) {
+            return;
+        }
+
         w : waiter? = null;
         lock(lk) {
             if(state < 4) {
@@ -354,9 +359,8 @@ class job : coroutine_body {
      *
      * The handler ALWAYS runs on a fiber of its own, shortly after the job
      * finished - never inside the fiber that calls this function and never
-     * inside the fiber that finished the job. So it must not use local
-     * variables of the function that created it (THE CLOSURE RULE,
-     * builders.sharp): it gets the job as its argument and may use globals.
+     * inside the fiber that finished the job. It may use the variables it captured
+     * (builders.sharp, THE CLOSURE RULE, now history) and it gets the job as its argument.
      * An exception thrown by a handler is dropped. Handlers of one job run in
      * the order they were registered.
      * Kotlin: Job.invokeOnCompletion { cause -> }  (the cause is job.get_failure())
@@ -452,15 +456,13 @@ class job : coroutine_body {
 
     /** the children as an array. Hold `lk`. */
     private def snapshot_children() : job[] {
-        kids := new job[n_children];
-        index : long = 0;
+        kids := new list<job>();
         child := first_child;
         while(child != null) {
-            kids[index] = child!!;
-            index++;
+            kids.add(child!!);
             child = child!!.next_sibling;
         }
-        return kids;
+        return kids.to_array();
     }
 
     /**
@@ -503,6 +505,7 @@ class job : coroutine_body {
                     body_done = 1;
                 }
 
+                job.fence.add(0);       // pairs with set_waiter: `cancel_flag` is visible before `waiting` is read
                 out_sleeper = waiting;
                 waiting = null;
                 out_kids = snapshot_children();
@@ -678,6 +681,13 @@ class job : coroutine_body {
                 finished.start_handlers(todo!!);
             }
 
+            if(finished.attached == 2) {
+                // a child of the root (start_coroutine): only counted. The root is a supervisor, so a failure went no
+                // further than the report above.
+                global_scope.count_child(0 - 1);
+                continue;
+            }
+
             if(finished.attached != 0) {
                 owner := finished.parent!!;
                 ready : long = owner.remove_child(finished);
@@ -744,21 +754,26 @@ class job : coroutine_body {
      * fiber must not sleep).
      */
     protected def set_waiter(w: waiter) : long {
-        ok : long = 0;
-        lock(lk) {
-            if(cancel_flag == 0) {
-                waiting = w;
-                ok = 1;
-            }
+        // NO LOCK: store `waiting`, full fence, load `cancel_flag`; begin_cancel stores `cancel_flag`, full fence, loads
+        // `waiting`. One of the two always sees the other: either this sees the cancel and does not sleep, or the canceller
+        // sees the waiter and wakes it. Both may: the waiter is then claimed twice, which is harmless (resume() and
+        // abandon() answer false the second time, see waiter).
+        waiting = w;
+        job.fence.add(0);
+        if(cancel_flag != 0) {
+            waiting = null;
+            return 0;
         }
-        return ok;
+        return 1;
     }
 
     protected def clear_waiter() {
-        lock(lk) {
-            waiting = null;
-        }
+        // only the fiber of this job writes it here; a canceller that read the old waiter just before finds it claimed
+        waiting = null;
     }
+
+    /** a full memory fence: an atomic read-modify-write is one (set_waiter and begin_cancel) */
+    protected static fence : atomic_int = new atomic_int();
 
     /** throw what a cancellation point of this job throws */
     protected def throw_cancelled() {

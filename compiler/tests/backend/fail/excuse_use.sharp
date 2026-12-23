@@ -1,0 +1,25 @@
+// expect: E0733 E0733 E0733 E0733 E0733 E0733
+mod app;
+
+import ( std.io )
+
+// `excuse` says "this is set another way": it is for a variable of a class, an interface, an enum, a
+// function type or an array that cannot be null, written without a value. Anywhere else it excuses nothing.
+// (What is right: pass/field_values.sharp, pass/unset_locals.sharp.)
+
+class node { n : long = 0; }
+
+class holder {
+    excuse fine : node;
+    excuse fine_array : node[];
+    excuse number : long;                       // E0733: a number starts as 0
+    excuse maybe : node?;                       // E0733: it may be null anyway
+    excuse text : string;                       // E0733: a string starts as an object of its own
+    excuse given : node = new node();           // E0733: written with a value
+    excuse const fixed : node;                  // E0733: a const is given its value where it is declared
+}
+
+def main() {
+    excuse fine : node;
+    excuse count : long;                        // E0733
+}

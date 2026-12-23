@@ -147,6 +147,7 @@ again on your machine.
 | Resource | What you'll find |
 |---|---|
 | [Getting Started](GETTING_STARTED.md) | Your first program, classes, generics, null safety, tests and a window |
+| [AI.md](AI.md) | One file to give an AI model so it can write Sharp: install, language, library, tests, mistakes to avoid |
 | [The website](https://androdevcd.github.io/sharp/) | The guides and every module of the standard library |
 | [Examples](examples) | Sample programs, [GUI apps](examples/gui), and [tests and mocks](examples/testing) |
 | [Language by example](tests/suite) | The language's own tests: a small, commented file for each feature |

@@ -570,11 +570,15 @@ errors).
   the settings page and the output tail. Further failures with the same reason
   are silent until a run succeeds (the plugin remembers the reason and clears
   it on success). The index and errors from before stay.
-- **Syntax errors in the program**: the compiler stops after parsing and writes
-  only the syntax diagnostics (level `syntax-errors`, no index). The plugin
-  shows exactly those errors (replacing the earlier ones: the file's old
-  type errors are not trustworthy now) and keeps the last good index for
-  completion.
+- **Syntax errors in the program**: the editor's check does NOT stop at them.
+  The parser goes on after each mistake and leaves a tree with the broken
+  places marked, and the check goes on through every stage with it: the run
+  is level `full`, with the syntax errors among the diagnostics and an index
+  made from what is written around them (the classes, the functions, the
+  locals, what each name means). So completion and navigation keep working
+  while a file is being typed. Level `syntax-errors` (no index; the plugin
+  keeps its last good index) is left for a run where no file could be read,
+  or where a stage failed on a broken tree after all.
 - **The file was edited after the save the run saw.** The plugin takes a
   **snapshot** of the text of every open Sharp document at the moment it starts
   a run. The snapshot is the SAVED text - what is on disk, which is what the
@@ -759,9 +763,15 @@ what it finds and deletes nothing.
 
 | level | when | files present |
 |---|---|---|
-| `syntax-errors` | some file does not parse or cannot be read (the build stops after parsing) | `ide.json`, `diagnostics.json` only |
+| `syntax-errors` | no file could be read, or a stage failed on a broken tree (rare: a file that merely does not parse is `full`, below) | `ide.json`, `diagnostics.json` only |
 | `declarations` | the program parsed, but no function body of it was analysed (the body stages failed outright on a program with declaration errors: rare) | + `types.json`, `declarations.json`; no `bodies/` |
-| `full` | function bodies were analysed (there may be errors, in declarations and in bodies) | everything |
+| `full` | function bodies were analysed (there may be errors - syntax errors too - in declarations and in bodies) | everything |
+
+**Syntax errors do not lower the level.** A file that does not parse keeps the tree the parser left (the broken
+places are marked `N_ERROR`) and is analysed with the rest; its syntax errors are among the diagnostics, first in
+the order of the file. The compiler's own output on the terminal is unchanged (the syntax errors, and the line that
+counts them). The one message that is left out of the editor's files is E0991 ("the compiler could not work out
+what this expression is"): a broken place is that by construction, and the syntax error says it already.
 
 **A program with declaration errors is still level `full`** - this matters,
 because "one misspelt type name" is the commonest state of a program that is

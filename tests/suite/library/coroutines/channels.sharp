@@ -552,8 +552,8 @@ tests "suite.library.coroutines.channels" {
         test "4x4: every element was received exactly once" {
             shared := new channel<int_ref>();
             coroutine_scope({ ->
-                consumers := new job[4];
-                producers := new job[4];
+                consumers := new job?[4];
+                producers := new job?[4];
                 for(i : double = 0; i < 4; i++) {
                     c := new link();
                     c.input = shared;
@@ -566,9 +566,9 @@ tests "suite.library.coroutines.channels" {
                     p.first = 1;
                     producers[i] = launch_on(dispatchers.default_pool(), p) { s -> send_range(s); };
                 }
-                join_all(producers);
+                join_all(require_no_nulls(producers));
                 shared.close();
-                join_all(consumers);
+                join_all(require_no_nulls(consumers));
             });
             expect(received_count.read()).named("count").should_be(20000);
             expect(received_total.read()).named("sum").should_be(50010000);
