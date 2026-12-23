@@ -21,6 +21,11 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Virtual machine and standard library
+        * THE POOL OF FINISHED FIBERS CAN BE READ AND EMPTIED. `gc.fiber_pool_bytes()` is how much the pool holds (the fibers of
+          ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`
+          gives them all back: a flag is set, and the pool is emptied the next time it is used (a coroutine ends or starts, or its size
+          is asked). A new system interrupt, `fiber_pool` (0x83), does both.
 
 ##### Version 0.8.5 (December 23, 2026)
     # Compiler

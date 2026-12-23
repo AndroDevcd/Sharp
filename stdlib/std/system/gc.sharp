@@ -124,6 +124,10 @@ class gc {
     private static const HOOK_WAIT : long = 2;
     private static const HOOK_DONE : long = 3;
 
+    /* what the VM's fiber_pool (int 0x83) is told */
+    private static const FIBER_POOL_SIZE : long = 0;
+    private static const FIBER_POOL_CLEAR : long = 1;
+
     private static hooks : list<gc_hook> = new list<gc_hook>();
     private static hooks_guard : string = "gc hooks";   // locked while the hooks are changed
     private static watcher : thread?;
@@ -216,6 +220,24 @@ class gc {
     /** bytes of new objects made since the last collection, of either kind */
     static def allocated_since_collection() : long {
         return fact(ALLOCATED);
+    }
+
+    /**
+     * Bytes the pool of finished fibers holds now. A coroutine that ends leaves its fiber there for the next one to
+     * take (up to 16 MB in all). memory_in_use() counts these bytes, as it counts every fiber, and the memory limit
+     * does too: clear_fiber_pool() gives them back.
+     */
+    static def fiber_pool_bytes() : long {
+        return fiber_pool(FIBER_POOL_SIZE);
+    }
+
+    /**
+     * Give back every finished fiber the pool holds. It is a request: it costs a flag, and the pool is emptied the next
+     * time it is used - a coroutine ends or starts, or fiber_pool_bytes() is asked. The next coroutines then start
+     * from new fibers, and the pool fills again from the ones that end.
+     */
+    static def clear_fiber_pool() {
+        fiber_pool(FIBER_POOL_CLEAR);
     }
 
     /** how many collections have run since the program started, young and full */

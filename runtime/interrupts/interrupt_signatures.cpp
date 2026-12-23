@@ -69,6 +69,7 @@ static const interrupt_signature signatures[] = {
     { OP_FIBER_BIND,            "fiber_bind",           "",                     "i i",          "ebx:i" },
     { OP_FIBER_BOUND_COUNT,     "fiber_bound_count",    "",                     "i",            "ebx:i" },
     { OP_FIBER_STATE,           "fiber_state",          "",                     "i",            "ebx:i" },
+    { OP_FIBER_POOL,            "fiber_pool",           "ebx:i",                "",             "ebx:i" },
 
     // ---- process
     { OP_SYSTEM_EXE,            "system",               "",                     "o",            "cmt:i" },

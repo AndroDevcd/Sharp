@@ -120,6 +120,15 @@ void op_fiber_state(Int interrupt) {
     registers[EBX].i = fib ? get_state(fib) : -1;
 }
 
+// fiber_pool(command): the pool of finished fibers (fiber/fiber.cpp). Command 0: the bytes it holds, into EBX.
+// Command 1: ask for it to be emptied - done at its next use, not here - and the bytes it held, into EBX.
+void op_fiber_pool(Int interrupt) {
+    Int command = registers[EBX].i;
+    size_t held = fiber_pool_bytes();
+    if(command == 1) { request_fiber_pool_clear(); }
+    registers[EBX].i = (Int) held;
+}
+
 // fiber_current(): push the running fiber's Fiber object.
 void op_fiber_current(Int interrupt) {
     auto task = thread_self->task;

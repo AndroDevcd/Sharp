@@ -2,6 +2,7 @@
 // Created by BNunnally on 9/5/2020.
 //
 #include "fiber.h"
+#include <atomic>
 #include "../../memory/garbage_collector.h"
 #include "task_controller.h"
 #include "../../memory/sharp_object.h"
@@ -166,13 +167,18 @@ void init_struct(fiber *fib) {
 // A fiber that has ended is not freed at once: its struct and its buffers (stack, frames, registers) wait here and
 // the next fiber that is made takes one instead of allocating four blocks and clearing a stack. The pool is limited
 // by BYTES, not by a number: a fiber that recursed deeply owns a stack many times the size of a new one. A fiber that
-// does not fit is freed as before. Pooled fibers are not counted as managed memory (release_bytes) - the memory limit
-// and gc.memory_in_use() do not see a pool that is only waiting - and are counted again when one is handed out.
+// does not fit is freed as before. Pooled fibers STAY counted as managed memory: gc.memory_in_use() and the memory limit
+// see them, and a fiber that goes into the pool or comes out of it touches no counter (only a fiber that is cut down to
+// the starting size, or freed, gives its bytes back).
+//
+// The program can ask for the pool to be emptied (request_fiber_pool_clear) and ask how much it holds
+// (fiber_pool_bytes). The request is a flag: the next use of the pool frees everything in it first.
 // ---------------------------------------------------------------------------------------------
 
 static std::mutex poolMutex;
 static std::vector<fiber*> poolFibers;
-static size_t poolBytes = 0;                           // what the fibers in poolFibers own, held lists included
+static std::atomic<size_t> poolBytes{0};               // what the fibers in poolFibers own, held lists included (changed under poolMutex, read by anyone)
+static std::atomic<bool> poolClearRequested{false};
 static const size_t FIBER_POOL_MAX_BYTES = 16 * 1024 * 1024;
 
 /** what the fiber owns and the memory counters know about (free() gives exactly these back) */
@@ -184,6 +190,44 @@ static size_t owned_bytes(const fiber *fib) {
     return counted_bytes(fib) + sizeof(held_lock) * fib->heldCapacity;
 }
 
+/** gives back a fiber that is in the pool, or was about to be, and the managed bytes it still counts */
+static void free_pooled(fiber *fib) {
+    release_bytes(counted_bytes(fib));
+    if(fib->held != NULL) std::free(fib->held);
+    std::free(fib->stack);
+    std::free(fib->registers);
+    std::free(fib->frames);
+    TC(std::free(fib->slotTags);)
+    fib->~fiber();
+    std::free(fib);
+}
+
+/**
+ * Carries out a request to empty the pool. Only the fibers that are in poolFibers are freed: one that recycle_fiber
+ * is cleaning right now has its bytes in poolBytes and joins the pool when it is done, so poolBytes goes down by what
+ * was freed, never to zero.
+ */
+static void clear_pool_if_requested() {
+    if(!poolClearRequested.exchange(false)) return;
+
+    std::vector<fiber*> freed;
+    {
+        std::lock_guard<std::mutex> hold(poolMutex);
+        freed.swap(poolFibers);
+        for(fiber *fib : freed) poolBytes -= owned_bytes(fib);
+    }
+    for(fiber *fib : freed) free_pooled(fib);
+}
+
+void request_fiber_pool_clear() {
+    poolClearRequested.store(true);
+}
+
+size_t fiber_pool_bytes() {
+    clear_pool_if_requested();
+    return poolBytes.load();
+}
+
 /**
  * A stack or a list of frames that grew to more than this many times the size a new fiber starts with is not kept:
  * it is replaced by a new one of the starting size. A fiber that recursed once would otherwise hand its big stack to
@@ -193,6 +237,7 @@ static size_t owned_bytes(const fiber *fib) {
 static const uInt KEPT_SIZE_TIMES = 2;
 
 bool recycle_fiber(fiber *fib) {
+    clear_pool_if_requested();
     uInt startStack = initial_stack_size();
     uInt startFrames = initial_frame_size();
     bool newStack = fib->stackSize > KEPT_SIZE_TIMES * startStack;
@@ -214,7 +259,7 @@ bool recycle_fiber(fiber *fib) {
     copy_object(&fib->fiberObject, (sharp_object*)nullptr);
     copy_object(&fib->exceptionObject, (sharp_object*)nullptr);
     fib->name.clear();
-    release_bytes(counted_bytes(fib));                 // (the sizes it had: they are what was counted)
+    size_t counted = counted_bytes(fib);               // (the sizes it had: they are what was counted)
 
     bool lost = false;
     if(newStack) {
@@ -237,6 +282,7 @@ bool recycle_fiber(fiber *fib) {
         fib->frames = (frame*) std::malloc(sizeof(frame) * startFrames);
         if(fib->frames == nullptr) lost = true;
     }
+    if(newStack || newFrames) release_bytes(counted - counted_bytes(fib));     // (what was cut away; the rest stays counted)
 
     if(lost) {
         // no memory for the new buffer: nothing is left worth keeping
@@ -244,13 +290,7 @@ bool recycle_fiber(fiber *fib) {
             std::lock_guard<std::mutex> hold(poolMutex);
             poolBytes -= owned;
         }
-        if(fib->held != NULL) std::free(fib->held);
-        std::free(fib->stack);
-        std::free(fib->registers);
-        std::free(fib->frames);
-        TC(std::free(fib->slotTags);)
-        fib->~fiber();
-        std::free(fib);
+        free_pooled(fib);
         return true;
     }
 
@@ -260,6 +300,7 @@ bool recycle_fiber(fiber *fib) {
 }
 
 fiber *take_recycled_fiber() {
+    clear_pool_if_requested();
     fiber *fib = nullptr;
     {
         std::lock_guard<std::mutex> hold(poolMutex);
@@ -267,20 +308,6 @@ fiber *take_recycled_fiber() {
         fib = poolFibers.back();
         poolFibers.pop_back();
         poolBytes -= owned_bytes(fib);
-    }
-
-    try {
-        reserve_bytes(counted_bytes(fib), true);
-    } catch(vm_exception &e) {
-        // no room for it any more: it goes the way of a fiber that did not fit
-        if(fib->held != NULL) std::free(fib->held);
-        std::free(fib->stack);
-        std::free(fib->registers);
-        std::free(fib->frames);
-        TC(std::free(fib->slotTags);)
-        fib->~fiber();
-        std::free(fib);
-        throw;
     }
 
     reset_life(fib);

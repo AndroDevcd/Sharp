@@ -150,8 +150,14 @@ void init_struct(fiber*);
  * THE POOL OF FINISHED FIBERS (fiber.cpp). recycle_fiber keeps a fiber that has ended, with its buffers, up to a limit of
  * bytes; false: it does not fit and the caller frees it. take_recycled_fiber gives one back, set to the state of a new
  * fiber (with isReused set), or null when there is none.
+ *
+ * request_fiber_pool_clear sets a flag and nothing more: the next time the pool is used - a fiber ends, a fiber is
+ * made, fiber_pool_bytes is asked - the whole pool is freed first. fiber_pool_bytes is what the pool holds, the
+ * request (if one is waiting) carried out before it counts.
  */
 bool recycle_fiber(fiber *fib);
 fiber *take_recycled_fiber();
+void request_fiber_pool_clear();
+size_t fiber_pool_bytes();
 
 #endif //SHARP_FIBER_H

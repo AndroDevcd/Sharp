@@ -131,6 +131,7 @@ enum interrupt_flag
     OP_PLATFORM_ID = 0x7f,           // push: the platform the VM was compiled for ("windows-x64", "linux-arm64" ...); ebx: its bits (32 / 64), ecx: its processor (1 x86, 2 arm, 0 other) (process.cpp)
     OP_IDENTITY = 0x7e,              // pop: an object; ebx: where it is in memory - its identity while it lives (0 for null; reflection.cpp)
     OP_GC_EXPLICIT_ONE_THREAD = 0x82, // gc_explicit, marked by one thread however large the heap: gc.collect(false) (tracing_collector.cpp, PARALLEL MARKING)
+    OP_FIBER_POOL = 0x83,            // ebx: 0 how many bytes the pool of finished fibers holds, 1 empty it at its next use; ebx: the bytes held now (fiber.cpp)
     OP_SCHED_TIME = 0x81,            // bmr: the scheduler's clock in nanoseconds - steady, and standing still while a debugger holds the
                                      // program: the clock a delay goes by, for deadlines; not for telling the time (time.cpp)
 };
