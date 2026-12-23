@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -125,7 +125,7 @@
 <p>.value               where it is now .go(to, seconds)     glide there (from wherever it is, also mid-flight) .jump(to)            be there at once .target()            where it is heading (or resting) .moving()            1 while it is on its way</p>
 <p>The movement eases out: quick at first, settling gently - how things that come to rest look. (Compose: Animatable / animateFloatAsState. Android: ValueAnimator. CSS: a transition.)</p>
 <p>HOW IT WORKS</p>
-<p>Inside, the current value is an ordinary state&lt;decimal&gt; (<code>shown</code>) - so &quot;who rebuilds when it changes&quot; is the same machinery as for any state: the composables whose build() read it.</p>
+<p>Inside, the current value is an ordinary state&lt;double&gt; (<code>shown</code>) - so &quot;who rebuilds when it changes&quot; is the same machinery as for any state: the composables whose build() read it.</p>
 <p>An animated that is on its way is in one list (<code>running</code>). Once per turn of the host&#x27;s loop, step_all() works out where each of them is for the current time and writes that into its state, which rebuilds its readers. While the list is not empty the host keeps producing frames.</p>
 <p>Made with a composable&#x27;s own animated(...), it is remembered like a state: when a parent rebuilds and makes the composable again, the new animated takes over where the old one was - mid-flight included.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>double</code></td><td>where it is now.</td></tr></table></div>

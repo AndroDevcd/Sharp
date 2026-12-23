@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -529,7 +529,7 @@ metrics_exception instead - for the test that must notice.</pre></div>
 <h2><span class="kind">class</span> summary</h2>
 <p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/summary.sharp">source</a></p>
 <p>A SUMMARY: quantiles worked out inside the program - the median and the 99th percentile of how long requests took, over the last ten minutes. Use a histogram when the numbers of several servers must be added together; a summary&#x27;s quantiles cannot be added, but they need no bucket bounds chosen beforehand.</p>
-<div class="code"><pre class="sharp">took := metrics.summary(&quot;request_seconds&quot;, &quot;Time to answer.&quot;, new decimal[] { 0.5, 0.9, 0.99 });
+<div class="code"><pre class="sharp">took := metrics.summary(&quot;request_seconds&quot;, &quot;Time to answer.&quot;, new double[] { 0.5, 0.9, 0.99 });
 took.observe(0.042);
 took.quantile(0.99);                     // 0.99 of the observations were at or below this (NaN: none yet)</pre></div>
 <p>ON THE EXPOSITION: <code>name{quantile=&quot;0.5&quot;}</code> ..., <code>name_sum</code> and <code>name_count</code>. The sum and the count are over EVERYTHING observed since the start, exact (atomics); the quantiles are over a sliding window: <code>window_ms</code> (10 minutes unless said) cut into <code>age_buckets</code> (5) parts, each with a quantile_digest of its own, so a value stops counting when its part is dropped - the window is between 8 and 10 minutes long, with the usual numbers. Memory is bounded: about <code>2 * compression</code> numbers per part (quantile_digest), never more however many values come in.</p>

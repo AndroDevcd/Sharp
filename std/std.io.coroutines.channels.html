@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -90,7 +90,7 @@
 <h2><span class="kind">class</span> channel&lt;t&gt;</h2>
 <p class="meta"><code>: send_channel&lt;t&gt;, receive_channel&lt;t&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/channels/channel.sharp">source</a></p>
 <p>channel&lt;t&gt; - a queue between coroutines: send() on one side, receive() on the other, and whoever is too fast is suspended until the other side has caught up.</p>
-<p>USAGE numbers := new channel&lt;int&gt;(16);                 // see <code>channels</code> for the capacities</p>
+<p>USAGE numbers := new channel&lt;long_ref&gt;(16);                 // see <code>channels</code> for the capacities</p>
 <div class="code"><pre class="sharp">launch(numbers) { out -&gt;                         // the producer: `out` is `numbers`
     for(i : long = 0; i &lt; 100; i++) { out.send(i); }
     out.close();
@@ -99,12 +99,12 @@
 for( ;; ) {                                      // the consumer
     n := numbers.receive_or_null();
     if(n == null) { break; }                     // closed and empty
-    total += n!!.value;
+    total += n!!;
 }
-// or: numbers.for_each({ n: int -&gt; ... });</pre></div>
+// or: numbers.for_each({ n: long_ref -&gt; ... });</pre></div>
 <p>Any number of coroutines may send and receive on the same channel; every element is received exactly once. Elements of one sender arrive in the order they were sent. Waiting senders and receivers are served first come first served. It works the same from plain fibers and threads (there the waits simply cannot be cancelled).</p>
 <p>CLOSING close()   &quot;nothing more will be sent&quot;. Elements that are in the channel, including those of senders that are still waiting, can be received; after that receive() throws closed_channel_exception and receive_or_null() returns null. send() throws at once. cancel()  close() from the consumer side: also throws away what is in the channel and makes waiting senders fail.</p>
-<p><code>t</code> must be an object type (channel&lt;int&gt;, not channel&lt;decimal&gt;).</p>
+<p><code>t</code> must be an object type (channel&lt;long_ref&gt;, channel&lt;int_ref&gt; or channel&lt;string&gt;, not channel&lt;int&gt;).</p>
 <p>Kotlin equivalent: kotlinx.coroutines.channels.Channel&lt;E&gt;. Java equivalent: java.util.concurrent.BlockingQueue (SynchronousQueue, ArrayBlockingQueue, LinkedBlockingQueue for the first three capacities). Go equivalent: chan T.</p>
 <p>LOCKING DISCIPLINE <code>lk</code> (a stripe of lock_stripes, picked once) guards buffer, senders, receivers, closed and cancelled, and is the guard of every waiter queued here. No other lock is taken while it is held, nothing that can throw and no user code runs inside a lock block; waiters are unparked and exceptions thrown after the lock is released. A waiting sender carries its element in waiter.item; a waiting receiver is handed its element through waiter.item.</p>
 <p>Suspends: send (full), receive / receive_or_null / for_each / to_list (empty). All of them are cancellation points. try_send, try_receive, close, cancel and the queries never suspend.</p>
@@ -135,7 +135,7 @@ for( ;; ) {                                      // the consumer
 <h2><span class="kind">class</span> channels</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/channels/channels.sharp">source</a></p>
 <p>channels - the names of the four kinds of channel capacity.</p>
-<p>USAGE a := new channel&lt;int&gt;();                       // rendezvous (the default) b := new channel&lt;int&gt;(16);                     // a buffer of 16 c := new channel&lt;int&gt;(channels.UNLIMITED);     // send never waits d := new channel&lt;int&gt;(channels.CONFLATED);     // only the newest element is kept</p>
+<p>USAGE a := new channel&lt;long_ref&gt;();                       // rendezvous (the default) b := new channel&lt;long_ref&gt;(16);                     // a buffer of 16 c := new channel&lt;long_ref&gt;(channels.UNLIMITED);     // send never waits d := new channel&lt;long_ref&gt;(channels.CONFLATED);     // only the newest element is kept</p>
 <div class="code"><pre class="sharp">capacity          send() when no receiver is waiting
 ---------------   -----------------------------------------------
 RENDEZVOUS (0)    suspends until a receiver takes the element
@@ -160,15 +160,15 @@ CONFLATED         never suspends, replaces the element that was waiting</pre></d
 <h2><span class="kind">class</span> produce&lt;t&gt;</h2>
 <p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/channels/produce.sharp">source</a></p>
 <p>produce&lt;t&gt; - start a coroutine that fills a channel, and get the receiving end of that channel.</p>
-<p>USAGE squares := produce&lt;int&gt;.start({ out: send_channel&lt;int&gt; -&gt; for(i : long = 1; i &lt;= 5; i++) { out.send(i * i); } });                                              // the channel is closed when the block returns</p>
-<div class="code"><pre class="sharp">squares.for_each({ n: int -&gt; println(&quot;$n&quot;); });  // 1 4 9 16 25</pre></div>
-<div class="code"><pre class="sharp">// with a buffer and a state object (THE CLOSURE RULE: no captured locals)
+<p>USAGE squares := produce&lt;long_ref&gt;.start({ out: send_channel&lt;long_ref&gt; -&gt; for(i : long = 1; i &lt;= 5; i++) { out.send(i * i); } });                                              // the channel is closed when the block returns</p>
+<div class="code"><pre class="sharp">squares.for_each({ n: long_ref -&gt; println(&quot;$n&quot;); });  // 1 4 9 16 25</pre></div>
+<div class="code"><pre class="sharp">// with a buffer and a state object (the block may also use captured locals)
 lines := produce&lt;string&gt;.start(64, file, { out: send_channel&lt;string&gt;, s: object -&gt;
     f := s as text_source;
     while(f.has_more()) { out.send(f.next_line()); }
 });</pre></div>
 <p>The coroutine is a child of the current coroutine or scope, like launch. The channel is closed when the block ends - normally, by an exception or by a cancellation - so the consumer&#x27;s loop always ends. When the consumer calls cancel() on the channel the producer&#x27;s next send() fails and the producer ends quietly. An exception of the block (other than that) fails the producer&#x27;s job and with it the parent scope, as for launch.</p>
-<p>The language has no generic functions, so <code>produce</code> is a class whose static functions do the work; write the element type once: produce&lt;int&gt;.start(...). <code>t</code> must be an object type.</p>
+<p>The language has no generic functions, so <code>produce</code> is a class whose static functions do the work; write the element type once: produce&lt;long_ref&gt;.start(...). <code>t</code> must be an object type (long_ref, int_ref, string, a class), not int.</p>
 <p>Kotlin equivalent: produce { send(x) }.</p>
 <p>No locking: the fields are written before the coroutine is started and only read by its own fiber.</p>
 <h3>Functions</h3><div>
@@ -182,7 +182,7 @@ lines := produce&lt;string&gt;.start(64, file, { out: send_channel&lt;string&gt;
 <h2><span class="kind">interface</span> receive_channel&lt;t&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/channels/receive_channel.sharp">source</a></p>
 <p>receive_channel&lt;t&gt; - the receiving end of a channel: what a consumer is given, and what produce returns.</p>
-<p>USAGE def print_all(source: receive_channel&lt;int&gt;) { source.for_each({ n: int -&gt; println(&quot;$n&quot;); });     // ends when the channel is closed }</p>
+<p>USAGE def print_all(source: receive_channel&lt;long_ref&gt;) { source.for_each({ n: long_ref -&gt; println(&quot;$n&quot;); });     // ends when the channel is closed }</p>
 <p>channel&lt;t&gt; implements it. Kotlin equivalent: kotlinx.coroutines.channels.ReceiveChannel&lt;E&gt;.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="receive_channel.cancel"><div class="sig">def <b>cancel</b>()</div><p>The consumer is done: close the channel and throw away what is still waiting in it.</p></div>
@@ -197,7 +197,7 @@ lines := produce&lt;string&gt;.start(64, file, { out: send_channel&lt;string&gt;
 <h2><span class="kind">interface</span> send_channel&lt;t&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/channels/send_channel.sharp">source</a></p>
 <p>send_channel&lt;t&gt; - the sending end of a channel: what a producer is given.</p>
-<p>USAGE def produce_numbers(out: send_channel&lt;int&gt;) { for(i : decimal = 0; i &lt; 10; i++) { out.send(i); } out.close(); }</p>
+<p>USAGE def produce_numbers(out: send_channel&lt;long_ref&gt;) { for(i : long = 0; i &lt; 10; i++) { out.send(i); } out.close(); }</p>
 <p>Handing out only this interface makes it plain that the function sends and never receives. channel&lt;t&gt; implements it.</p>
 <p>Kotlin equivalent: kotlinx.coroutines.channels.SendChannel&lt;E&gt;.</p>
 <h3>Functions</h3><div>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -104,7 +104,7 @@
 <p>coroutine_body - the code a coroutine runs.</p>
 <p>USAGE class download : coroutine_body { url : string; download(url: string) { self-&gt;url = url; } override def run_body() { fetch(url); } }</p>
 <div class="code"><pre class="sharp">launch(new download(&quot;http://...&quot;));      // an object instead of a lambda</pre></div>
-<p>WHY IT EXISTS 1. A lambda that runs on another fiber cannot see the local variables of the function that created it (see builders.sharp, &quot;THE CLOSURE RULE&quot;). An object that implements coroutine_body carries its own data in its fields, which is the cleanest way to hand state to a coroutine. 2. Methods are only dispatched at run time through an interface reference. job calls run_body() through this interface, which is what lets deferred&lt;t&gt; replace it with a version that keeps the result.</p>
+<p>WHY IT EXISTS 1. A lambda carries the variables it captured (builders.sharp, &quot;THE CLOSURE RULE&quot;, now history), so this is no longer needed to reach locals. An object that implements coroutine_body carries its own data in its fields, which is a clean way to hand state to a coroutine. 2. Methods are only dispatched at run time through an interface reference. job calls run_body() through this interface, which is what lets deferred&lt;t&gt; replace it with a version that keeps the result.</p>
 <p>Kotlin equivalent: the <code>block: suspend CoroutineScope.() -&gt; Unit</code> parameter of launch. Java equivalent: java.lang.Runnable.</p>
 <p>run_body() may suspend (delay, join, channel operations, ...) and may throw: the exception ends the coroutine and is handled by its job.</p>
 <h3>Functions</h3><div>
@@ -170,7 +170,7 @@
     }
 }</pre></div>
 <p>A failing coroutine cancels the scope and with it all the others, unless the scope was made with coroutine_scope.supervisor(). The scope&#x27;s own job has no code: it is active until cancel() or complete() is called.</p>
-<p>The coroutines run on other fibers: THE CLOSURE RULE (builders.sharp) applies to the blocks handed to launch().</p>
+<p>The coroutines run on other fibers; the blocks handed to launch() may use the locals of the function that created them (builders.sharp, THE CLOSURE RULE, is history).</p>
 <p>Kotlin equivalent: CoroutineScope(Job() + dispatcher) / CoroutineScope(SupervisorJob()). (The function coroutine_scope { } in scopes.sharp is Kotlin&#x27;s coroutineScope { }.)</p>
 <p>LOCKING DISCIPLINE: the only state is the job, which locks itself.</p>
 <h3>Functions</h3><div>
@@ -230,6 +230,9 @@
 <div class="code"><pre class="sharp">launch_on(dispatchers.io(), { -&gt; text := file_utils.read_text(&quot;big.txt&quot;); });</pre></div>
 <p>It is there in every program - with a window or without. Kotlin: Dispatchers.IO</p></div>
 <div class="fn" id="dispatchers.on_thread"><div class="sig">static def <b>on_thread</b>(target: thread) : coroutine_dispatcher</div><p>Coroutines run on <code>target</code>.</p></div>
+<div class="fn" id="dispatchers.set_cpus"><div class="sig">static def <b>set_cpus</b>(numbers: long...) : bool</div><p>Keep the worker threads of the default pool on these CPUs (numbered from 0): dispatchers.set_cpus(0, 1, 2, 3) or dispatchers.set_cpus({ 0, 1, 2, 3 }). Call it before the first coroutine is started on the pool, as set_parallelism(); afterwards it has no effect. See std.system#cpus for the whole program or one thread. @return true when the numbers were taken, false when the pool is running already or the system cannot pin</p></div>
+<div class="fn" id="dispatchers.set_cpus-2"><div class="sig">static def <b>set_cpus</b>(numbers: int[]) : bool</div></div>
+<div class="fn" id="dispatchers.set_cpus-3"><div class="sig">static def <b>set_cpus</b>(numbers: list&lt;long&gt;) : bool</div></div>
 <div class="fn" id="dispatchers.set_parallelism"><div class="sig">static def <b>set_parallelism</b>(threads: long) : bool</div><p>Set the number of worker threads of the default pool. Call it before the first coroutine is started on the pool, afterwards it has no effect. @return true when the value was taken</p></div>
 <div class="fn" id="dispatchers.shared_pool"><div class="sig">static def <b>shared_pool</b>() : pool_dispatcher</div><p>the default pool as its own class, for get_parallelism() and is_started()</p></div>
 <div class="fn" id="dispatchers.single_thread"><div class="sig">static def <b>single_thread</b>(name: string) : thread_dispatcher</div><p>Starts a new thread called <code>name</code> and returns a dispatcher that runs every coroutine on it. Call close() on the result when you are done. Kotlin: newSingleThreadContext(name)</p></div>
@@ -244,11 +247,12 @@
 <p>USAGE launch({ -&gt; background_work(); });       // outside any coroutine: lands here by itself global_scope.launch({ -&gt; ... });         // inside a coroutine: start one that is NOT its child global_scope.active_count();             // how many are still running</p>
 <p>Its job is a supervisor: a coroutine that fails here does not disturb the others, its exception goes to coroutine_exceptions. Coroutines run on the default pool. The program does not wait for them when main returns; use run_blocking { } or job.join() when you need them to finish.</p>
 <p>Kotlin equivalent: GlobalScope (and like there: prefer a scope with an end).</p>
-<p>LOCKING DISCIPLINE: <code>guard</code> protects root (created once, on first use).</p>
+<p>LOCKING DISCIPLINE: <code>guard</code> protects root (created once, on first use). The coroutines of the root are not kept in its list of children: that would make every thread take the root&#x27;s lock twice for every coroutine. They are counted (<code>live</code>); nothing cancels the root, waits for its children or asks them anything else.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="global_scope.active_count"><div class="sig">static def <b>active_count</b>() : long</div><p>number of top level coroutines that are not finished yet</p></div>
+<div class="fn" id="global_scope.count_child"><div class="sig">static def <b>count_child</b>(change: long)</div><p>a top level coroutine started (+1) or finished (-1)</p></div>
 <div class="fn" id="global_scope.is_root"><div class="sig">static def <b>is_root</b>(j: job) : bool</div><p>is <code>j</code> the job every top level coroutine is a child of? (read without the lock: it is made once)</p></div>
-<div class="fn" id="global_scope.launch"><div class="sig">static def <b>launch</b>(block: ()()) : job</div><p>Start a top level coroutine, also from inside another coroutine. THE CLOSURE RULE applies. Kotlin: GlobalScope.launch { }</p></div>
+<div class="fn" id="global_scope.launch"><div class="sig">static def <b>launch</b>(block: ()()) : job</div><p>Start a top level coroutine, also from inside another coroutine. Kotlin: GlobalScope.launch { }</p></div>
 <div class="fn" id="global_scope.launch-2"><div class="sig">static def <b>launch</b>&lt;s base object&gt;(state: s, block: (s)()) : job</div><p>launch() with a state object handed to the coroutine</p></div>
 <div class="fn" id="global_scope.launch-3"><div class="sig">static def <b>launch</b>(task: coroutine_body) : job</div><p>launch() for a coroutine_body object</p></div>
 <div class="fn" id="global_scope.root"><div class="sig">static def <b>root</b>() : job</div><p>the job every top level coroutine is a child of. It is never cancelled or completed.</p></div>
@@ -299,7 +303,7 @@ CANCELLED      false        true           true</pre></div>
 <div class="fn" id="job.get_parent"><div class="sig">def <b>get_parent</b>() : job?</div><p>the job this one is a child of, or null. Kotlin: Job.parent</p></div>
 <div class="fn" id="job.get_state"><div class="sig">def <b>get_state</b>() : long</div><p>ACTIVE, COMPLETING, CANCELLING, COMPLETED or CANCELLED as a number</p></div>
 <div class="fn" id="job.invoke_on_completion"><div class="sig">def <b>invoke_on_completion</b>(handler: (job)())</div><p>Call <code>handler(this job)</code> once when the job is finished (right away when it is finished already).</p>
-<p>The handler ALWAYS runs on a fiber of its own, shortly after the job finished - never inside the fiber that calls this function and never inside the fiber that finished the job. So it must not use local variables of the function that created it (THE CLOSURE RULE, builders.sharp): it gets the job as its argument and may use globals. An exception thrown by a handler is dropped. Handlers of one job run in the order they were registered. Kotlin: Job.invokeOnCompletion { cause -&gt; }  (the cause is job.get_failure())</p></div>
+<p>The handler ALWAYS runs on a fiber of its own, shortly after the job finished - never inside the fiber that calls this function and never inside the fiber that finished the job. It may use the variables it captured (builders.sharp, THE CLOSURE RULE, now history) and it gets the job as its argument. An exception thrown by a handler is dropped. Handlers of one job run in the order they were registered. Kotlin: Job.invokeOnCompletion { cause -&gt; }  (the cause is job.get_failure())</p></div>
 <div class="fn" id="job.is_active"><div class="sig">def <b>is_active</b>() : bool</div><p>true while the job is neither finished nor cancelled. Kotlin: Job.isActive</p></div>
 <div class="fn" id="job.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div><p>true once the job was cancelled or has failed, even if it has not stopped yet. Kotlin: Job.isCancelled</p></div>
 <div class="fn" id="job.is_completed"><div class="sig">def <b>is_completed</b>() : bool</div><p>true when the job is finished for good, normally or not. Kotlin: Job.isCompleted</p></div>
@@ -325,6 +329,7 @@ CANCELLED      false        true           true</pre></div>
 <div class="fn" id="pool_dispatcher.is_started"><div class="sig">def <b>is_started</b>() : bool</div><p>true once the worker threads were started</p></div>
 <div class="fn" id="pool_dispatcher.keep_alive"><div class="sig">static def <b>keep_alive</b>(args: object[]) : int</div><p>The function of a worker thread. Its first fiber only has to exist: while it sleeps the thread is free, and a free thread is given the unbound fibers that are ready. One timer per hour is the whole cost.</p></div>
 <div class="fn" id="pool_dispatcher.select_thread"><div class="sig">override def <b>select_thread</b>() : thread?</div><p>null: the coroutine is not tied to a thread. Starts the workers on first use.</p></div>
+<div class="fn" id="pool_dispatcher.set_cpus"><div class="sig">def <b>set_cpus</b>(numbers: list&lt;long&gt;) : bool</div><p>Keep the worker threads on these CPUs (cpus.pin_thread, for each worker as it starts). Only has an effect before the first coroutine was dispatched. The numbers are checked now, as cpus.pin_thread checks them: while the whole program is pinned (cpus.pin) the pool can only be kept to CPUs inside that pin (illegal_state_exception). @return true when the numbers were taken</p></div>
 <div class="fn" id="pool_dispatcher.set_parallelism"><div class="sig">def <b>set_parallelism</b>(threads: long) : bool</div><p>Change the number of worker threads. Only has an effect before the first coroutine was dispatched. @return true when the new value was taken</p></div>
 </div>
 </section>
@@ -399,7 +404,7 @@ CANCELLED      false        true           true</pre></div>
 <p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/timeout_timer.sharp">source</a></p>
 <p>timeout_timer - the coroutine behind with_timeout { }: sleeps for the time limit, then cancels the scope it guards.</p>
 <p>USAGE (by timeouts.sharp only) timer := new timeout_timer(scope_job, 500, error); ticking := new job(timer);          // started on dispatchers.timers() ... ticking.cancel();                   // the block finished in time</p>
-<p>It is a coroutine_body object because the timer runs on another fiber and has to carry its data with it (THE CLOSURE RULE, builders.sharp).</p>
+<p>It is a coroutine_body object: the timer carries its data in its own fields.</p>
 <p>Kotlin equivalent: the TimeoutCoroutine that withTimeout schedules on the delay queue.</p>
 <p>No locking: the fields are written before the timer is started and only read by its own fiber.</p>
 <h3>Functions</h3><div>
@@ -455,7 +460,7 @@ println(&quot;worth ${price.await() * stock.await()}&quot;);     // both ran at 
 <div class="fn" id="join_all"><div class="sig">def <b>join_all</b>(jobs: job[])</div><p>Wait until all the jobs are finished. SUSPENDS. A cancellation point for the caller. Kotlin: joinAll(a, b, c)</p></div>
 <div class="fn" id="join_all-2"><div class="sig">def <b>join_all</b>(jobs: list&lt;job&gt;)</div><p>join_all() for a list of jobs. Kotlin: jobs.joinAll()</p></div>
 <div class="fn" id="launch"><div class="sig">def <b>launch</b>(block: ()()) : job</div><p>Start a coroutine that runs <code>block</code> and return its job at once.</p>
-<p>Does not suspend. The block runs on another fiber: THE CLOSURE RULE applies (no captured locals). An exception thrown by the block cancels the parent scope (see job); in global_scope it goes to coroutine_exceptions. In a scope that is already cancelled the coroutine is not started and the returned job is cancelled. Kotlin: launch { }</p></div>
+<p>Does not suspend. The block runs on another fiber and may use the locals of the function that created it (see THE CLOSURE RULE above, now history). An exception thrown by the block cancels the parent scope (see job); in global_scope it goes to coroutine_exceptions. In a scope that is already cancelled the coroutine is not started and the returned job is cancelled. Kotlin: launch { }</p></div>
 <div class="fn" id="launch-2"><div class="sig">def <b>launch</b>&lt;s base object&gt;(state: s, block: (s)()) : job</div><p>launch() with one object handed to the coroutine: <code>block(state)</code>, the block&#x27;s parameter of the state&#x27;s own type.</p>
 <div class="code"><pre class="sharp">launch(account) { a -&gt; a.deposit(5); };       // a is the bank_account</pre></div></div>
 <div class="fn" id="launch-3"><div class="sig">def <b>launch</b>(task: coroutine_body) : job</div><p>launch() for an object that implements coroutine_body: runs task.run_body().</p></div>
@@ -484,7 +489,7 @@ println(&quot;worth ${price.await() * stock.await()}&quot;);     // both ran at 
 <div class="fn" id="unmark_scope"><div class="sig">def <b>unmark_scope</b>(bit: double)</div><p>the calling fiber left the scope function with this bit</p></div>
 <div class="fn" id="with_context"><div class="sig">def <b>with_context</b>(where: coroutine_dispatcher, block: ()())</div><p>Run <code>block</code> on another dispatcher and wait for it: launch_on + join, with the block&#x27;s exception thrown again here.</p>
 <div class="code"><pre class="sharp">with_context(dispatchers.default_pool(), { -&gt; heavy_work(); });</pre></div>
-<p>SUSPENDS. A cancellation point; cancelling the caller cancels the block. The block runs on another fiber: THE CLOSURE RULE applies. @throws the exception the block failed with Kotlin: withContext(dispatcher) { }</p></div>
+<p>SUSPENDS. A cancellation point; cancelling the caller cancels the block. The block runs on another fiber and may use the locals of the function that created it. @throws the exception the block failed with Kotlin: withContext(dispatcher) { }</p></div>
 <div class="fn" id="with_context-2"><div class="sig">def <b>with_context</b>&lt;s base object&gt;(where: coroutine_dispatcher, state: s, block: (s)())</div><p>with_context() with a state object, see launch(state, block).</p></div>
 <div class="fn" id="with_timeout"><div class="sig">def <b>with_timeout</b>(ms: double, block: ()())</div><p>Run <code>block</code>, but give it at most <code>ms</code> milliseconds.</p>
 <p>SUSPENDS (the block does; and at the end while children finish). Cancellation: a cancellation of the caller cancels the block as well. @throws timeout_cancellation_exception when the time ran out @throws whatever the block throws @throws illegal_state_exception directly inside another with_timeout { } of the same fiber (THE NESTING RULE) Kotlin: withTimeout(ms) { }</p></div>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -116,7 +116,7 @@
 <p>bar_series - a row of numbers drawn as bars. Made with bars(...), inside chart { }.</p>
 <div class="code"><pre class="sharp">bars(&quot;Sales&quot;, sales).color(blue).corner(6)
 bars(sales).gradient(light_blue, dark_blue).value_labels()
-bars(profit).color_each { i: long, v: decimal -&gt; if(v &lt; 0) { return red; } return green; }</pre></div>
+bars(profit).color_each { i: long, v: double -&gt; if(v &lt; 0) { return red; } return green; }</pre></div>
 <p>.color(c)                 one colour for every bar .gradient(far, near)      a colour at the far end of the bar running into another at the baseline .color_each { i, v -&gt; }   a colour for each bar, from its number .corner(pixels)           round the far end of the bar .width(pixels)            exactly this wide (else: as wide as there is room) .gap(part)                how much of each slot is left empty between the groups: 0 .. 0.9 (0.28) .outline(pixels, c)       a line around each bar .value_labels()           each bar&#x27;s number written at its end .enter(motion)            how THESE bars appear (else: as the chart says) .draw_bar { p, b -&gt; }     paint each bar yourself: b is a mark (motion.sharp) with its place and size</p>
 <p>WITH A BLOCK, WIDGETS STAND ON EVERY BAR, at its far end: a text, a chip, a picture. <code>it</code> is the bar&#x27;s mark (index, value, tint). They ride on the bar while it moves.</p>
 <div class="code"><pre class="sharp">bars(&quot;Sales&quot;, sales) { if(it.value &gt;= goal) { chip(&quot;goal&quot;); } }</pre></div>
@@ -217,7 +217,7 @@ if(pointed.value &gt;= 0) { text(&quot;you are looking at &quot; + months[pointe
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/charts/parts.sharp">source</a></p>
 <p>chart_axis - the words along one side. Made with x_axis(...) or y_axis().</p>
 <div class="code"><pre class="sharp">x_axis(months)                                  // a word under every place (else: 1, 2, 3 ...)
-y_axis().ticks(4).format { v: decimal -&gt; return &quot;$&quot; + chart_text.number(v); }</pre></div>
+y_axis().ticks(4).format { v: double -&gt; return &quot;$&quot; + chart_text.number(v); }</pre></div>
 <p>WITH A BLOCK, EVERY LABEL IS BUILT FROM WIDGETS instead of having its words painted. The block runs once for each label; <code>it</code> says which one it is (an axis_label: index, value, words) and whatever the block makes - a text, a row with a picture, a button, one of your composables - stands where the label would. The chart makes the room they need and puts them in place.</p>
 <div class="code"><pre class="sharp">x_axis(months) {
     if(it.index == best) { chip(&quot;best&quot;); }
@@ -423,11 +423,11 @@ a point     (x, y) is its middle; width and height are 0; size is the dot&#x27;s
 line(values).enter(motion.draw_on().over(1.2))              // the line is drawn left to right
 chart { ... }.change(motion.glide().ease(EASE_SPRING))      // new numbers spring into place</pre></div>
 <p>WHAT THERE IS</p>
-<p>motion.grow()        up from the baseline motion.draw_on()     from left to right: a line as if drawn by a pen, bars one by one motion.rise()        lifted a little into place while fading in motion.fade()        fading in where it stands motion.none()        no movement: it is simply there motion.glide()       for .change(...): from the old numbers to the new ones motion.custom { m: mark, t: decimal -&gt; ... }       your own</p>
+<p>motion.grow()        up from the baseline motion.draw_on()     from left to right: a line as if drawn by a pen, bars one by one motion.rise()        lifted a little into place while fading in motion.fade()        fading in where it stands motion.none()        no movement: it is simply there motion.glide()       for .change(...): from the old numbers to the new ones motion.custom { m: mark, t: double -&gt; ... }       your own</p>
 <p>AND WHAT EVERY ONE OF THEM TAKES</p>
 <p>.over(seconds)       how long one mark takes .stagger(seconds)    each mark starts this much later than the one before it .ease(curve)         EASE_OUT, EASE_SPRING ... (above), or a function of your own</p>
 <p>YOUR OWN: the function gets a mark at the place where it comes to rest and <code>t</code>, how much of the way it has come (0 at the start, 1 when it has arrived - after the easing, so with EASE_OVERSHOOT it passes 1 on the way). Change the mark into what it looks like at that moment:</p>
-<div class="code"><pre class="sharp">motion.custom { m: mark, t: decimal -&gt;
+<div class="code"><pre class="sharp">motion.custom { m: mark, t: double -&gt;
     m.grow(t);                      // up from the baseline ...
     m.opacity = t;                  // ... while fading in
 }</pre></div>

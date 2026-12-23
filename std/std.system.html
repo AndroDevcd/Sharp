@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -80,7 +80,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.system</p>
 <h1>std.system <small>module</small></h1>
-<p class="contents"><a href="#args_exception">args_exception</a> <a href="#args_option">args_option</a> <a href="#args_parser">args_parser</a> <a href="#environment">environment</a> <a href="#environment_hal">environment_hal</a> <a href="#exit_reason">exit_reason</a> <a href="#gc">gc</a> <a href="#gc_hook">gc_hook</a> <a href="#gc_mode">gc_mode</a> <a href="#gc_stats">gc_stats</a> <a href="#interruptions">interruptions</a> <a href="#logger">logger</a> <a href="#mock_environment_hal">mock_environment_hal</a> <a href="#mock_process_hal">mock_process_hal</a> <a href="#mock_program">mock_program</a> <a href="#mock_signal_hal">mock_signal_hal</a> <a href="#other_programs">other_programs</a> <a href="#platform_info">platform_info</a> <a href="#process">process</a> <a href="#process_hal">process_hal</a> <a href="#program">program</a> <a href="#program_ending">program_ending</a> <a href="#program_exit">program_exit</a> <a href="#program_result">program_result</a> <a href="#program_runner">program_runner</a> <a href="#rotating_log_file">rotating_log_file</a> <a href="#signal_hal">signal_hal</a> <a href="#signal_hook">signal_hook</a> <a href="#signal_source">signal_source</a> <a href="#signals">signals</a> <a href="#subprocess">subprocess</a> <a href="#surroundings">surroundings</a> <a href="#system_environment">system_environment</a> <a href="#windows_environment_clear">windows_environment_clear</a></p>
+<p class="contents"><a href="#args_exception">args_exception</a> <a href="#args_option">args_option</a> <a href="#args_parser">args_parser</a> <a href="#cpus">cpus</a> <a href="#environment">environment</a> <a href="#environment_hal">environment_hal</a> <a href="#exit_reason">exit_reason</a> <a href="#gc">gc</a> <a href="#gc_hook">gc_hook</a> <a href="#gc_mode">gc_mode</a> <a href="#gc_stats">gc_stats</a> <a href="#interruptions">interruptions</a> <a href="#logger">logger</a> <a href="#mock_environment_hal">mock_environment_hal</a> <a href="#mock_process_hal">mock_process_hal</a> <a href="#mock_program">mock_program</a> <a href="#mock_signal_hal">mock_signal_hal</a> <a href="#other_programs">other_programs</a> <a href="#platform_info">platform_info</a> <a href="#process">process</a> <a href="#process_hal">process_hal</a> <a href="#program">program</a> <a href="#program_ending">program_ending</a> <a href="#program_exit">program_exit</a> <a href="#program_result">program_result</a> <a href="#program_runner">program_runner</a> <a href="#rotating_log_file">rotating_log_file</a> <a href="#signal_hal">signal_hal</a> <a href="#signal_hook">signal_hook</a> <a href="#signal_source">signal_source</a> <a href="#signals">signals</a> <a href="#subprocess">subprocess</a> <a href="#surroundings">surroundings</a> <a href="#system_environment">system_environment</a> <a href="#windows_environment_clear">windows_environment_clear</a></p>
 <section class="type" id="args_exception">
 <h2><span class="kind">class</span> args_exception</h2>
 <p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/args_exception.sharp">source</a></p>
@@ -154,6 +154,41 @@ if(parser.help_requested()) { println(parser.help()); exit(0); }</pre></div>
 <div class="fn" id="args_parser.value_or"><div class="sig">def <b>value_or</b>(name: string, fallback: string) : string</div><p>the value of <code>name</code>, or <code>fallback</code> when it was not on the command line and has no default. Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
 <div class="fn" id="args_parser.values"><div class="sig">def <b>values</b>(name: string) : list&lt;string&gt;</div><p>All values the option <code>name</code> was given, in order - for options that may be repeated (-I a -I b). Empty when it was not on the command line (the default is not included). Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
 <div class="fn" id="args_parser.whole_number"><div class="sig">def <b>whole_number</b>(name: string) : double</div><p>The value of <code>name</code> as a whole number. Throws args_exception when the value is not a whole number and illegal_argument_exception when <code>name</code> was never declared.</p></div>
+</div>
+</section>
+<section class="type" id="cpus">
+<h2><span class="kind">class</span> cpus</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/cpus.sharp">source</a></p>
+<p>WHICH CPUS THE PROGRAM RUNS ON</p>
+<div class="code"><pre class="sharp">println(cpus.count());                  // CPUs this program may use
+cpus.pin({ 0, 1, 2, 3 });               // the whole program: only these CPUs from now on
+cpus.pin_thread({ 2 });                 // only the thread that calls this: CPU 2
+cpus.unpin();                           // every CPU of the machine again</pre></div>
+<div class="code"><pre class="sharp">dispatchers.set_cpus({ 0, 1, 2, 3 });   // the worker threads of the default pool
+thread.current().pin({ 2, 3 });         // the same as cpus.pin_thread({ 2, 3 })</pre></div>
+<p>The numbers can also be written as arguments (cpus.pin(0, 1, 2, 3)), or be a list&lt;long&gt;.</p>
+<div class="code"><pre class="sharp">cpus.pinned();                          // what pin() set for the whole program, null when it did not
+cpus.allowed();                         // what the system lets the thread that asks use right now</pre></div>
+<p>A PIN OF THE WHOLE PROGRAM IS A LIMIT. While pin() is in force, pinning a thread (cpus.pin_thread, thread.pin) or the pool (dispatchers.set_cpus) to a CPU OUTSIDE it is a conflict - the system would not run them there - and it throws illegal_state_exception, saying which CPUs the program is pinned to. A pin inside it is fine (it narrows). unpin() lifts the limit and puts the program back on the CPUs it had before the first pin.</p>
+<p>CPUs are numbered from 0, as the system numbers them. pin() and pin_thread() return true when the system took the setting and false when it did not (a CPU the machine does not have, a system that cannot pin). Nothing else is changed when it returns false. A number that can never be right (below 0, or beyond what the system can write down) or no number at all is a mistake in the program: illegal_argument_exception.</p>
+<p>pin() sets every thread that exists now, and the threads started after it inherit the setting. pin_thread() is for ONE operating system thread, the one the code runs on at that moment - a fiber that is not tied to a thread (a coroutine on the default pool) may be run by another thread later. To keep coroutines on certain CPUs pin the pool: dispatchers.set_cpus(...), or the whole program with pin().</p>
+<p>SYSTEMS. Linux: sched_setaffinity (up to 1024 CPUs). Windows: SetProcessAffinityMask and SetThreadAffinityMask (the first 64 CPUs, one processor group: a machine with more than 64 CPUs is split into groups and only the group the program runs in can be set). macOS has nothing that pins a thread to a CPU: pin() returns false and count() is the number of processors of the machine.</p>
+<p>To measure two programs fairly, run them on the same CPUs: Kotlin&#x27;s default pool has a thread for every CPU the program may use, Sharp&#x27;s has at most four.</p>
+<div class="code"><pre class="sharp">Python comparison: os.sched_setaffinity(0, {0, 1}).   C++: pthread_setaffinity_np, SetThreadAffinityMask.
+Java and Kotlin have no way in the language: taskset, or the JNA library.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="cpus.allowed"><div class="sig">static def <b>allowed</b>() : list&lt;long&gt;</div><p>the numbers of the CPUs the program may run on, in order</p></div>
+<div class="fn" id="cpus.check_numbers"><div class="sig">static def <b>check_numbers</b>(numbers: list&lt;long&gt;)</div><p>throws illegal_argument_exception for no number at all or a number that can never be a CPU (pin() and pin_thread() ask this first)</p></div>
+<div class="fn" id="cpus.check_thread_numbers"><div class="sig">static def <b>check_thread_numbers</b>(numbers: list&lt;long&gt;)</div><p>check_numbers(), and: while the whole program is pinned (pin()), a thread - or the pool - can only be pinned to CPUs inside that pin, because the system would not run it anywhere else. This says so loudly, with illegal_state_exception, instead of leaving a pin that does nothing. unpin() lifts the limit.</p></div>
+<div class="fn" id="cpus.count"><div class="sig">static def <b>count</b>() : long</div><p>how many CPUs the program may run on (what pin() left, or all of the machine&#x27;s)</p></div>
+<div class="fn" id="cpus.pin"><div class="sig">static def <b>pin</b>(numbers: long...) : bool</div><p>only these CPUs, for the whole program (every thread now, and the threads they start). false: not taken.</p></div>
+<div class="fn" id="cpus.pin-2"><div class="sig">static def <b>pin</b>(numbers: int[]) : bool</div><p>pin({ 0, 1, 2, 3 }): a braced list of whole numbers is an int[]</p></div>
+<div class="fn" id="cpus.pin-3"><div class="sig">static def <b>pin</b>(numbers: list&lt;long&gt;) : bool</div></div>
+<div class="fn" id="cpus.pin_thread"><div class="sig">static def <b>pin_thread</b>(numbers: long...) : bool</div><p>only these CPUs, for the thread that calls this and the threads it starts afterwards. false: not taken.</p></div>
+<div class="fn" id="cpus.pin_thread-2"><div class="sig">static def <b>pin_thread</b>(numbers: int[]) : bool</div></div>
+<div class="fn" id="cpus.pin_thread-3"><div class="sig">static def <b>pin_thread</b>(numbers: list&lt;long&gt;) : bool</div></div>
+<div class="fn" id="cpus.pinned"><div class="sig">static def <b>pinned</b>() : list&lt;long&gt;?</div><p>The CPUs the whole program was pinned to by pin(), in order; null when it was not (never pinned, or unpin() was called). allowed() is what the system says the calling thread may use right now, which pin_thread() narrows.</p></div>
+<div class="fn" id="cpus.unpin"><div class="sig">static def <b>unpin</b>() : bool</div><p>The whole program back on the CPUs it had when it first used <code>cpus</code> (before any pin), and pinned() is null again. Threads that were pinned on their own are set back as well.</p></div>
 </div>
 </section>
 <section class="type" id="environment">

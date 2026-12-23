@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -88,7 +88,7 @@
 <h2 class="inside">Modules inside</h2>
 <div class="modgrid">
 <a class="modcard" href="std.io.console.html"><b>std.io.console</b><span>6 types, 99 functions</span><span class="names">ansi, console, console_device, console_hal, console_line_end, console_streams</span></a>
-<a class="modcard" href="std.io.coroutines.html"><b>std.io.coroutines</b><span>19 types, 131 functions</span><span class="names">cancellation_exception, coroutine_body, coroutine_dispatcher, coroutine_exception_handler, coroutine_exceptions, coroutine_scope, ...</span></a>
+<a class="modcard" href="std.io.coroutines.html"><b>std.io.coroutines</b><span>19 types, 136 functions</span><span class="names">cancellation_exception, coroutine_body, coroutine_dispatcher, coroutine_exception_handler, coroutine_exceptions, coroutine_scope, ...</span></a>
 <a class="modcard" href="std.io.coroutines.channels.html"><b>std.io.coroutines.channels</b><span>6 types, 32 functions</span><span class="names">channel, channels, closed_channel_exception, produce, receive_channel, send_channel</span></a>
 <a class="modcard" href="std.io.coroutines.sync.html"><b>std.io.coroutines.sync</b><span>2 types, 16 functions</span><span class="names">mutex, semaphore</span></a>
 <a class="modcard" href="std.io.fiber.html"><b>std.io.fiber</b><span>5 types, 37 functions</span><span class="names">fiber, fiber_state, lock_stripes, wait_queue, waiter</span></a>
@@ -1638,6 +1638,9 @@ temp_files.cleanup();        // deletes everything created through this class</p
 <div class="fn" id="thread.is_suspended"><div class="sig">public def <b>is_suspended</b>() : bool = suspended != 0</div></div>
 <div class="fn" id="thread.join"><div class="sig">public def <b>join</b>() := vm.thread_join(self)</div></div>
 <div class="fn" id="thread.operator_"><div class="sig">public def <b>operator==</b>(t : thread) : bool = id==t.id</div></div>
+<div class="fn" id="thread.pin"><div class="sig">public def <b>pin</b>(numbers: long...) : bool</div><p>Keep THIS thread on these CPUs: thread.current().pin(2, 3) or thread.current().pin({ 2, 3 }). It is cpus.pin_thread (std.system), which says what it does and when it answers false. Only the thread that is running can be pinned: on any other thread this throws illegal_state_exception.</p></div>
+<div class="fn" id="thread.pin-2"><div class="sig">public def <b>pin</b>(numbers: int[]) : bool</div></div>
+<div class="fn" id="thread.pin-3"><div class="sig">public def <b>pin</b>(numbers: list&lt;long&gt;) : bool</div></div>
 <div class="fn" id="thread.set_exception_handler"><div class="sig">public def <b>set_exception_handler</b>(error_handler: uncaught_exception_handler)</div></div>
 <div class="fn" id="thread.set_main"><div class="sig">public def <b>set_main</b>(main: (object[])(int)) := self-&gt;main = main</div></div>
 <div class="fn" id="thread.set_priority"><div class="sig">public def <b>set_priority</b>(priority : thread_priority) : thread_result</div></div>

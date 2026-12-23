@@ -152,6 +152,7 @@ std  class out_of_bounds_exception
 std  class out_of_memory_exception
 std  class overflow_exception
 std  class pair<A,B>
+std  class parse_cache<t>
 std  class parse_exception
 std  class program_exit
 std  class quad<A,B,C,D>
@@ -181,6 +182,7 @@ std  class_cast_exception.public class_cast_exception(message : string?) -> base
 std  component chance
 std  component timekeeping
 std  concurrent_modification_exception.public concurrent_modification_exception(message : string?) -> base(message)
+std  def array_of<T>(count: long, make: (long)(T)) : T[]
 std  def assert(cond : bool)
 std  def assert(cond : bool, message: string?)
 std  def element_text(element: bool) : string?
@@ -264,6 +266,7 @@ std  def rand_shuffle<T>(values: list<T>)
 std  def rand_string(length: long): string
 std  def rand_string(length: long, alphabet: string): string
 std  def rand_unit(): double
+std  def require_no_nulls<T>(items: T?[]) : T[]
 std  def runtime_error() : runtime_exception
 std  def runtime_error(message: string?) : runtime_exception
 std  def set_of<T>(items: T...) : hash_set<T>
@@ -1099,6 +1102,11 @@ std  overflow_exception.public overflow_exception(message : string?) -> base(mes
 std  pair.first : A
 std  pair.pair(first : A, second : B)
 std  pair.second : B
+std  parse_cache.def find(key: string) : t?
+std  parse_cache.def give_back(key: string, value: t)
+std  parse_cache.def keep(key: string, value: t)
+std  parse_cache.def take(key: string) : t?
+std  parse_cache.parse_cache(limit: long)
 std  parse_exception.public parse_exception(message : string?) -> base(message)
 std  printable.def to_string() : string?
 std  program_exit.code : long
@@ -7087,6 +7095,9 @@ std.io  thread.public def is_started() : bool = started != 0
 std.io  thread.public def is_suspended() : bool = suspended != 0
 std.io  thread.public def join() := vm.thread_join(self)
 std.io  thread.public def operator==(t : thread) : bool = id==t.id
+std.io  thread.public def pin(numbers: int[]) : bool
+std.io  thread.public def pin(numbers: list<long>) : bool
+std.io  thread.public def pin(numbers: long...) : bool
 std.io  thread.public def set_exception_handler(error_handler: uncaught_exception_handler)
 std.io  thread.public def set_main(main: (object[])(int)) := self->main = main
 std.io  thread.public def set_priority(priority : thread_priority) : thread_result
@@ -7345,12 +7356,16 @@ std.io.coroutines  dispatchers.static def current_thread() : coroutine_dispatche
 std.io.coroutines  dispatchers.static def default_pool() : coroutine_dispatcher
 std.io.coroutines  dispatchers.static def io() : coroutine_dispatcher
 std.io.coroutines  dispatchers.static def on_thread(target: thread) : coroutine_dispatcher
+std.io.coroutines  dispatchers.static def set_cpus(numbers: int[]) : bool
+std.io.coroutines  dispatchers.static def set_cpus(numbers: list<long>) : bool
+std.io.coroutines  dispatchers.static def set_cpus(numbers: long...) : bool
 std.io.coroutines  dispatchers.static def set_parallelism(threads: long) : bool
 std.io.coroutines  dispatchers.static def shared_pool() : pool_dispatcher
 std.io.coroutines  dispatchers.static def single_thread(name: string) : thread_dispatcher
 std.io.coroutines  dispatchers.static def timers() : coroutine_dispatcher
 std.io.coroutines  dispatchers.static def unconfined() : coroutine_dispatcher
 std.io.coroutines  global_scope.static def active_count() : long
+std.io.coroutines  global_scope.static def count_child(change: long)
 std.io.coroutines  global_scope.static def is_root(j: job) : bool
 std.io.coroutines  global_scope.static def launch(block: ()()) : job
 std.io.coroutines  global_scope.static def launch(task: coroutine_body) : job
@@ -7389,6 +7404,7 @@ std.io.coroutines  job.job(task: coroutine_body)
 std.io.coroutines  job.override def run_body()
 std.io.coroutines  pool_dispatcher.def get_parallelism() : long
 std.io.coroutines  pool_dispatcher.def is_started() : bool
+std.io.coroutines  pool_dispatcher.def set_cpus(numbers: list<long>) : bool
 std.io.coroutines  pool_dispatcher.def set_parallelism(threads: long) : bool
 std.io.coroutines  pool_dispatcher.override def select_thread() : thread?
 std.io.coroutines  pool_dispatcher.pool_dispatcher(threads: long)
@@ -13076,6 +13092,7 @@ std.system  args_parser.def whole_number(name: string) : double
 std.system  class args_exception
 std.system  class args_option
 std.system  class args_parser
+std.system  class cpus
 std.system  class environment
 std.system  class environment_hal
 std.system  class gc
@@ -13102,6 +13119,18 @@ std.system  class windows_environment_clear
 std.system  component interruptions
 std.system  component other_programs
 std.system  component surroundings
+std.system  cpus.static def allowed() : list<long>
+std.system  cpus.static def check_numbers(numbers: list<long>)
+std.system  cpus.static def check_thread_numbers(numbers: list<long>)
+std.system  cpus.static def count() : long
+std.system  cpus.static def pin(numbers: int[]) : bool
+std.system  cpus.static def pin(numbers: list<long>) : bool
+std.system  cpus.static def pin(numbers: long...) : bool
+std.system  cpus.static def pin_thread(numbers: int[]) : bool
+std.system  cpus.static def pin_thread(numbers: list<long>) : bool
+std.system  cpus.static def pin_thread(numbers: long...) : bool
+std.system  cpus.static def pinned() : list<long>?
+std.system  cpus.static def unpin() : bool
 std.system  enum exit_reason
 std.system  enum gc_mode
 std.system  environment.static def has(name: string) : bool

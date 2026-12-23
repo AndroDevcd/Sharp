@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -325,7 +325,7 @@ c.intersects(new circle(8, 0, 3)).value     // true (they touch)</pre></div>
 <div class="code"><pre class="sharp">a := new complex(3, 4);
 b := new complex(1, -2);
 c := a * b;                     // 11 - 2i
-r : decimal = a.magnitude();        // 5
+r : double = a.magnitude();        // 5
 root := new complex(-4, 0).sqrt();   // 2i</pre></div>
 <p>Operators: + - * / with a complex number or a plain number on the right, unary -, == !=.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>re</code></td><td><code>double</code></td><td>the real part</td></tr><tr><td><code>im</code></td><td><code>double</code></td><td>the imaginary part (the factor of i)</td></tr></table></div>
@@ -379,7 +379,7 @@ root := new complex(-4, 0).sqrt();   // 2i</pre></div>
 b := new fraction(1, 6);
 c := a + b;                 // 1/2
 d := c * 4;                 // 2
-x : decimal = c.to_var();       // 0.5</pre></div>
+x : double = c.to_var();       // 0.5</pre></div>
 <p>Operators: + - * / with a fraction or a whole number on the right, unary -, == != &lt; &gt; &lt;= &gt;=.</p>
 <p>Numerator and denominator are native numbers, so they are exact up to 2^53; results whose parts grow beyond that lose exactness (use big_integer based arithmetic for such sizes).</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>numerator</code></td><td><code>double</code></td><td>the top number; carries the sign of the fraction (read only)</td></tr><tr><td><code>denominator</code></td><td><code>double</code></td><td>the bottom number; always &gt;= 1 (read only)</td></tr></table></div>
@@ -437,7 +437,7 @@ x : decimal = c.to_var();       // 0.5</pre></div>
 <div class="code"><pre class="sharp">m := new matrix(2, 2);          // 2 x 2, all zeros
 m.put(0, 0, 4); m.put(0, 1, 7);
 m.put(1, 0, 2); m.put(1, 1, 6);
-d : decimal = m.determinant();      // 4 * 6 - 7 * 2 = 10
+d : double = m.determinant();      // 4 * 6 - 7 * 2 = 10
 inv := m.inverse();             // { 0.6, -0.7, -0.2, 0.4 }
 id := m * inv;                  // the identity (up to rounding)</pre></div>
 <p>Operators: + - (matrix), * (matrix or number), unary -, == !=. All operators and the methods transpose(), inverse(), pow() ... return NEW matrices; only put() and fill() change the matrix they are called on.</p>
@@ -627,8 +627,8 @@ middle := statistics.median(ages);          // the same functions take the list 
 <div class="code"><pre class="sharp">a := new vector2(3, 4);
 b := new vector2(1, 0);
 c := a + b * 2;             // (5, 4)
-len : decimal = a.length();     // 5
-d : decimal = a.dot(b);         // 3</pre></div>
+len : double = a.length();     // 5
+d : double = a.dot(b);         // 3</pre></div>
 <p>Operators: + - (vector), * / (number), unary -, == !=, [0] [1]. Angles are in radians, measured counter clockwise from the +x axis.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>x</code></td><td><code>double</code></td><td></td></tr><tr><td><code>y</code></td><td><code>double</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
@@ -681,7 +681,7 @@ d : decimal = a.dot(b);         // 3</pre></div>
 <div class="code"><pre class="sharp">a := new vector3(1, 0, 0);
 b := new vector3(0, 1, 0);
 c := a.cross(b);            // (0, 0, 1)
-d : decimal = (a + b).length(); // sqrt(2)</pre></div>
+d : double = (a + b).length(); // sqrt(2)</pre></div>
 <p>Operators: + - (vector), * / (number), unary -, == !=, [0] [1] [2]. The coordinate system is right handed: x cross y == z.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>x</code></td><td><code>double</code></td><td></td></tr><tr><td><code>y</code></td><td><code>double</code></td><td></td></tr><tr><td><code>z</code></td><td><code>double</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>

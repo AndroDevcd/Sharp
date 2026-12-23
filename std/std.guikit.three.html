@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -153,8 +153,8 @@ fly()       like walk, but forward is wherever the eye looks - up included.</pre
 <h2><span class="kind">class</span> endless</h2>
 <p class="meta"><code>base thing</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/three/endless.sharp">source</a></p>
 <p>endless - land with no edge. It is made piece by piece round the eye as the eye travels, and the pieces left far behind are let go: however far you go there is land ahead, and the machine holds only what is near.</p>
-<div class="code"><pre class="sharp">hills := endless(128, 64, { x: decimal, z: decimal -&gt; return rolling(x, z); });
-hills.colored({ height: decimal, steep: decimal -&gt; return steep &gt; 0.6 ? 0x6D675FFF : 0x5E7740FF; });
+<div class="code"><pre class="sharp">hills := endless(128, 64, { x: double, z: double -&gt; return rolling(x, z); });
+hills.colored({ height: double, steep: double -&gt; return steep &gt; 0.6 ? 0x6D675FFF : 0x5E7740FF; });
 around := state(0);</pre></div>
 <div class="code"><pre class="sharp">// in build():
 hills.ready_round(eye_x, eye_z);                    // the first pieces, all at once
@@ -487,7 +487,7 @@ sun().color(0xFFD9A0FF).strength(1.2);      // warm evening light</pre></div>
 <h2><span class="kind">class</span> terrain</h2>
 <p class="meta"><code>base thing</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/three/terrain.sharp">source</a></p>
 <p>terrain - land: ground whose height you give as a function of where it is.</p>
-<div class="code"><pre class="sharp">land := terrain(320, { x: decimal, z: decimal -&gt; return hills(x, z); });
+<div class="code"><pre class="sharp">land := terrain(320, { x: double, z: double -&gt; return hills(x, z); });
 land.texture(&quot;assets/grass.png&quot;, 60);</pre></div>
 <div class="code"><pre class="sharp">scene {
     add(land);
@@ -497,7 +497,7 @@ land.texture(&quot;assets/grass.png&quot;, 60);</pre></div>
 <p>The land is a square of <code>size</code> metres with one corner at (0, 0, 0), running towards +x and +z. It is made ONCE, when terrain(...) is called - keep it in a variable outside the screen&#x27;s build, and add(...) it in the scene: making land asks your function for a height at every corner of its grid (129 x 129 of them unless you say how finely to cut it).</p>
 <p>height_at(x, z) answers from the grid, quickly, so it can be asked every frame for a character&#x27;s feet. (Outside the land it answers the nearest edge.)</p>
 <p>colored(...) paints the land by what it is - height and steepness - with no texture at all, or together with one:</p>
-<div class="code"><pre class="sharp">land.colored({ height: decimal, steep: decimal -&gt;
+<div class="code"><pre class="sharp">land.colored({ height: double, steep: double -&gt;
     if(steep &gt; 0.6) { return 0x6D675FFF; }      // rock
     if(height &gt; 40) { return 0xE4E8ECFF; }      // snow
     return 0x5E7740FF;                          // grass

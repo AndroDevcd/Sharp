@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -104,9 +104,9 @@ while(it.has_next()) println(it.next());</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/collections/arrays.sharp">source</a></p>
 <p>Static helpers for arrays of OBJECTS (int[], string[], my_class[], ...): sorting, searching, copying, comparing. Nothing here needs an instance; name the element type and call the function:</p>
 <div class="code"><pre class="sharp">words := new string[] { &quot;pear&quot;, &quot;fig&quot;, &quot;apple&quot; };
-arrays&lt;string&gt;.sort(words, { a: string, b: string -&gt; (decimal) return a.size() - b.size(); });
+arrays&lt;string&gt;.sort(words, { a: string, b: string -&gt; (double) return a.size() - b.size(); });
 arrays&lt;string&gt;.index_of(words, &quot;fig&quot;);        // 0</pre></div>
-<p>For arrays of native numbers (decimal[]) use <code>var_arrays</code> instead.</p>
+<p>For arrays of native numbers (double[]) use <code>var_arrays</code> instead.</p>
 <p>Ordering is always given as a comparison function:</p>
 <div class="code"><pre class="sharp">compare(a, b) &lt; 0     a sorts before b
 compare(a, b) == 0    a and b sort the same
@@ -136,7 +136,7 @@ compare(a, b) &gt; 0     a sorts after b</pre></div>
 <div class="fn" id="arrays.reversed"><div class="sig">static def <b>reversed</b>(items: T[]) : T[]</div><p>A new array with the elements in reverse order. O(n).</p></div>
 <div class="fn" id="arrays.sort"><div class="sig">static def <b>sort</b>(items: T[], compare: (T, T)(double))</div><p>Sort an array in place, ascending according to <code>compare</code>. Always O(n log n) comparisons, and STABLE: elements that compare as equal keep the order they had (the merge sort of list: list.sort_array).</p></div>
 <div class="fn" id="arrays.sorted"><div class="sig">static def <b>sorted</b>(items: T[], compare: (T, T)(double)) : T[]</div><p>A sorted copy of an array; the array itself is not changed. O(n log n), stable.</p></div>
-<div class="fn" id="arrays.sum_of"><div class="sig">static def <b>sum_of</b>(items: T[], selector: (T)(double)) : double</div><p>Add up a number taken from every element: arrays&lt;int&gt;.sum_of(numbers, { n: int -&gt; (decimal) return n.value; }). O(n).</p></div>
+<div class="fn" id="arrays.sum_of"><div class="sig">static def <b>sum_of</b>(items: T[], selector: (T)(double)) : double</div><p>Add up a number taken from every element: arrays&lt;int&gt;.sum_of(numbers, { n: int -&gt; (double) return n.value; }). O(n).</p></div>
 <div class="fn" id="arrays.swap"><div class="sig">static def <b>swap</b>(items: T[], first: int, second: int)</div><p>Exchange the elements at two positions.</p>
 <p>@throws out_of_bounds_exception when a position is outside the array</p></div>
 <div class="fn" id="arrays.to_list"><div class="sig">static def <b>to_list</b>(items: T[]) : list&lt;T&gt;</div><p>A new <code>list</code> with the elements of the array, in the same order. O(n).</p></div>
@@ -338,8 +338,8 @@ seen.size();            // 1</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/collections/iterable.sharp">source</a></p>
 <p>@interface iterable</p>
 <p>Implemented by everything that can hand out an <code>iterator</code> over its elements. All collections of std.collections implement it, which makes it possible to write a function once and use it with any of them:</p>
-<div class="code"><pre class="sharp">def total(numbers: iterable&lt;int&gt;) : decimal {
-    sum : decimal = 0;
+<div class="code"><pre class="sharp">def total(numbers: iterable&lt;int&gt;) : double {
+    sum : double = 0;
     it := numbers.iterator();
     while(it.has_next()) sum += it.next().value;
     return sum;
@@ -512,7 +512,7 @@ foreach(name in names) println(name);        // a, b</pre></div>
 compare(a, b) == 0    a and b have the same priority
 compare(a, b) &gt; 0     a comes out after b</pre></div>
 <div class="code"><pre class="sharp">// smallest number first
-pq := new priority_queue&lt;int&gt;({ a: int, b: int -&gt; (decimal) return a.value - b.value; });
+pq := new priority_queue&lt;int&gt;({ a: int, b: int -&gt; (double) return a.value - b.value; });
 pq.add(5);  pq.add(1);  pq.add(3);
 pq.poll();      // 1
 pq.poll();      // 3</pre></div>
@@ -620,7 +620,7 @@ s.peek();       // 2 (stays on the stack)</pre></div>
 <div class="code"><pre class="sharp">compare(a, b) &lt; 0     a sorts before b
 compare(a, b) == 0    a and b are the same key
 compare(a, b) &gt; 0     a sorts after b</pre></div>
-<div class="code"><pre class="sharp">prices := new tree_map&lt;int, string&gt;({ a: int, b: int -&gt; (decimal) return a.value - b.value; });
+<div class="code"><pre class="sharp">prices := new tree_map&lt;int, string&gt;({ a: int, b: int -&gt; (double) return a.value - b.value; });
 prices.put(30, &quot;c&quot;);  prices.put(10, &quot;a&quot;);  prices.put(20, &quot;b&quot;);
 prices[20];                  // &quot;b&quot;; no such key: no_such_element_exception (at() gives null, get_or() a fallback)
 prices[40] = &quot;d&quot;;            // the same as prices.put(40, &quot;d&quot;)
@@ -714,7 +714,7 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <p class="meta"><code>: loopable&lt;T&gt;, iterable&lt;T&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/collections/tree_set.sharp">source</a></p>
 <p>A set (every element at most once) that keeps its elements SORTED. Adding, removing and &quot;is x in here?&quot; are O(log n); looping visits the elements in ascending order; and the set can find the smallest / largest element, the nearest element below or above a value, and all elements inside a range.</p>
 <p>The order is decided by a comparison function given to the constructor (negative: a sorts before b, zero: same element, positive: a sorts after b):</p>
-<div class="code"><pre class="sharp">primes := new tree_set&lt;int&gt;({ a: int, b: int -&gt; (decimal) return a.value - b.value; });
+<div class="code"><pre class="sharp">primes := new tree_set&lt;int&gt;({ a: int, b: int -&gt; (double) return a.value - b.value; });
 primes.add(7);  primes.add(2);  primes.add(5);  primes.add(2);
 primes.size();          // 3
 primes.first();         // 2
@@ -762,8 +762,8 @@ foreach(p in primes)    // 2, 5, 7</pre></div>
 <section class="type" id="var_arrays">
 <h2><span class="kind">class</span> var_arrays</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/collections/var_arrays.sharp">source</a></p>
-<p>Static helpers for arrays of NATIVE numbers (decimal[]): sorting, searching, copying, and the usual aggregates (min, max, sum, average).</p>
-<div class="code"><pre class="sharp">samples := new decimal[4];
+<p>Static helpers for arrays of NATIVE numbers (double[]): sorting, searching, copying, and the usual aggregates (min, max, sum, average).</p>
+<div class="code"><pre class="sharp">samples := new double[4];
 samples[0] = 3;  samples[1] = 1.5;  samples[2] = 9;  samples[3] = 2;
 var_arrays.sort(samples);                   // 1.5, 2, 3, 9
 var_arrays.binary_search(samples, 3);       // 2

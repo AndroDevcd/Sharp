@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -584,13 +584,13 @@ for(i : long = 0; i &lt; section.size(); i++) {
 someone.home!!.city                     // &quot;Oslo&quot;</pre></div>
 <div class="code"><pre class="sharp">everyone := json.to&lt;list&lt;user&gt; &gt;(text);     // a json array
 text := json.of(someone);                   // {&quot;name&quot;:&quot;ann&quot;,&quot;age&quot;:31,&quot;admin&quot;:false, ...}</pre></div>
-<p>A json object fills an object FIELD BY FIELD, by name. Nothing is written per class: no annotations, no from_json().</p>
+<p>A json object fills an object FIELD BY FIELD, by name. For json.to&lt;t&gt;() and json.of() nothing is written per class: no annotations, no from_json(). (Code that calls the class&#x27;s own from_json / to_json does need <code>@json</code> on the class: http_response.json&lt;t&gt;() and the @api client are such code, and without <code>@json</code> they are error E0402.)</p>
 <div class="code"><pre class="sharp">json                field
 &quot;text&quot;              string
-12, 1.5             any number type (long, decimal, int, long, double ...); &quot;12&quot; in quotes is read too
+12, 1.5             any number type (int, long, double ...); &quot;12&quot; in quotes is read too
 true, false         bool, boolean
 { ... }             a class of yours - filled the same way, as deep as it goes
-[ ... ]             list&lt;T&gt;, T[] (T any of the above), a number array (long[], decimal[] ...)
+[ ... ]             list&lt;T&gt;, T[] (T any of the above), a number array (long[], double[] ...)
 &quot;text&quot;              char[]: the characters (and json.of writes an char[] as a text)
 anything            json_value: the value as it is, for parts without a fixed shape
 null, or missing    the field keeps what its constructor gave it</pre></div>

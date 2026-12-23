@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.3</span>
+    <span class="version">0.8.5</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -124,7 +124,7 @@ access.value                    // 3, e.g. to store in a file</pre></div>
 <h2><span class="kind">class</span> comparator&lt;T&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/comparator.sharp">source</a></p>
 <p>An ordering for objects of type T: something that can say which of two objects comes first. Comparators are built from small pieces and combined (Java&#x27;s Comparator, Kotlin&#x27;s compareBy / thenBy / reversed):</p>
-<div class="code"><pre class="sharp">by_age := comparator&lt;person&gt;.by_key({ p: person -&gt; (decimal) return p.age; });
+<div class="code"><pre class="sharp">by_age := comparator&lt;person&gt;.by_key({ p: person -&gt; (double) return p.age; });
 by_name := comparator&lt;person&gt;.by_text({ p: person -&gt; (string) return p.name; });</pre></div>
 <div class="code"><pre class="sharp">oldest_first := by_age.reversed();
 by_age_then_name := by_age.then_by(by_name);</pre></div>
@@ -425,7 +425,7 @@ again := table.value();     // the same object, not built again</pre></div>
 <h2><span class="kind">class</span> optional&lt;T&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/optional.sharp">source</a></p>
 <p>A box that either holds one value or is empty - a way to say &quot;there may be no result&quot; in a return type instead of returning null and hoping the caller checks (Java&#x27;s Optional, Kotlin&#x27;s nullable types).</p>
-<div class="code"><pre class="sharp">def find_user(id: decimal): optional&lt;string&gt; {
+<div class="code"><pre class="sharp">def find_user(id: double): optional&lt;string&gt; {
     if(id == 1) return optional&lt;string&gt;.of(&quot;ada&quot;);
     return optional&lt;string&gt;.empty();
 }</pre></div>
@@ -433,7 +433,7 @@ again := table.value();     // the same object, not built again</pre></div>
 found := find_user(1);
 if(found.is_present()) println(found.value());</pre></div>
 <p>An optional never changes after it is made; map() and filter() return new optionals.</p>
-<p>LIMITATION: T must be an object type (string, int, your own classes). optional&lt;decimal&gt; and other native type arguments are not supported, because the class stores its value in a nullable field (T?).</p>
+<p>LIMITATION: T must be an object type (string, int_ref, your own classes). optional&lt;double&gt; and other plain-number type arguments are not supported, because the class stores its value in a nullable field (T?).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="optional.empty"><div class="sig">static def <b>empty</b>(): optional&lt;T&gt;</div><p>an optional that holds nothing</p></div>
 <div class="fn" id="optional.filter"><div class="sig">def <b>filter</b>(predicate: (T)(bool)): optional&lt;T&gt;</div><p>This optional when it holds a value for which <code>predicate</code> returns true, otherwise an empty optional.</p></div>
@@ -456,7 +456,7 @@ if(found.is_present()) println(found.value());</pre></div>
 <h2><span class="kind">class</span> preconditions</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/preconditions.sharp">source</a></p>
 <p>One-line checks that throw the right exception when something is wrong (Kotlin&#x27;s require / check / requireNotNull / error / TODO). Only static functions; never instantiated.</p>
-<div class="code"><pre class="sharp">def withdraw(amount: decimal) {
+<div class="code"><pre class="sharp">def withdraw(amount: double) {
     preconditions.require(amount &gt; 0, &quot;amount must be positive&quot;);
     preconditions.check(is_open, &quot;the account is closed&quot;);
     ...
