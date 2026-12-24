@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.8.6 (December 23, 2026)
     # Language and compiler
         * A NEW COLLECTION KIND, `indexed<t>`, WALKED BY POSITION. A class that is `indexed<t>` has `size()` and `[i]`, and
           `foreach` over it reads the size once and then `[i]` for each position, instead of asking for an array of all
@@ -77,6 +79,10 @@ not know the language: what can be done now, or what behaves differently.
           ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`
           gives them all back: a flag is set, and the pool is emptied the next time it is used (a coroutine ends or starts, or its size
           is asked). A new system interrupt, `fiber_pool` (0x83), does both.
+
+    runtime version: 4.1.14r21
+    compiler version: 0.8.6
+    debugger (sdb) version: 0.3.5
 
 ##### Version 0.8.5 (December 23, 2026)
     # Compiler
