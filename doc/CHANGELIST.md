@@ -63,7 +63,10 @@ not know the language: what can be done now, or what behaves differently.
           in order by `work.run()`. Coroutines that wait for each other by polling with `yield()` start a little slower than before (64 of
           them: about 17 ms where it took 2 ms): a channel, `join` or a mutex is the way to wait, and `pooling.off()` brings the old start back.
         * `cpus.allowed()` ON WINDOWS NOW SAYS WHAT THE CALLING THREAD MAY USE (it read the whole program's CPUs, so a thread narrowed with
-          `cpus.pin_thread` did not show). `cpus.reset_thread()` puts the calling thread back.
+          `cpus.pin_thread` did not show). `cpus.reset_thread()` puts the calling thread back. A THREAD STARTED BY A PINNED THREAD KEEPS ITS CPUS
+          ON WINDOWS TOO, as on Linux: `thread.start` hands the starting thread's CPUs on (a thread not narrower than the program hands nothing).
+        * `async_handler.flush()` NO LONGER RETURNS BEFORE THE NOTE "log records dropped" IS WRITTEN. When the queue was empty and only that
+          note was owed, the worker counted nothing as in progress, so flush() saw an idle handler and returned early.
     # Virtual machine and standard library
         * THE POOL OF FINISHED FIBERS CAN BE READ AND EMPTIED. `gc.fiber_pool_bytes()` is how much the pool holds (the fibers of
           ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`

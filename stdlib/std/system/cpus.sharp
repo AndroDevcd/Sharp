@@ -108,6 +108,43 @@ class cpus {
         return found;
     }
 
+    /**
+     * The CPUs a thread that the calling thread starts now has to be put on, or null when the system does that itself.
+     * Linux gives a new thread the CPUs of the thread that started it. Windows gives it the program's, so a thread that was
+     * pinned with pin_thread has to hand its CPUs on: thread.start asks this in the thread that starts, and the new thread
+     * takes them with inherit() before it runs anything.
+     */
+    static def inherited_by_new_thread() : list<long>? {
+        if(!build.is_windows()) { return null; }
+        try {
+            mine := new long[1];
+            machine := new long[1];
+            if(GetProcessAffinityMask(GetCurrentProcess(), mine, machine) == 0) { return null; }
+            // what THIS thread may use (as allowed() reads it): the process's CPUs set, the old mask given back, then put back
+            before : c_ulonglong = SetThreadAffinityMask(GetCurrentThread(), mine[0] as c_ulonglong);
+            if(before == 0) { return null; }
+            SetThreadAffinityMask(GetCurrentThread(), before);
+            if((before as long) == mine[0]) { return null; }        // not narrower than the program: nothing to hand on
+            found := new list<long>();
+            narrow := new long[1];
+            narrow[0] = before as long;
+            add_numbers(found, narrow, 1);
+            return found;
+        } catch(missing: unsatisfied_link_error) {
+            return null;
+        }
+        return null;
+    }
+
+    /** the first thing a thread that was handed CPUs by inherited_by_new_thread() does: no check, and no mark that the thread was changed */
+    static def inherit(numbers: list<long>) {
+        try {
+            if(build.is_windows()) { SetThreadAffinityMask(GetCurrentThread(), windows_mask(numbers)); }
+        } catch(missing: unsatisfied_link_error) {
+            // nothing to set on this system
+        }
+    }
+
     /** only these CPUs, for the whole program (every thread now, and the threads they start). false: not taken. */
     static def pin(numbers: long...) : bool {
         return pin(list_of(numbers));

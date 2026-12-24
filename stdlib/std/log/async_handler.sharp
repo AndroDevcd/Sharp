@@ -142,9 +142,11 @@ class async_handler : log_handler {
                     head = (head + 1) % capacity;
                 }
                 count = count - taken;
-                working = taken;
                 hole = lost_unreported;
                 lost_unreported = 0;
+                working = taken;
+                // (the note of the dropped records is work too: flush() waits for it, as it waits for the records)
+                if(hole > 0) { working++; }
             }
             if(batch.size() == 0 && hole == 0) {
                 finished : bool = false;
