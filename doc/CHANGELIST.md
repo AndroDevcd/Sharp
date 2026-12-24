@@ -34,6 +34,11 @@ not know the language: what can be done now, or what behaves differently.
         * AN ANNOTATION ON AN OPERATOR FUNCTION IS NOW FOUND. `@unoptimized`, `@deprecated`, `@keep`, `@profile` and `@suppress` in front of
           `def operator+(...)` and the like were never seen by the compiler (it matched the function to its place in the file by a name
           the operators do not have there).
+    # Standard library
+        * `string.format` TAKES ITS ARGUMENTS ONE BY ONE. `"{} is {} years old".format("Ada", "36")` replaces
+          `.format(new string[] { "Ada", "36" })`; an array of strings that is already there still works, and `{0}` / `{1}`
+          still pick an argument by position. `format_one` is gone: one argument is just `"Hello {}!".format("Ada")`.
+          A number is still not a string, so it is written `"" + n` (or `number_format`) where it goes in.
 ##### Version 0.8.6 (December 23, 2026)
     # Language and compiler
         * A NEW COLLECTION KIND, `indexed<t>`, WALKED BY POSITION. A class that is `indexed<t>` has `size()` and `[i]`, and

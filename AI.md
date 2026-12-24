@@ -1449,7 +1449,7 @@ These are members of every string (declared in `std/text/string/*.sharp`; the li
 | case | `to_upper()`, `to_lower()`, `capitalize()`, `decapitalize()`, `swap_case()`, `title_case()`, `is_upper()`, `is_lower()` |
 | compare | `compare_to(other)`, `compare_to_ignore_case`, `equals_ignore_case(other)`, `is_digits()`, `is_letters()`, `is_letters_or_digits()`, `is_ascii()`, `is_palindrome()` |
 | convert | `to_int()`, `to_long()`, `to_double()`, `to_bool()`, each with `_or(fallback)` and `_or_null()`; `is_number()`, `is_integer()`. A bad number throws `number_format_exception`. |
-| format | `format(args: string[])` with `{}` / `{0}` / `{{`, `format_one(arg)`, `escape()`, `unescape()`, `quote()`, `ellipsize(max)` |
+| format | `format(args: string...)` with `{}` / `{0}` / `{{` (any number of strings, or an array), `escape()`, `unescape()`, `quote()`, `ellipsize(max)` |
 
 ```sharp
 mod app;
@@ -1479,7 +1479,7 @@ def main() {
     println("x".to_int_or(-1));
     println("a" == "a");                     // == compares the text
     println("a".compare_to("b") < 0);        // < is not defined on text
-    println("{} + {}".format({ "1", "2" }));
+    println("{} + {}".format("1", "2"));
     println("hello world".title_case());
     println(string.join("-", { "a", "b", "c" }));
     names := new list<string>();
@@ -4443,7 +4443,7 @@ A `string` is **immutable** text, stored as UTF-8 bytes. `size()` and `length()`
 | case | `to_upper()`, `to_lower()`, `capitalize()`, `decapitalize()`, `title_case()`, `swap_case()`, `is_upper()`, `is_lower()` |
 | compare | `compare_to(other)` (negative, 0, positive), `compare_to_ignore_case`, `equals_ignore_case`, `is_digits()`, `is_letters()`, `is_letters_or_digits()`, `is_ascii()`, `is_palindrome()` |
 | convert | `to_int()`, `to_long()`, `to_double()`, `to_bool()` (these **throw `number_format_exception`** on bad text), `to_int_or(fallback)`, `to_long_or(f)`, `to_double_or(f)`, `to_bool_or(f)`, `to_int_or_null()`, `to_long_or_null()`, `to_double_or_null()`, `to_bool_or_null()`, `to_int(radix)`, `is_number()`, `is_integer()` |
-| format | `"{} + {} = {}".format(new string[] { "1", "2", "3" })` (also `{0}`, `{1}`; `{{` for a brace), `quote()`, `escape()`, `unescape()`, `ellipsize(max)`, `if_empty(other)`, `if_blank(other)`, `filter_chars { c -> bool }`, `count_chars { }`, `any_char { }`, `all_chars { }`, `string.of_int(n)`, `string.of_char(c)` |
+| format | `"{} + {} = {}".format("1", "2", "3")` (also `{0}`, `{1}`; `{{` for a brace), `quote()`, `escape()`, `unescape()`, `ellipsize(max)`, `if_empty(other)`, `if_blank(other)`, `filter_chars { c -> bool }`, `count_chars { }`, `any_char { }`, `all_chars { }`, `string.of_int(n)`, `string.of_char(c)` |
 
 ```sharp
 mod app;
@@ -4469,7 +4469,7 @@ def main() {
     println("4x".to_int_or(-1));                          // -1
     println("x".to_long_or_null() == null);               // true
     println("abc".compare_to("abd"));                     // -1
-    println("{} + {} = {}".format(new string[] { "1", "2", "3" }));   // 1 + 2 = 3
+    println("{} + {} = {}".format("1", "2", "3"));   // 1 + 2 = 3
     println("hello".ellipsize(4));                        // h...
     println("tab\there".quote());                         // "tab\there"
     name := "Ada";
