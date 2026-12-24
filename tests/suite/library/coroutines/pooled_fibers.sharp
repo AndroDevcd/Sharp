@@ -312,17 +312,21 @@ def pinned_pool_thread_is_put_back() : string {
             pinned_handle = thread.current().get_native_handle();
             cpus.pin_thread({ 0 });
         }).join();
-        jobs := new list<job>();
-        for(i : long = 0; i < 400; i++) {
-            jobs.add(launch_on(pool, { ->
-                if(thread.current().get_native_handle() == pinned_handle) {
-                    checked.increment();
-                    if(cpus.allowed().size() != full) { bad.increment(); }
-                }
-                yield();
-            }));
+        // batches of 400 until one of them ran on the pinned thread (which thread takes a coroutine is up to the pool, and a busy machine may
+        // give them all to the others for a while)
+        for(round : long = 0; round < 40 && checked.read() == 0; round++) {
+            jobs := new list<job>();
+            for(i : long = 0; i < 400; i++) {
+                jobs.add(launch_on(pool, { ->
+                    if(thread.current().get_native_handle() == pinned_handle) {
+                        checked.increment();
+                        if(cpus.allowed().size() != full) { bad.increment(); }
+                    }
+                    yield();
+                }));
+            }
+            join_all(jobs);
         }
-        join_all(jobs);
     });
     if(pooling.stats().restored <= before) { return "no thread was put back"; }
     if(checked.read() == 0) { return "no later coroutine ran on the pinned thread: the check proves nothing"; }

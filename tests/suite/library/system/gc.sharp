@@ -280,8 +280,10 @@ tests "suite.library.system.gc" {
         }
     }
 
+    // the VM's pool holds the fibers of coroutines that end: the coroutine library keeps its own (pooling), so these run without it
     tests "fiber_pool" {
-        before_each { gc.clear_fiber_pool(); }
+        before_each { pooling.off(); gc.clear_fiber_pool(); }
+        after_each { pooling.on(); }
 
         test "coroutines that ended leave their fibers in the pool" {
             finish_coroutines(300);
