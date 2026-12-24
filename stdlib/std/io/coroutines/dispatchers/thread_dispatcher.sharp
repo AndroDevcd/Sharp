@@ -33,6 +33,7 @@ class thread_dispatcher : coroutine_dispatcher {
     /** 1 when this dispatcher created the thread and may end it */
     private owned : long = 0;
     private closed : long = 0;
+    private pooled : bool = true;
 
     /** Coroutines run on `target`, a thread that exists already. close() will not stop it. */
     thread_dispatcher(target: thread) {
@@ -53,6 +54,24 @@ class thread_dispatcher : coroutine_dispatcher {
     /** the thread the coroutines run on */
     def get_thread() : thread {
         return target!!;
+    }
+
+    /** reuse fibers for the coroutines of this dispatcher (on by default; see pooling) */
+    def set_pooled(on: bool) { pooled = on; }
+
+    def is_pooled() : bool { return pooled; }
+
+    /**
+     * The fiber pool of the thread (one per thread, shared by every dispatcher of that thread: run_blocking
+     * makes a new dispatcher each time); null when pooling is off for this dispatcher.
+     */
+    def fiber_pool_or_null() : fiber_pool? {
+        if(!pooled || target == null) { return null; }
+        t := target!!;
+        held := t.coroutine_pool();
+        if(held != null) { return held as fiber_pool; }
+        made := new fiber_pool(t, 1, false, null);
+        return t.keep_coroutine_pool(made) as fiber_pool;
     }
 
     override def select_thread() : thread? {

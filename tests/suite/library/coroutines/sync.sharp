@@ -305,8 +305,8 @@ tests "suite.library.coroutines.sync" {
                 launch({ -> queue_up("b"); });
                 launch({ -> queue_up("c"); });
                 launch({ -> queue_up("d"); });
-                yield();
-                yield();
+                // (the pool runs two at a time: the next two start when the first two wait, so give them the time they need)
+                for(tries : long = 0; tries < 2000 && guard.waiting_count() < 4; tries++) { yield(); }
                 waiting = guard.waiting_count();
                 guard.release();
             });

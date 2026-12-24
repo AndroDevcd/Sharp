@@ -138,6 +138,7 @@ void op_fiber_bind(Int interrupt);
 void op_fiber_bound_count(Int interrupt);
 void op_fiber_state(Int interrupt);
 void op_fiber_current(Int interrupt);
+void op_fiber_pool(Int interrupt);
 
 // files.cpp - files, directories and paths
 void op_abs_path(Int interrupt);

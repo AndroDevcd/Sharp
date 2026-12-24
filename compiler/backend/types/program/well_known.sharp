@@ -17,7 +17,7 @@ import (
  *      x := 5;             x is a std#int_ref       (the "boxes": classes that hold one number)
  *      enum color { }      inherits from std#_enum_; every class from std#_object_
  *      throw e;            e must be a std#throwable
- *      foreach(x in xs)    xs may be anything that is a std#loopable
+ *      foreach(x in xs)    xs may be anything that is a std#indexed or a std#loopable
  *      { "a" : 1 }         is a std#dictionary of std#pair
  *      { -> ... }          is a platform.kernel#function_value
  *
@@ -42,6 +42,7 @@ class well_known_classes {
     string_class : sharp_class?;        // std#string
     throwable_class : sharp_class?;     // std#throwable   what can be thrown and caught
     loopable_class : sharp_class?;      // std#loopable<t> what foreach can walk (a blueprint)
+    indexed_class : sharp_class?;       // std#indexed<t>  what foreach walks by position, before loopable (a blueprint)
     pair_class : sharp_class?;          // std#pair<A, B>  one entry of a dictionary literal (a blueprint)
     dictionary_class : sharp_class?;    // std#dictionary<k, v>  (a blueprint)
     function_value_class : sharp_class?;    // platform.kernel#function_value
@@ -109,6 +110,7 @@ def find_well_known_classes(prog: sharp_program, problems: list<diagnostic>) : w
     known.string_class = library_class(prog, library, "string", problems);
     known.throwable_class = library_class(prog, library, "throwable", problems);
     known.loopable_class = library_class(prog, library, "loopable", problems);
+    known.indexed_class = library_class(prog, library, "indexed", problems);
     known.pair_class = library_class(prog, library, "pair", problems);
     known.dictionary_class = library_class(prog, library, "dictionary", problems);
 

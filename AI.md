@@ -1685,7 +1685,7 @@ Not like Kotlin: `when` is a STATEMENT, not an expression (`y := when(x) { ... }
 | C `for` | `for(i := 0; i < n; i++) { }`; any part may be empty: `for(;;) { }` |
 | `while` | `while(cond) { }` |
 | `do` | `do { } while(cond);` |
-| `foreach` | `foreach(x in things) { }` over an array, a `list`, a `string` (its chars), a `range`, a dictionary (`foreach(e in d)` gives pairs: `e.first`, `e.second`; `d.keys()`, `d.values()`) or any class that is `loopable` |
+| `foreach` | `foreach(x in things) { }` over an array, a `list`, a `string` (its chars), a `range`, a dictionary (`foreach(e in d)` gives pairs: `e.first`, `e.second`; `d.keys()`, `d.values()`) or any class that is `loopable`, or `indexed<t>` (walked by position, with its `size()` and `[i]`; a class that is both is walked by position) |
 | leave / skip | `break;` leaves the innermost loop, `continue;` goes to its next round (also from inside a `when` or `with`) |
 
 There is no `for(x in items)` (Python / Kotlin), no `0..10` range syntax and no loop labels. Ranges are objects of `std.util` (import it): `new range(1, 4)` is 1 2 3 4 (the end is INCLUDED), `range.until(0, 4)` is 0 1 2 3, `new range(10, 1, -3)` counts down by a step; `double_range` is the same for decimals; `range.down_to(a, b)`, `.reversed()`, `.stepped(n)`, `.contains(v)` and `.size()` exist. A `for` variable belongs to the loop and the name can be used again in the next loop.

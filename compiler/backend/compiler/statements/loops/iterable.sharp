@@ -13,7 +13,8 @@ import (
     backend.compiler.names,
     backend.compiler.conversions,
     backend.compiler.overloads,
-    backend.compiler.expressions.calls
+    backend.compiler.expressions.calls,
+    backend.compiler.expressions.arithmetic
 )
 
 /**
@@ -23,6 +24,12 @@ import (
  *      foreach(c in "text")        a text literal is an array of characters
  *      foreach(s in names)         names : list<string>        an object whose class is `loopable<t>`:
  *      foreach(c in name)          name : string                 the array its get_elements() gives
+ *      foreach(v in verts)         verts : vertex_pack           an object whose class is `indexed<t>`:
+ *                                                                  its size(), then its [i] for each i - no array
+ *
+ * An `indexed<t>` object is walked by position (analyse_foreach, loops.sharp of the finalizer): size() is read once,
+ * then `[i]` for i = 0 .. size() - 1. A class that is `indexed<t>` AND `loopable<t>` is always walked by position;
+ * W1057 (off unless -wextra) says so at the loop.
  *
  * `std#loopable<t>` is the library's promise "I can hand over my items as
  * an array": one function, `get_elements() : t[]?`. A class is loopable
@@ -54,7 +61,7 @@ def collection_as_array(context: analysis_context, collection: bound_expression,
     if(type.kind == RT_CLASS) {
         made : sharp_class = type.class_of!!;
         loopable := context.session.known.loopable_class;
-        if(loopable != null && is_loopable_class(context.prog, made, loopable!!, 0)) {
+        if(loopable != null && is_instance_of(context.prog, made, loopable!!, 0)) {
             return elements_call(context, collection, made, node);
         }
     }
@@ -64,14 +71,37 @@ def collection_as_array(context: analysis_context, collection: bound_expression,
     return failed;
 }
 
-/** is `declared` an instance of `loopable`, or does it inherit or implement one (through any base class or interface)? */
-def is_loopable_class(prog: sharp_program, declared: sharp_class, loopable: sharp_class, depth: long) : long {
+/**
+ * Is `collection` an object whose class is `indexed<t>`? Such an object is walked by position (analyse_foreach), whether
+ * or not its class is `loopable<t>` as well. W1057 (off unless -wextra) says so when it is both.
+ */
+def is_indexed_object(context: analysis_context, collection: bound_expression, node: long) : bool {
+    type : resolved_type = collection.type;
+    indexed := context.session.known.indexed_class;
+    if(type.kind != RT_CLASS || type.is_array == 1 || indexed == null) { return false; }
+    made : sharp_class = type.class_of!!;
+    if(is_instance_of(context.prog, made, indexed!!, 0) == 0) { return false; }
+
+    loopable := context.session.known.loopable_class;
+    // (always reported here: the body analysis runs before the options are known to the session - warning_options.sharp leaves it out unless -wextra)
+    if(loopable != null && is_instance_of(context.prog, made, loopable!!, 0)) {
+        d := problem_over(context, "W1057", "`" + made.qualified_name() + "` is both `indexed` and `loopable`: `foreach` walks it by position", node);
+        d.with_label("walked with size() and [i], not with get_elements()");
+        d.with_note("when a class is `indexed<t>`, `foreach` always uses it, and never calls the `get_elements()` of the same class");
+        d.with_help("this is meant when `[i]` is the cheap way to walk the class; otherwise leave `indexed` out of its bases");
+        report(context, d);
+    }
+    return true;
+}
+
+/** is `declared` an instance of `wanted` (`loopable`, `indexed`), or does it inherit or implement one (through any base class or interface)? */
+def is_instance_of(prog: sharp_program, declared: sharp_class, loopable: sharp_class, depth: long) : long {
     current : sharp_class? = declared;
     for(level : long = depth; current != null && level < 64; level++) {
         if(current == loopable || current!!.blueprint == loopable) { return 1; }
         resolve_bases(prog, current!!);
         for(i : long = 0; i < current!!.interfaces.size(); i++) {
-            if(is_loopable_class(prog, current!!.interfaces.at(i), loopable, level + 1)) { return 1; }
+            if(is_instance_of(prog, current!!.interfaces.at(i), loopable, level + 1)) { return 1; }
         }
         if(current!!.is_interface()) { return 0; }      // an interface ends where its own interfaces end (inheritance.sharp: not at _object_)
         current = current!!.base_class;
@@ -151,7 +181,7 @@ def add_walkable_parts(context: analysis_context, d: diagnostic, made: sharp_cla
         result : resolved_type = function.result_type!!;
         walkable : long = result.is_array == 1;
         if(!walkable && result.kind == RT_CLASS && loopable != null) {
-            walkable = is_loopable_class(context.prog, result.class_of!!, loopable!!, 0);
+            walkable = is_instance_of(context.prog, result.class_of!!, loopable!!, 0);
         }
         if(walkable && names.size() < 4) { names.add(function.name); }
     }

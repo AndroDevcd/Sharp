@@ -1,0 +1,821 @@
+mod std.io.coroutines;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.system,
+    platform.kernel
+)
+
+/**
+ * POOLING: coroutines run on fibers that are kept alive and reused, instead of a new fiber for each one.
+ *
+ * Nothing changes in the code that uses coroutines: launch, deferred, await, join, cancel, scopes and
+ * exceptions behave as before. Only the fiber under a coroutine changes: it may have run other coroutines
+ * before, and it may run more after.
+ *
+ *     launch({ -> handle(request); });            // pooled, nothing to write
+ *
+ *     pooling.off();                              // every coroutine started from now on gets a new fiber again
+ *     pooling.on();
+ *     pooling.configure(new pool_settings() { running = 8; idle_ms = 5000; });
+ *     dispatchers.shared_pool().set_pooled(false);      // only this dispatcher
+ *     pooling.on_reuse({ -> my_request_state = null; }); // the program's own `localized` variables
+ *
+ * WHY. Making, starting and ending a fiber costs about 1.4 microseconds and a few KB, and a burst of
+ * coroutines holds a fiber for every one of them at once. Measured on 2M small tasks (Sharp 0.8.5): 4.4x
+ * faster, 7x less memory, and a task waits about 1 microsecond to start instead of milliseconds.
+ *
+ * HOW. Each pooled dispatcher (the default pool, and the thread of run_blocking / single_thread) has a
+ * fiber_pool. launch() puts the coroutine in the pool's queue. A worker fiber takes coroutines from the
+ * queue and runs each with the same code a new fiber would run (job.run), so the coroutine's result,
+ * exception and cancellation are handled exactly as before. With the queue empty a worker parks; a parked
+ * worker that gets nothing for `idle_ms` ends.
+ *
+ * How many run at once. At most `running` coroutines of a pool run at the same time; the others wait in
+ * the queue, in the order they were started. A coroutine that WAITS (delay, join, await, a channel, a
+ * mutex, a semaphore: everything that goes through await_waiter) does not count while it waits, so a
+ * waiting coroutine never holds up the queue. A coroutine that blocks its thread some other way
+ * (thread.sleep, a long loop, a blocking call into C, a yield() loop that waits for a coroutine still in
+ * the queue) is caught by the watchdog: when the queue has not moved for `stall_ms`, as many workers as
+ * are running now are added (they double: 8, 16, 32 ...), up to `extra` more than `running`.
+ *
+ * What is reset between two coroutines on one fiber:
+ *   - the current job and the scope marks (this library)
+ *   - the per-fiber state of std.log (request id, attributes, access log start), std.trace (current
+ *     span) and std.metrics (open request timings), and every hook given to on_reuse()
+ *   - on the threads of a pool dispatcher: the CPUs the thread may run on (cpus.pin_thread) and its
+ *     priority (thread.set_priority), when the coroutine changed them. They go back to what the
+ *     dispatcher was set up with (set_cpus) or what the program had.
+ * Not reset: a program's own `localized` variables unless it gives on_reuse() a hook for them, and
+ * locks the coroutine still holds (a coroutine that ends inside lock { } is not possible: the block
+ * always releases).
+ *
+ * Kotlin comparison: kotlinx.coroutines never makes a thread per coroutine; a coroutine is an object
+ * resumed on a shared pool. Go reuses goroutine stacks the same way (a free list per processor).
+ */
+class pooling {
+    private static guard : object = new _object_();
+    private static enabled : bool = true;
+    private static current : pool_settings = new pool_settings();
+
+    /** pooling for every coroutine started from now on (it is on by default) */
+    static def on() { enabled = true; }
+
+    /** every coroutine started from now on gets a new fiber of its own, as before pooling existed */
+    static def off() { enabled = false; }
+
+    static def is_on() : bool { return enabled; }
+
+    /** the settings in use (a copy: change it and give it to configure()) */
+    static def settings() : pool_settings {
+        lock(guard) { return current.copy(); }
+        return current.copy();
+    }
+
+    /**
+     * New settings for every pool, taken by each pool the next time it starts or parks a worker.
+     * @throws illegal_argument_exception for a value that cannot work (see pool_settings)
+     */
+    static def configure(settings: pool_settings) {
+        settings.check();
+        lock(guard) { current = settings.copy(); }
+    }
+
+    /** back to the measured defaults */
+    static def reset() {
+        lock(guard) { current = new pool_settings(); enabled = true; }
+    }
+
+    /**
+     * Run `hook` on a fiber each time it has finished a coroutine and before it runs the next one:
+     * set the program's own `localized` variables back to what a new fiber has (null, 0, false).
+     * A hook that throws is reported (coroutine_exceptions) and the fiber is not reused.
+     */
+    static def on_reuse(hook: ()()) { fiber_reuse.add(hook); }
+
+    /** counts over the life of the program, for all pools together */
+    static def stats() : pool_stats { return pool_stats.snapshot(); }
+
+    static def get_settings_unlocked() : pool_settings { return current; }
+}
+
+/**
+ * The settings of pooling. The defaults are the best ones measured (2M small tasks, bursts with gaps,
+ * one task at a time, tasks that wait, CPU-heavy tasks; Sharp 0.8.5 on an i7-12800H, 4 pool threads).
+ */
+class pool_settings {
+    /**
+     * Coroutines of one pool running at once; 0: two for each thread of the dispatcher. One per thread
+     * leaves a thread idle whenever two workers land on the same one (CPU-heavy work ran 25% slower);
+     * two per thread matched no pooling on CPU-heavy work and kept bursts 2x faster.
+     */
+    running : long = 0;
+    /** parked workers a pool keeps; more than this end as soon as they run out of work */
+    keep_idle : long = 16;
+    /** how long a parked worker waits for work before it ends, in milliseconds */
+    idle_ms : double = 1000;
+    /** how long the queue may stand still before the watchdog adds workers, in milliseconds */
+    stall_ms : double = 50;
+    /** workers the watchdog may add above `running` */
+    extra : long = 256;
+    /**
+     * task.run's elastic limit: how many jobs each running worker must have taken in the last 2 ms for the tasks to count as
+     * SMALL, and the pool to stay at 2 at once (more only fight over the queue). A worker that took fewer means longer tasks, and
+     * the limit goes up by one. 16 is tasks of about 125 us and more. Measured (8 threads): with 8 - tasks of 250 us and more - a
+     * program of 190 us tasks ran 2 at once, 2.9x slower than at 16 and above; 16 to 32 cost the tiny-task programs (2M tasks that
+     * yield, 40 bursts, 1M spawns) nothing, 64 made the 2M burst 25% slower.
+     */
+    elastic_jobs : long = 16;
+
+    def copy() : pool_settings {
+        c := new pool_settings();
+        c.running = running;
+        c.keep_idle = keep_idle;
+        c.idle_ms = idle_ms;
+        c.stall_ms = stall_ms;
+        c.extra = extra;
+        c.elastic_jobs = elastic_jobs;
+        return c;
+    }
+
+    def check() {
+        if(running < 0) { throw new illegal_argument_exception("pool_settings.running is " + running + ": 0 (one per thread) or more"); }
+        if(keep_idle < 0) { throw new illegal_argument_exception("pool_settings.keep_idle is " + keep_idle + ": 0 or more"); }
+        if(idle_ms < 0) { throw new illegal_argument_exception("pool_settings.idle_ms is " + idle_ms + ": 0 or more"); }
+        if(stall_ms < 1) { throw new illegal_argument_exception("pool_settings.stall_ms is " + stall_ms + ": 1 or more"); }
+        if(extra < 0) { throw new illegal_argument_exception("pool_settings.extra is " + extra + ": 0 or more"); }
+        if(elastic_jobs < 1) { throw new illegal_argument_exception("pool_settings.elastic_jobs is " + elastic_jobs + ": 1 or more"); }
+    }
+}
+
+/** what pooling did, over the life of the program */
+class pool_stats {
+    // rare events only: a count bumped for every coroutine would be one more shared cache line per task
+    private static counts : atomic_int[] = new atomic_int[] { new atomic_int(), new atomic_int(), new atomic_int(), new atomic_int() };
+    private static guard : object = new _object_();
+    private static pools : list<fiber_pool> = new list<fiber_pool>();
+
+    /** coroutines run on a pooled fiber */
+    tasks : long = 0;
+    /** worker fibers made */
+    workers : long = 0;
+    /** workers added (or woken above `running`) by the watchdog */
+    stalls : long = 0;
+    /** workers retired after something went wrong between two coroutines */
+    retired : long = 0;
+    /** threads whose CPUs or priority were put back after a coroutine changed them */
+    restored : long = 0;
+
+    static def snapshot() : pool_stats {
+        s := new pool_stats();
+        lock(guard) { for(i : long = 0; i < pools.size(); i++) { s.tasks += pools.at(i).tasks_taken(); } }
+        s.workers = counts[0].read();
+        s.stalls = counts[1].read();
+        s.retired = counts[2].read();
+        s.restored = counts[3].read();
+        return s;
+    }
+
+    static def count(which: long) { counts[which].increment(); }
+
+    static def register(p: fiber_pool) { lock(guard) { pools.add(p); } }
+}
+
+/** the pool worker this fiber is, or null (every other fiber); read by the waits of a task (no job) */
+localized pool_worker : fiber_pool?;
+
+/**
+ * The queue and the workers of one dispatcher (or of one thread, for run_blocking and single_thread).
+ * The worker loop itself is job.pooled_entry: a pooled coroutine then sits as deep in its fiber's stack
+ * as one on a new fiber (fiber_main, entry, run, body), so its stack grows no sooner.
+ *
+ * THE QUEUE is a list under `guard`, with `head` the next to take. One lock for the queue and the workers was
+ * measured against a two-lock queue (one lock for each end, Michael and Scott) and against a spinning worker
+ * (Go's scheduler): both were slower here (2M small coroutines: 2.1 s with one lock, 3.4 s with two, 7 s with a
+ * spinner), because with taking made cheaper the workers ran out of work after nearly every job and had to be
+ * parked and woken for the next. `puts` and `takes` count what went in and out (written under `guard`);
+ * `puts - takes` is how many are queued, read without the lock as a hint.
+ *
+ * `guard` guards the queue and the workers: `live`, `parked`, `parked_count`, `watching`, the grower's fields.
+ * No user code runs and nothing throws while it is held.
+ *
+ * WAITS. A coroutine that starts waiting counts itself on `waiting` in job.set_waiter, where the atomic add
+ * takes the place of the full fence set_waiter makes anyway (no extra cost), and only then looks at the queue.
+ * It gives the count back lazily: when its wait ends with work queued (the only time an exact count matters),
+ * or when its coroutine ends. Until then the pool may think one more worker waits than really does, which can
+ * only let it start a worker too many for a while, never hold one back.
+ *
+ * NOBODY MISSES A JOB. submit() adds the job, makes a full fence, then reads `parked_count` and `waiting`; a
+ * worker that is about to park adds itself to `parked`, makes a full fence, then looks at the queue once more
+ * (and does not park if it finds a job). Each side writes before it reads, with a fence between, so at least
+ * one sees the other. The watchdog is behind all of it.
+ */
+class fiber_pool {
+    private guard : object = new _object_();
+    /** null: workers are unbound fibers (any thread of the pool runs them); else the thread they belong to */
+    private target : thread?;
+    /** coroutines (or tasks) running at once for this pool; 0: pool_settings.running decides */
+    private running_cap : long = 0;
+    /** ELASTIC (task.run's pool): the cap starts at `base_cap` and grows up to `elastic_max` while work is queued
+     *  and the tasks turn out to be long; back to `base_cap` when the queue is empty. 0: off */
+    private elastic_max : long = 0;
+    private base_cap : long = 0;
+    /** threads of the dispatcher (the default for `running`) */
+    private threads : long;
+    /** 1: the threads are the dispatcher's own (restore their CPUs and priority after a coroutine) */
+    private shared_threads : long;
+    /** the CPUs the dispatcher's threads were set up with (null: the program's) */
+    private cpu_numbers : list<long>?;
+
+    // ---- the queue (guard) ---------------------------------------------------------------------
+    /** jobs (launch, deferred) and tasks (task.run) in the order they came */
+    private queue : list<object> = new list<object>();
+    private head : long = 0;
+    /** jobs added so far */
+    puts : long = 0;
+    /** jobs taken so far; the watchdog compares it with what it saw last time */
+    takes : long = 0;
+    /** 1 when a coroutine of this pool called yield() since the watchdog last looked (a hint: set by yield(), cleared by the watchdog) */
+    yielded : long = 0;
+
+    // ---- the workers (guard) -------------------------------------------------------------------
+    private parked : list<waiter> = new list<waiter>();
+    /** parked.size(), a field so submit() can read it without the lock */
+    private parked_count : long = 0;
+    /** workers alive: running a coroutine, about to park, or parked */
+    private live : long = 0;
+    private watching : long = 0;
+
+    /** workers whose coroutine is waiting (await_waiter, await_final) */
+    private waiting : atomic_int = new atomic_int();
+    private fence : atomic_int = new atomic_int();
+    /** waits that found work queued since the grower last looked (atomic: the add is the waiting side's fence) */
+    private asks : atomic_int = new atomic_int();
+    private grower_sleep : waiter? = null;
+    private grower_alive : long = 0;
+
+    fiber_pool(target: thread?, threads: long, shared_threads: bool, cpu_numbers: list<long>?) {
+        self->target = target;
+        self->threads = threads < 1 ? 1 : threads;
+        self->shared_threads = shared_threads ? 1 : 0;
+        self->cpu_numbers = cpu_numbers;
+        pool_stats.register(self);
+    }
+
+    def tasks_taken() : long { return takes; }
+
+    /** jobs in the queue now (a hint: read without a lock) */
+    def queued() : long { return puts - takes; }
+
+    private def limit(s: pool_settings) : long {
+        if(running_cap > 0) { return running_cap; }
+        return s.running > 0 ? s.running : threads * 2;
+    }
+
+    /** this pool's own limit, whatever pool_settings.running says (task.run's pool: 2); 0: the settings decide */
+    def set_running_cap(n: long) {
+        lock(guard) { running_cap = n; base_cap = n; elastic_max = 0; }
+    }
+
+    /** an elastic limit: `start` running at once, growing up to `most` for long tasks (see ELASTIC) */
+    def set_elastic(start: long, most: long) {
+        lock(guard) { running_cap = start; base_cap = start; elastic_max = most > start ? most : 0; }
+    }
+
+    /** the number of the dispatcher's threads */
+    def thread_count() : long { return threads; }
+
+    /** workers running a coroutine right now: alive, not waiting, not parked */
+    private def running_now() : long {
+        return live - waiting.read() - parked_count;
+    }
+
+    /** start `j` on a pooled fiber: now, or as soon as a worker is free */
+    def submit(j: job) { enqueue(j); }
+
+    /** run `t` on a pooled fiber (task.run): no job, no handle */
+    def submit_task(t: pool_task) { enqueue(t); }
+
+    private def enqueue(j: object) {
+        s := pooling.get_settings_unlocked();
+        woken : waiter? = null;
+        grow := false;
+        watch := false;
+        lock(guard) {
+            was_empty := puts == takes;
+            queue.add(j);
+            puts++;
+            // room: fewer than `running` workers run (alive and not parked is an upper bound; a parked worker is
+            // woken before a new one is made, but only when there is room: parked workers never break the limit)
+            room := live - parked_count < limit(s);
+            if(!room) {
+                // alive is not running: workers whose coroutine waits do not count. One atomic read; when the queue
+                // was empty, after a full fence (see NOBODY MISSES A JOB: only then can a job go unseen). Without
+                // this, a pool whose every worker waits grew only through the grower, in steps.
+                if(was_empty) { fence.add(0); }
+                room = running_now() < limit(s);
+            }
+            // (with no room, the job is seen anyway: a busy worker takes it when done, a worker that starts waiting
+            // asks the grower, and the watchdog is behind both)
+            if(room) {
+                woken = wake_parked();
+                if(woken == null) {
+                    live++;
+                    grow = true;
+                }
+            } else if(watching == 0) {
+                watching = 1;
+                watch = true;
+            }
+        }
+        if(woken != null) { woken!!.unpark(); }
+        if(grow) { start_worker(); }
+        if(watch) { start_watchdog(); }
+    }
+
+    /** take a parked worker and claim it (hold `guard`, unpark() it after); null when none is left */
+    private def wake_parked() : waiter? {
+        while(parked.size() > 0) {
+            w := parked.at(parked.size() - 1);
+            parked.remove_at(parked.size() - 1);
+            parked_count--;
+            if(w.resume(waiter.RESUMED)) { return w; }       // false: it ran out of time and is leaving
+        }
+        return null;
+    }
+
+    private def start_worker() {
+        pool_stats.count(0);
+        args := new object[1];
+        args[0] = self;
+        made : fiber? = null;
+        if(target == null) {
+            made = new fiber("coroutine", job.pooled_entry);
+        } else {
+            made = new fiber("coroutine", target!!, job.pooled_entry);
+        }
+        made!!.start(args);
+    }
+
+    /** the next job or task from the queue, or null when it is empty */
+    private def take() : object? {
+        found : object? = null;
+        lock(guard) {
+            if(head < queue.size()) {
+                found = queue.at(head);
+                head++;
+                takes++;
+                if(head == queue.size()) { queue.clear(); head = 0; }
+                else if(head >= 4096 && head * 2 >= queue.size()) { compact(); }
+            }
+        }
+        return found;
+    }
+
+    /** the queue drops the part already taken (a long burst would otherwise keep it all) */
+    private def compact() {
+        rest := new list<object>();
+        for(i : long = head; i < queue.size(); i++) { rest.add(queue.at(i)); }
+        queue = rest;
+        head = 0;
+    }
+
+    /**
+     * The next coroutine for the worker that calls this: from the queue, or after parking for one.
+     * null: the worker ends (it was idle for idle_ms, or enough workers are parked already).
+     */
+    def next_job() : object? {
+        while(true) {
+            got := take();
+            if(got != null) { return got; }
+
+            // (no looking again before parking: 4 to 256 looks with a fiber yield between were measured and were
+            // never faster - the cost is the queue's lock, not the parking)
+            s := pooling.get_settings_unlocked();
+
+            ending := false;
+            lock(guard) {
+                if(parked_count >= s.keep_idle || s.idle_ms <= 0) {
+                    live--;                              // enough workers parked already: end
+                    ending = true;
+                }
+            }
+            if(ending) {
+                if(puts == takes) { return null; }
+                // a job came in as it decided to end: stay
+                lock(guard) { live++; }
+                continue;
+            }
+
+            // a waiter is made only by a worker that really parks
+            w := new waiter(guard);
+            lock(guard) {
+                parked.add(w);
+                parked_count++;
+            }
+            fence.add(0);                                // see NOBODY MISSES A JOB
+            if(puts != takes) {
+                stay := false;
+                lock(guard) {
+                    if(w.resume(waiter.RESUMED)) {       // claim itself back, unless a submit already did
+                        remove_parked(w);
+                        stay = true;
+                    }
+                }
+                if(stay) { continue; }
+            }
+            w.park_for(s.idle_ms);
+            if(w.state != waiter.RESUMED) {
+                lock(guard) {
+                    remove_parked(w);
+                    live--;
+                }
+                if(puts == takes) { return null; }      // nobody gave it work in time: end
+                lock(guard) { live++; }                  // (a job came in as it timed out: stay)
+            }
+        }
+        return null;
+    }
+
+    /** (hold `guard`) */
+    private def remove_parked(w: waiter) {
+        for(i : long = 0; i < parked.size(); i++) {
+            if(parked.at(i) == w) { parked.remove_at(i); parked_count--; return; }
+        }
+    }
+
+    /**
+     * A coroutine ended on this worker (`clean`: the library itself did not fail while running it). Make the
+     * fiber clean for the next one.
+     * @return false when the fiber must not be reused: it then counts itself out and, if work is queued,
+     *         starts a worker in its place
+     */
+    def job_done(j: job?, clean: bool) : bool {
+        if(j != null) { uncount(j!!); }
+        ok := clean;
+        try {
+            reset_fiber();
+        } catch(t: throwable) {
+            ok = false;
+            coroutine_exceptions.report(j != null ? j!! : task.failures(), t);
+        }
+        if(ok) { return true; }
+
+        pool_stats.count(2);
+        replace := false;
+        lock(guard) {
+            live--;
+            if(puts != takes) { live++; replace = true; }
+        }
+        if(replace) { start_worker(); }
+        return false;
+    }
+
+    /** what a coroutine may have left on this fiber or its thread */
+    private def reset_fiber() {
+        set_current_job(null);
+        scope_marks = 0;
+        fiber_reuse.run_all();
+        if(shared_threads != 0) {
+            here := thread.current();
+            if(here.take_task_changes()) {
+                pool_stats.count(3);
+                cpus.reset_thread(cpu_numbers);
+                here.set_priority(thread_priority.norm_priority);
+                here.take_task_changes();                // (putting them back counted as a change)
+            }
+        }
+    }
+
+    // ---- waits (job.set_waiter, await_waiter, job.await_final) --------------------------------------
+
+    /** count this worker as waiting (job.set_waiter: the add is set_waiter's fence) */
+    def count_wait() { waiting.increment(); }
+
+    /** a task (no job) starts waiting: counted for the length of this one wait */
+    def task_wait_begins() {
+        waiting.increment();
+        if(puts != takes) { wait_begins(); }
+    }
+
+    def task_wait_ends() { waiting.decrement(); }
+
+    /**
+     * The coroutine on this worker is about to sleep with work queued (the caller looked at puts and takes, so
+     * a wait with nothing queued never calls this). It only asks: the grower decides and makes any fiber on its
+     * own shallow stack, not on this coroutine's deep one, which would keep the grown stack for its whole wait.
+     * A grower that is awake sees the ask within a quarter millisecond; one that is asleep is woken.
+     */
+    def wait_begins() {
+        asks.increment();                                // (the add orders it before the look at the grower)
+        if(grower_sleep == null && grower_alive != 0) { return; }
+        grower : waiter? = null;
+        start_grower := false;
+        lock(guard) {
+            if(grower_sleep != null) {
+                if(grower_sleep!!.resume(waiter.RESUMED)) { grower = grower_sleep; }
+                grower_sleep = null;
+            } else if(grower_alive == 0) {
+                grower_alive = 1;
+                start_grower = true;
+            }
+        }
+        if(grower != null) { grower!!.unpark(); }
+        if(start_grower) { start_grower_fiber(); }
+    }
+
+    /** the wait of `j` is over with work queued: give the count back now (see WAITS) */
+    def give_back(j: job) {
+        if(j.pool_counted != 0) {
+            j.pool_counted = 0;
+            waiting.decrement();
+        }
+    }
+
+    /** `j` ended on this worker: give back a count it still holds */
+    def uncount(j: job) {
+        if(j.pool_counted != 0) {
+            j.pool_counted = 0;
+            waiting.decrement();
+        }
+    }
+
+    // ---- the grower: wakes or makes the workers that waits ask for -----------------------------
+
+    private def start_grower_fiber() {
+        args := new object[1];
+        args[0] = self;
+        made : fiber? = null;
+        if(target == null) {
+            made = new fiber("coroutine-pool-grower", fiber_pool.grower_entry);
+        } else {
+            made = new fiber("coroutine-pool-grower", target!!, fiber_pool.grower_entry);
+        }
+        made!!.start(args);
+    }
+
+    static def grower_entry(args: object[]) : int {
+        (args[0] as fiber_pool).grow_loop();
+        return 0;
+    }
+
+    /**
+     * Wake or make the workers that waits asked for. Awake while there is work to look at, looking every quarter
+     * millisecond; after 20 looks with nothing to do it parks (a wait_begins wakes it) and ends after idle_ms.
+     */
+    private def grow_loop() {
+        quiet : long = 0;
+        while(true) {
+            s := pooling.get_settings_unlocked();
+            make : long = 0;
+            woken := new list<waiter>();
+            asked : long = asks.read();
+            if(asked > 0) { asks.add(0 - asked); }
+            if(asked > 0 && puts != takes) {
+                lock(guard) {
+                    // as many workers as there are queued jobs, up to the free places
+                    want : long = puts - takes;
+                    free : long = limit(s) - running_now();
+                    if(want > free) { want = free; }
+                    while(want > 0) {
+                        p := wake_parked();
+                        if(p != null) { woken.add(p!!); } else { live++; make++; }
+                        want--;
+                    }
+                }
+            }
+            for(i : long = 0; i < woken.size(); i++) { woken.at(i).unpark(); }
+            for(i : long = 0; i < make; i++) { start_worker(); }
+
+            if(asked > 0) {
+                // it made or woke workers: look again at once (they start waiting in turn and ask again); a
+                // quarter-millisecond sleep here made a pool whose every worker waits grow in small steps
+                quiet = 0;
+                waiter.yield_fiber();
+                continue;
+            }
+            quiet++;
+            if(quiet < 20) {
+                waiter.sleep_raw(0.25);
+                continue;
+            }
+            // nothing for a while: park until a wait asks again (or end after idle_ms)
+            w := new waiter(guard);
+            parked_now := false;
+            lock(guard) {
+                if(asks.read() == 0) { grower_sleep = w; parked_now = true; }
+            }
+            if(!parked_now) { quiet = 0; continue; }
+            w.park_for(s.idle_ms > 0 ? s.idle_ms : 1000);
+            quiet = 0;
+            if(w.state != waiter.RESUMED) {
+                leave := false;
+                lock(guard) {
+                    if(grower_sleep == w) { grower_sleep = null; }
+                    if(asks.read() == 0) { grower_alive = 0; leave = true; }
+                }
+                if(leave) { return; }
+            }
+        }
+    }
+
+    // ---- the watchdog ---------------------------------------------------------------------------
+
+    private def start_watchdog() {
+        args := new object[1];
+        args[0] = self;
+        made : fiber? = null;
+        if(target == null) {
+            made = new fiber("coroutine-pool-watchdog", fiber_pool.watchdog_entry);
+        } else {
+            made = new fiber("coroutine-pool-watchdog", target!!, fiber_pool.watchdog_entry);
+        }
+        made!!.start(args);
+    }
+
+    static def watchdog_entry(args: object[]) : int {
+        (args[0] as fiber_pool).watch();
+        return 0;
+    }
+
+    /**
+     * While coroutines are queued: wake or add workers when the queue stands still (up to `extra` above `running`).
+     * Ends as soon as the queue is empty. A plain fiber, not pooled: it must run even when every worker is stuck.
+     * It looks every 2 ms, and a stall is one of two kinds:
+     *
+     * SPINNING. A coroutine called yield() since the last look and no coroutine was taken from the queue in the 2 ms:
+     * the running coroutines are waiting for something by polling (a count that queued coroutines have to raise). yield()
+     * is "let the others that are ready run", and a coroutine still in the queue is ready: it gets a worker at once.
+     * A burst whose coroutines yield is not spinning: it takes coroutines all the time.
+     *
+     * BLOCKED. No coroutine was taken for stall_ms (a coroutine blocks its thread without a library wait: thread.sleep,
+     * a call into C, a long loop).
+     *
+     * DOUBLING. Either adds as many workers as are running now (never more than are queued, or than `extra` allows).
+     * One more for each stall made 64 coroutines that wait for each other with yield() take 5.7 s and 256 take 25 s
+     * (50 ms for each one still queued); doubling every 50 ms took 0.3 s and 0.5 s; doubling every 2 ms a few milliseconds.
+     *
+     * ELASTIC pools: with work queued, when the running workers took fewer than 8 jobs each since the last look (each
+     * job takes a quarter of a millisecond or more), the cap goes up by one and a worker is woken or added. Small tasks
+     * never trigger it (a worker takes thousands in 2 ms); long ones reach the most within a few looks. The cap goes
+     * back to the start when the queue is empty.
+     */
+    private def watch() {
+        seen : long = 0 - 1;
+        seen_tick : long = takes;
+        last : long = takes;
+        ticks : long = 0;
+        while(true) {
+            s := pooling.get_settings_unlocked();
+            tick : double = s.stall_ms > 2 ? 2 : s.stall_ms;
+            waiter.sleep_raw(tick);
+            ticks++;
+            stall_look := ticks * tick >= s.stall_ms;
+            grow := false;
+            woken : waiter? = null;
+            stalled := false;
+            done := false;
+            more_woken := new list<waiter>();
+            to_make : long = 0;
+            lock(guard) {
+                if(puts == takes) {
+                    watching = 0;
+                    if(elastic_max > 0) { running_cap = base_cap; }
+                    done = true;
+                } else {
+                    busy : long = running_now();
+                    if(elastic_max > 0 && running_cap < elastic_max && busy > 0 && takes - last < busy * s.elastic_jobs) {
+                        running_cap++;                   // long tasks: one more may run at once
+                    }
+                    last = takes;
+                    spinning := yielded != 0 && takes == seen_tick;
+                    yielded = 0;
+                    seen_tick = takes;
+                    if(running_now() < limit(s)) {
+                        woken = wake_parked();
+                        if(woken == null) { live++; grow = true; }
+                    } else if(spinning || stall_look) {
+                        room_left : long = limit(s) + s.extra - running_now();
+                        if((spinning || takes == seen) && room_left > 0) {
+                            want : long = running_now();
+                            if(want < 1) { want = 1; }
+                            if(want > room_left) { want = room_left; }
+                            if(want > puts - takes) { want = puts - takes; }
+                            for(k : long = 0; k < want; k++) {
+                                p := wake_parked();
+                                if(p != null) { more_woken.add(p!!); } else { live++; to_make++; }
+                            }
+                            stalled = true;
+                        }
+                    }
+                    if(stall_look) { seen = takes; ticks = 0; }
+                }
+            }
+            if(done) { return; }
+            if(stalled) { pool_stats.count(1); }
+            if(woken != null) { woken!!.unpark(); }
+            if(grow) { start_worker(); }
+            for(k : long = 0; k < more_woken.size(); k++) { more_woken.at(k).unpark(); }
+            for(k : long = 0; k < to_make; k++) { start_worker(); }
+        }
+    }
+}
+
+/** a task of task.run in a pool's queue: the block and nothing else (a job is about 300 bytes; this is 24) */
+class pool_task {
+    block : ()();
+    pool_task(block: ()()) { self->block = block; }
+}
+
+/**
+ * FIRE AND FORGET, AS FAST AS IT GOES: run a block on a pooled fiber, with nothing to wait for or cancel.
+ *
+ *     task.run({ -> count(word); });
+ *
+ * For the most small, independent pieces of work a second: about twice the speed of launch for a burst of
+ * millions (it makes no job: no handle, no parent, no result). launch and deferred are the ones to use for
+ * anything that needs them:
+ *
+ *                          task.run            launch / deferred
+ *     handle               none                job / deferred: join, cancel, await, a result
+ *     exceptions           reported (coroutine_exceptions, as an uncaught one)   rethrown by await and the scope
+ *     cancellation         none                yes, also while still queued
+ *     scopes               not a child of any  a child of the scope it was started in
+ *     waits (delay, ...)   free the worker     free the worker
+ *
+ * WHERE IT RUNS. On the threads of the default pool, on no thread of its own: any of them may run a task, and a
+ * task that waited may go on on another one. It is never run in the caller (that is `unconfined`).
+ *
+ * IN A TEST. When a test has put a dispatcher of its own in the default pool's place (test_dispatchers(),
+ * std.testing), a task is a coroutine of that dispatcher: it is held until the test runs it, in the order it was
+ * given, and delay() inside it follows the test's clock. Nothing is lost but the speed.
+ *
+ * How many at once is elastic: 2 (for small tasks more only fight over the queue), growing by itself up to two per
+ * pool thread while tasks turn out to be long (2,000 tasks of 2 ms: 2 at once took 1.5 s, 8 at once 0.7 s).
+ * task.set_running(n) fixes it instead. They go through the same pool code as coroutines: a fiber is cleaned
+ * between tasks (pooling, "What is reset"), a stuck queue gets more workers from the watchdog. pooling.off() does
+ * not turn task.run off: it exists to be pooled.
+ */
+class task {
+    private static guard : object = new _object_();
+    private static made : fiber_pool? = null;
+    /** 0: elastic (2 at once, more for long tasks up to two per pool thread); else what set_running gave */
+    private static wanted_running : long = 0;
+    /** the job task exceptions are reported with (coroutine_exception_handler.handle_exception takes one) */
+    private static stand_in : job = new job();
+
+    /** run `block` on a pooled fiber, as soon as a worker is free. Never waits, never throws. */
+    static def run(block: ()()) {
+        chosen := dispatchers.default_pool();
+        if(chosen != dispatchers.shared_pool()) {
+            // a test (test_dispatchers()) or the program put a dispatcher of its own in the default pool's place:
+            // the task is a coroutine of that one
+            launch_on(chosen, block);
+            return;
+        }
+        p := made;
+        if(p == null) { p = the_pool(); }
+        p!!.submit_task(new pool_task(block));
+    }
+
+    /**
+     * How many tasks run at once: a fixed number from now on. The default is elastic: 2 (the fastest for small
+     * tasks), growing by itself up to two per pool thread while tasks turn out to be long. 0: back to elastic.
+     */
+    static def set_running(n: long) {
+        if(n < 0) { throw new illegal_argument_exception("task.set_running(" + n + "): 0 (elastic) or more"); }
+        lock(guard) {
+            wanted_running = n;
+            if(made != null) { apply(made!!); }
+        }
+    }
+
+    private static def apply(p: fiber_pool) {
+        if(wanted_running > 0) { p.set_running_cap(wanted_running); }
+        else { p.set_elastic(2, p.thread_count() * 2); }
+    }
+
+    /** tasks given to run() and not started yet */
+    static def queued() : long {
+        p := made;
+        return p == null ? 0 : p!!.queued();
+    }
+
+    /** the job a task's exception is reported with: a job without code, the same one for every task */
+    static def failures() : job { return stand_in; }
+
+    private static def the_pool() : fiber_pool {
+        lock(guard) {
+            if(made == null) {
+                shared := dispatchers.shared_pool();
+                shared.select_thread();                  // (starts the pool's threads if nobody has yet)
+                created := new fiber_pool(null, shared.get_parallelism(), true, shared.cpus_or_null());
+                apply(created);
+                made = created;
+            }
+            return made!!;
+        }
+        return made!!;
+    }
+}

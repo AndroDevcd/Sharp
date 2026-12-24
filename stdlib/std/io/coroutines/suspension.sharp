@@ -120,7 +120,10 @@ def delay(ms: double) {
 
     j := running_job;
     if(j == null) {
+        tasker := pool_worker;                   // (a task of task.run: see await_waiter)
+        if(tasker != null) { tasker!!.task_wait_begins(); }
         waiter.sleep_raw(ms);
+        if(tasker != null) { tasker!!.task_wait_ends(); }
         return;
     }
 
@@ -145,6 +148,16 @@ def delay(ms: double) {
  */
 def yield() {
     ensure_active();
+    // a pooled coroutine that yields tells its pool (a hint the watchdog reads: running coroutines that poll for ones
+    // still queued need workers for them - pooling.sharp, SPINNING; read first, written only when it is 0)
+    yielding := running_job;
+    if(yielding != null) {
+        polled := yielding!!.pool_by;
+        if(polled != null && polled!!.yielded == 0) { polled!!.yielded = 1; }
+    } else {
+        tasker := pool_worker;
+        if(tasker != null && tasker!!.yielded == 0) { tasker!!.yielded = 1; }
+    }
     waiter.yield_fiber();
     ensure_active();
 }
@@ -170,11 +183,15 @@ def yield() {
 def await_waiter(w: waiter, ms: double) : long {
     j := running_job;
     if(j == null) {
+        // a task of task.run (a pooled fiber with no job) frees its worker's place while it waits too
+        tasker := pool_worker;
+        if(tasker != null) { tasker!!.task_wait_begins(); }
         if(ms < 0) {
             w.park();
         } else {
             w.park_for(ms);
         }
+        if(tasker != null) { tasker!!.task_wait_ends(); }
         return w.state;
     }
 
@@ -189,11 +206,16 @@ def await_waiter(w: waiter, ms: double) : long {
         return w.state;
     }
 
+    // a pooled worker stops counting toward its pool's limit while its coroutine waits (pooling.sharp)
+    // (set_waiter counted the wait; the checks are inline so a wait with nothing queued costs a few field reads)
+    worker := current.pool_by;
+    if(worker != null && worker!!.puts != worker!!.takes) { worker!!.wait_begins(); }
     if(ms < 0) {
         w.park();
     } else {
         w.park_for(ms);
     }
+    if(worker != null && current.pool_counted != 0 && worker!!.puts != worker!!.takes) { worker!!.give_back(current); }
 
     current.clear_waiter();
     return w.state;

@@ -1,0 +1,33 @@
+// expect: W1057
+// options: -wextra
+mod app;
+
+/*
+ * A class that is both `indexed<t>` and `loopable<t>` is walked by `foreach` by position, never with its
+ * get_elements() (W1057, statements/loops/iterable.sharp; off unless -wextra, as the class is meant to be both
+ * and the loop is not at fault). The other loops here are quiet.
+ */
+
+class both : loopable<long>, indexed<long> {
+    override def size() : long { return 3; }
+    override def operator[](position: long) : long { return position; }
+    override def get_elements() : long[]? { return new long[] { 7, 8, 9 }; }
+}
+
+class only_indexed : indexed<long> {
+    override def size() : long { return 3; }
+    override def operator[](position: long) : long { return position; }
+}
+
+class only_loopable : loopable<long> {
+    override def get_elements() : long[]? { return new long[] { 7, 8, 9 }; }
+}
+
+def walk() : long {
+    total : long = 0;
+    foreach(v in new both()) { total += v; }                // W1057
+    foreach(v in new only_indexed()) { total += v; }        // quiet: indexed alone
+    foreach(v in new only_loopable()) { total += v; }       // quiet: loopable alone
+    foreach(v in new long[] { 1, 2 }) { total += v; }       // quiet: an array
+    return total;
+}

@@ -1,0 +1,24 @@
+mod std;
+
+/**
+ * A collection whose items are read by their position, cheaply: `size()` says how many, `[i]` gives the one at i.
+ *
+ *      class vertex_pack : indexed<vertex_item> { ... }
+ *
+ *      foreach(v in verts) { ... }         walks 0 .. size() - 1, reading verts[i] each round
+ *
+ * `foreach` walks an `indexed` collection by position, with no array of the items made first. That is what a
+ * collection that keeps its items in a few arrays (a `@packed` class's pack) wants: an item is made when it is read,
+ * and the optimizer takes it away again.
+ *
+ * A class may be both `loopable<t>` and `indexed<t>` (a pack is: the functions every collection has, filter and map
+ * among them, work through its get_elements()). `foreach` then uses `indexed`, always. The size is read once, when
+ * the loop starts.
+ *
+ *      Python comparison: a Sequence (__len__ and __getitem__); a `for` loop falls back to them too.
+ *      C#: IReadOnlyList (Count and the indexer). Scala: IndexedSeq. Java: RandomAccess says it is fast, and has no functions.
+ */
+interface indexed<t> {
+    def size() : long;
+    def operator[](position: long) : t;
+}

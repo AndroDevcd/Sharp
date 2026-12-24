@@ -21,6 +21,62 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Language and compiler
+        * A NEW COLLECTION KIND, `indexed<t>`, WALKED BY POSITION. A class that is `indexed<t>` has `size()` and `[i]`, and
+          `foreach` over it reads the size once and then `[i]` for each position, instead of asking for an array of all
+          the items first (that is what `loopable<t>` does). A class that is both is always walked by position; the new
+          warning W1057 (off unless `-wextra`) says so at the loop.
+        * A FUNCTION THAT CALLS ITSELF GETS ITS OWN BODY PASTED INTO THOSE CALLS (`-O`; `-nself-inlining` leaves it out). The calls of a
+          small recursive function are most of its time, and the optimizer only copied a function into its callers, never into itself.
+          Now its body is pasted into its own calls up to 4 levels deep, and up to 450 bytecode instructions are added to it; the
+          calls left at the bottom are ordinary calls, so the function still works for any depth. It is for small bodies without a loop
+          of their own (a loop that is the recursion - a last-act call made a loop, or a call inside a loop - does not count): a body that
+          does real work gains nothing from losing a call and only grows (quicksort was 7% slower, so it is left alone). Measured: `fib`
+          2.5x faster, Ackermann 2.1x, `tak` 1.6x, binary trees 1.2x, a function that makes the same call twice (Towers of Hanoi) 43x
+          (the pasted copies make the two calls of a function that changes nothing visible to common-subexpressions: it is called once);
+          the numeric Benchmarks Game programs, the compiler compiling itself (which writes the same program) and recursion with bigger
+          bodies are unchanged. A deep recursion goes deeper before the stack runs out (four levels share one frame). As with every inlined
+          function, the pasted levels have no frames of their own in a stack trace. `-Oreport` says, for every recursive function, what
+          was done and why it stopped (the levels, the size, a loop of its own, a body that is large, a `try`). The pasting itself is
+          `body_paster`, shared with the ordinary inliner.
+    # Standard library
+        * `@packed` IS BACK, AS A COLLECTION THAT READS LIKE A LIST. A pack is `indexed` and `loopable`: `foreach(v in verts)`
+          walks it with no array of items built, and the functions every collection has (`filter`, `map`, `sorted_by` ...)
+          work on it. It has `add_all`, `first`, `first_or_null`, and `filter` (a new pack of copies); `remove(i)` keeps the
+          order and is done with one block move per array; `remove_unordered(i)` moves the last record into place instead.
+          Its blocks (`each`, `sum_of`, `count`) give an item for each record, not one item that moves along.
+        * COROUTINES RUN ON REUSED FIBERS, AND `task.run { }` IS THE FAST WAY TO FIRE AND FORGET. With no change to the code that
+          uses them, `launch` and `deferred` on the default pool and on a thread's dispatcher now run on fibers that are kept and
+          reused: bursts of coroutines run about 2x faster (a scope with 20 children each 4.5x) and take a third to a quarter of the
+          memory; one-at-a-time work, waits, channels and CPU-bound work run as before. Every guarantee stays (handle, result, exceptions,
+          cancellation, scopes). At most two coroutines per thread of a pool run at once; one that WAITS (delay, join, await, a channel,
+          a mutex, a scope's end) does not count. A queue that stands still gets more workers, doubling each time: within 2 ms
+          when the running coroutines are polling with `yield()` for ones still queued, after 50 ms when a thread is blocked
+          (`thread.sleep`, a call into C). `pooling.off()` / `pooling.on()` turn it off and on,
+          `dispatchers.shared_pool().set_pooled(false)` for one dispatcher, `pooling.configure(settings)` sets how many run at once
+          (`running`) and the rest, `pooling.stats()` says what it did, `pooling.on_reuse({ -> ... })` clears a program's own
+          `localized` variables between coroutines (those of std.log, std.trace and std.metrics are cleared by the library; a thread
+          that a coroutine pinned or gave another priority is put back). `task.run({ -> ... })` runs a block on the default pool with no
+          job: no handle, result, cancellation or scope, 2x to 7x faster than `launch` for small tasks and far less memory; `task.set_running(n)`
+          fixes how many run at once (0: elastic, the default: 2 at once, one more for as long as the tasks run for about 125 microseconds
+          or more - `pool_settings.elastic_jobs`, 16 jobs in 2 ms, says where small ends). In a test with `test_dispatchers()`, a task is held with the rest and run
+          in order by `work.run()`. Coroutines that wait for each other by polling with `yield()` start a little slower than before (64 of
+          them: about 17 ms where it took 2 ms): a channel, `join` or a mutex is the way to wait, and `pooling.off()` brings the old start back.
+        * `cpus.allowed()` ON WINDOWS NOW SAYS WHAT THE CALLING THREAD MAY USE (it read the whole program's CPUs, so a thread narrowed with
+          `cpus.pin_thread` did not show). `cpus.reset_thread()` puts the calling thread back. A THREAD STARTED BY A PINNED THREAD KEEPS ITS CPUS
+          ON WINDOWS TOO, as on Linux: `thread.start` hands the starting thread's CPUs on (a thread not narrower than the program hands nothing).
+        * `async_handler.flush()` NO LONGER RETURNS BEFORE THE NOTE "log records dropped" IS WRITTEN. When the queue was empty and only that
+          note was owed, the worker counted nothing as in progress, so flush() saw an idle handler and returned early.
+    # Virtual machine and standard library
+        * A PROGRAM THAT ENDS WHILE A DAEMON THREAD IS BUSY NO LONGER CRASHES ON WINDOWS. At the end of a program the VM freed the
+          memory of the compiled code (the JIT's) while a daemon thread - which the program does not wait for, and which is meant to
+          die with the process - could still be running in it: an access violation (`0xC0000005`) as the program ended, in about half the
+          runs of a program with a busy daemon thread (an async log handler that was never closed was enough). The compiled code is left
+          for the system to take back when the process ends.
+        * THE POOL OF FINISHED FIBERS CAN BE READ AND EMPTIED. `gc.fiber_pool_bytes()` is how much the pool holds (the fibers of
+          ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`
+          gives them all back: a flag is set, and the pool is emptied the next time it is used (a coroutine ends or starts, or its size
+          is asked). A new system interrupt, `fiber_pool` (0x83), does both.
 
 ##### Version 0.8.5 (December 23, 2026)
     # Compiler

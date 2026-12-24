@@ -92,6 +92,10 @@ def generate_loop(g: generator, loop: bound_loop) {
  * again every round (a null array has length 0: the loop does not run -
  * probed, Q4), and each round the element is converted to the variable's
  * type and stored in it before the body runs.
+ *
+ * An `indexed` object (loop.item_call is set) is walked the same way, with no array: the object is
+ * kept in `array_variable`, its size() is read ONCE into `count_variable`, and each round the item is
+ * the call of its [position] instead of an element of an array.
  */
 def generate_foreach(g: generator, loop: bound_foreach) {
     top : long = g.b.new_label();
@@ -105,24 +109,41 @@ def generate_foreach(g: generator, loop: bound_foreach) {
     g.b.release(collection);
     g.b.int_constant(index_slot, 0);
 
+    count_slot : long = 0;
+    if(loop.item_call != null) {
+        count_slot = g.slot_of(loop.count_variable!!, loop.unit, loop.node);
+        size : long = value_of(g, loop.size_call!!);
+        g.b.copy(count_slot, size, NARROW_NONE);
+        g.b.release(size);
+    }
+
     g.b.place(top);
-    length : long = g.b.temp(SLOT_INT);
-    measured := g.b.emit(IR_LENGTH);
-    measured.target = length as int;
-    measured.first = array_slot as int;
-    measured.detail = 1;                    // (what a foreach walks is an array)
     more : long = g.b.temp(SLOT_INT);
-    g.b.binary(IR_INT_COMPARE, CMP_LT, more, index_slot, length);
-    g.b.release(length);
+    if(loop.item_call != null) {
+        g.b.binary(IR_INT_COMPARE, CMP_LT, more, index_slot, count_slot);
+    } else {
+        length : long = g.b.temp(SLOT_INT);
+        measured := g.b.emit(IR_LENGTH);
+        measured.target = length as int;
+        measured.first = array_slot as int;
+        measured.detail = 1;                // (what a foreach walks is an array)
+        g.b.binary(IR_INT_COMPARE, CMP_LT, more, index_slot, length);
+        g.b.release(length);
+    }
     g.b.jump_unless(more, finish);
     g.b.release(more);
 
-    item : long = g.temp_for(loop.item_type);
-    element := g.b.emit(IR_GET_ELEMENT);
-    element.target = item as int;
-    element.first = array_slot as int;
-    element.second = index_slot as int;
-    element.number = element_code_of(loop.item_type);
+    item : long = 0;
+    if(loop.item_call != null) {
+        item = value_of(g, loop.item_call!!);
+    } else {
+        item = g.temp_for(loop.item_type);
+        element := g.b.emit(IR_GET_ELEMENT);
+        element.target = item as int;
+        element.first = array_slot as int;
+        element.second = index_slot as int;
+        element.number = element_code_of(loop.item_type);
+    }
     value : long = converted(g, item, loop.item_conversion, loop.collection);
     record : closure_record? = pass_record_of(loop);
     if(record != null) { open_loop_record(g, record!!, false); }

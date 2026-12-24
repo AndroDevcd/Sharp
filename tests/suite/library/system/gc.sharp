@@ -1,6 +1,6 @@
 mod suite.library.system.gc;
 
-import ( std.testing, std.io, std.system )
+import ( std.testing, std.io, std.io.fiber, std.io.coroutines, std.system )
 
 /**
  * std.system gc: the program decides when the garbage collector runs.
@@ -9,6 +9,7 @@ import ( std.testing, std.io, std.system )
  *      manual mode     nothing is collected until the program asks, however much is made
  *      collecting      gc.collect() looks at everything, gc.collect_young() at what is new
  *      the numbers     memory in use, the limit, what was made since, how many collections, how long
+ *      fiber pool      the fibers of ended coroutines that wait for the next: how much, and giving them back
  *      threads         every function from several threads at once: the mode ends as it began
  */
 kept : char[]?;                // the last piece of garbage made: the optimizer may not drop a `new` nobody keeps
@@ -28,6 +29,25 @@ def make_garbage(megabytes: long) {
 
 def megabytes(bytes: long) : long {
     return bytes / (1024 * 1024);
+}
+
+/** `count` coroutines that are all alive at once and then all end: each leaves its fiber behind */
+def finish_coroutines(count: long) {
+    run_blocking { ->
+        for(i : long = 0; i < count; i++) {
+            launch { -> std.io.coroutines#yield(); };
+        }
+    };
+}
+
+/** the fibers of ended coroutines reach the pool a moment after the coroutines end: wait until it holds something */
+def pool_after_wait() : long {
+    for(tries : long = 0; tries < 300; tries++) {
+        held : long = gc.fiber_pool_bytes();
+        if(held > 0) { return held; }
+        std.io.fiber#delay(10);
+    }
+    return 0;
 }
 
 /** a thread that asks for manual blocks, makes garbage in them and collects it */
@@ -257,6 +277,48 @@ tests "suite.library.system.gc" {
             test "stats: the limit" { expect_true(now!!.memory_limit == gc.memory_limit()); }
             test "stats: memory in use" { expect(megabytes(gc.memory_in_use() - now!!.memory_in_use)).should_be_at_most(1); }
             test "stats: pressure" { expect(now!!.pressure()).should_be_between(0, 1); }
+        }
+    }
+
+    // the VM's pool holds the fibers of coroutines that end: the coroutine library keeps its own (pooling), so these run without it
+    tests "fiber_pool" {
+        before_each { pooling.off(); gc.clear_fiber_pool(); }
+        after_each { pooling.on(); }
+
+        test "coroutines that ended leave their fibers in the pool" {
+            finish_coroutines(300);
+            expect(pool_after_wait()).named("bytes in the pool").should_be_at_least(100 * 1024);
+        }
+
+        test "the pool holds at most 16 MB, however many coroutines ended" {
+            finish_coroutines(10000);
+            held : long = pool_after_wait();
+            expect(held).named("bytes in the pool").should_be_at_least(1024 * 1024);
+            expect(gc.fiber_pool_bytes()).named("bytes in the pool").should_be_at_most(16 * 1024 * 1024);
+        }
+
+        test "clearing it gives the fibers back: the next reading is far smaller" {
+            finish_coroutines(2000);
+            filled : long = pool_after_wait();
+            gc.clear_fiber_pool();
+            expect(gc.fiber_pool_bytes()).named("bytes left after clearing").should_be_at_most(filled / 4);
+        }
+
+        test "the pool is memory in use: clearing it takes its bytes away from memory_in_use" {
+            finish_coroutines(2000);
+            filled : long = pool_after_wait();
+            gc.collect();
+            before : long = gc.memory_in_use();
+            gc.clear_fiber_pool();
+            gc.fiber_pool_bytes();
+            expect(before - gc.memory_in_use()).named("memory in use that clearing took away").should_be_at_least(filled / 2);
+        }
+
+        test "coroutines start again after clearing" {
+            finish_coroutines(500);
+            gc.clear_fiber_pool();
+            finish_coroutines(500);
+            expect(pool_after_wait()).named("bytes in the pool").should_be_at_least(100 * 1024);
         }
     }
 

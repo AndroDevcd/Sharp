@@ -100,6 +100,15 @@ public class thread {
     public def start(args : object[]?) : thread_result {
         if(native_handle == -1)
             native_handle = vm.thread_create(daemon).value;
+        // a thread the caller pinned (cpus.pin_thread) passes its CPUs on, as it does on Linux: Windows would give the new one the program's
+        handed := cpus.inherited_by_new_thread();
+        if(handed != null) {
+            below := main;
+            main = { a: object[] -> (int)
+                cpus.inherit(handed!!);
+                return below(a);
+            };
+        }
         return vm.thread_start(self, args);
     }
 
@@ -235,7 +244,36 @@ public class thread {
         self->error_handler = error_handler;
     }
 
+    // ---- for the coroutine library (std.io.coroutines pooling) --------------------------------------
+
+    /** the fiber pool of the coroutines that run on this thread (a std.io.coroutines fiber_pool), or null */
+    private pool_of_thread : object? = null;
+    /** 1 when code changed this thread's CPUs or priority since the last take_task_changes() */
+    private task_changes : long = 0;
+
+    public def coroutine_pool() : object? { return pool_of_thread; }
+
+    /** keep `pool` as this thread's fiber pool unless it has one already; returns the one it keeps */
+    public def keep_coroutine_pool(pool: object) : object {
+        lock(self) {
+            if(pool_of_thread == null) { pool_of_thread = pool; }
+            return pool_of_thread!!;
+        }
+        return pool;
+    }
+
+    /** cpus.pin_thread and set_priority call this: a pooled thread is put back after the coroutine ends */
+    public def note_task_change() { task_changes = 1; }
+
+    /** true (once) when the CPUs or priority were changed since the last call */
+    public def take_task_changes() : bool {
+        if(task_changes == 0) { return false; }
+        task_changes = 0;
+        return true;
+    }
+
     public def set_priority(priority : thread_priority) : thread_result {
+        task_changes = 1;
         lock(self) {
             when (priority) {
                 min_priority,

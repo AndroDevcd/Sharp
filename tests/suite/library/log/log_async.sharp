@@ -194,8 +194,11 @@ tests "suite.library.log.log_async" {
             spam(l, 100, 101);
             a.flush();
             behind.open = false;
-            spam(l, 200, 204);
+            // one record first, and the worker is waiting at the gate with it: the rest then find a queue that does not empty
+            // (the worker polls every millisecond: with four records in a row it may take them as fast as they come, and nothing is dropped)
+            spam(l, 200, 201);
             behind.wait_for_entered(behind.entered + 1);
+            spam(l, 201, 205);
             behind.open = true;
             a.close();
             notes : long = 0;
@@ -319,6 +322,7 @@ tests "suite.library.log.log_async" {
             }
             expect(count).should_be(1000);
             expect(bad).should_be(0);
+            a.close();
         }
     }
 }

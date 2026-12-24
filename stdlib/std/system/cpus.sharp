@@ -75,7 +75,7 @@ class cpus {
         return allowed().size();
     }
 
-    /** the numbers of the CPUs the program may run on, in order */
+    /** the numbers of the CPUs the calling thread may run on, in order (all of the program's, unless the thread was pinned) */
     static def allowed() : list<long> {
         found := new list<long>();
         try {
@@ -83,6 +83,13 @@ class cpus {
                 mine := new long[1];
                 machine := new long[1];
                 if(GetProcessAffinityMask(GetCurrentProcess(), mine, machine) != 0) {
+                    // what THIS thread may use (pin_thread narrows it): setting the thread to the process's CPUs gives back
+                    // the mask it had, which is then put back
+                    before : c_ulonglong = SetThreadAffinityMask(GetCurrentThread(), mine[0] as c_ulonglong);
+                    if(before != 0) {
+                        SetThreadAffinityMask(GetCurrentThread(), before);
+                        mine[0] = before as long;
+                    }
                     add_numbers(found, mine, 1);
                 }
             } else if(build.is_linux()) {
@@ -99,6 +106,43 @@ class cpus {
             for(i : long = 0; i < vm.hardware_concurrency(); i++) { found.add(i); }
         }
         return found;
+    }
+
+    /**
+     * The CPUs a thread that the calling thread starts now has to be put on, or null when the system does that itself.
+     * Linux gives a new thread the CPUs of the thread that started it. Windows gives it the program's, so a thread that was
+     * pinned with pin_thread has to hand its CPUs on: thread.start asks this in the thread that starts, and the new thread
+     * takes them with inherit() before it runs anything.
+     */
+    static def inherited_by_new_thread() : list<long>? {
+        if(!build.is_windows()) { return null; }
+        try {
+            mine := new long[1];
+            machine := new long[1];
+            if(GetProcessAffinityMask(GetCurrentProcess(), mine, machine) == 0) { return null; }
+            // what THIS thread may use (as allowed() reads it): the process's CPUs set, the old mask given back, then put back
+            before : c_ulonglong = SetThreadAffinityMask(GetCurrentThread(), mine[0] as c_ulonglong);
+            if(before == 0) { return null; }
+            SetThreadAffinityMask(GetCurrentThread(), before);
+            if((before as long) == mine[0]) { return null; }        // not narrower than the program: nothing to hand on
+            found := new list<long>();
+            narrow := new long[1];
+            narrow[0] = before as long;
+            add_numbers(found, narrow, 1);
+            return found;
+        } catch(missing: unsatisfied_link_error) {
+            return null;
+        }
+        return null;
+    }
+
+    /** the first thing a thread that was handed CPUs by inherited_by_new_thread() does: no check, and no mark that the thread was changed */
+    static def inherit(numbers: list<long>) {
+        try {
+            if(build.is_windows()) { SetThreadAffinityMask(GetCurrentThread(), windows_mask(numbers)); }
+        } catch(missing: unsatisfied_link_error) {
+            // nothing to set on this system
+        }
     }
 
     /** only these CPUs, for the whole program (every thread now, and the threads they start). false: not taken. */
@@ -163,6 +207,7 @@ class cpus {
     static def pin_thread(numbers: list<long>) : bool {
         check_thread_numbers(numbers);
         started_with();
+        thread.current().note_task_change();
         try {
             if(build.is_windows()) {
                 return SetThreadAffinityMask(GetCurrentThread(), windows_mask(numbers)) != 0;
@@ -174,6 +219,20 @@ class cpus {
             return false;
         }
         return false;
+    }
+
+    /**
+     * The calling thread back to `numbers`, or, when that is null, to what the whole program may use
+     * (pin() if it was called, else what the program started with). The coroutine library calls this on a
+     * pooled thread after a coroutine changed it.
+     */
+    static def reset_thread(numbers: list<long>?) : bool {
+        wanted : list<long>? = numbers;
+        if(wanted == null) { wanted = pinned(); }
+        if(wanted == null) { wanted = started_with(); }
+        result := pin_thread(wanted!!);
+        thread.current().take_task_changes();
+        return result;
     }
 
     /**

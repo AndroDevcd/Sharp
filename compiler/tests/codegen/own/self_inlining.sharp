@@ -1,0 +1,190 @@
+mod main;
+
+import ( std.io )
+
+// output:
+// 6765
+// 1023
+// 9
+// 7
+// 12502500
+// 1
+// 4921
+// 350
+// 3
+// 1
+// 1
+// 19
+// 1023
+// 55
+
+/*
+ * Functions that call themselves (backend/optimizer/passes/calls/self_inlining.sharp pastes a function into its own calls, a few levels
+ * deep; this program is run plain, with -O and without the JIT, and all must print the block). Each row is a way a function recurses:
+ *
+ *      6765        fib(20): two calls, a tiny body (the case the pass is for)
+ *      1023        hanoi(10): the same call twice with the same argument - a function that changes nothing is called once for them
+ *      9           ackermann(2, 3): a call as an argument of the call (the outer one is a tail call: a loop)
+ *      7           tak(18, 12, 6): three calls as the arguments of a tail call
+ *      12502500    5,000 levels deep, a call that is not the last act: the pasted levels share one real frame
+ *      1           an exception raised at the bottom of 40 levels comes up with its message
+ *      4921        locals kept across the call (40 levels): the pasted levels do not share a slot
+ *      350, 3      a class: insert (one call of itself) and sum and depth (two): a tree of 7 keys
+ *      1, 1        two functions that call each other (not pasted into themselves: no direct call of itself)
+ *      19          quicksort of 8 numbers: loops of its own between the calls (left alone), the smallest and the largest
+ *      1023        a function that CHANGES something (a counter) is not merged like hanoi: visit(10) makes 2^10 - 1 visits
+ *      55          a recursive call whose result nobody reads is still made
+ */
+
+counter : long = 0;
+
+def fib(n: long) : long {
+    if(n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+def hanoi(n: long) : long {
+    if(n == 0) { return 0; }
+    return hanoi(n - 1) + 1 + hanoi(n - 1);
+}
+
+def ackermann(m: long, n: long) : long {
+    if(m == 0) { return n + 1; }
+    if(n == 0) { return ackermann(m - 1, 1); }
+    return ackermann(m - 1, ackermann(m, n - 1));
+}
+
+def tak(x: long, y: long, z: long) : long {
+    if(y >= x) { return z; }
+    return tak(tak(x - 1, y, z), tak(y - 1, z, x), tak(z - 1, x, y));
+}
+
+def depth_sum(n: long) : long {
+    if(n == 0) { return 0; }
+    return n + depth_sum(n - 1);
+}
+
+def thrower(n: long) : long {
+    if(n == 0) { throw new illegal_state_exception("from the bottom"); }
+    return 1 + thrower(n - 1);
+}
+
+def keeps_locals(n: long) : long {
+    if(n == 0) { return 1; }
+    a : long = n * 3;
+    b : long = n * 5;
+    r : long = keeps_locals(n - 1);
+    c : long = a + b + r;
+    return (c % 1000003) + (a - b);
+}
+
+class node {
+    left : node? = null;
+    right : node? = null;
+    key : long = 0;
+
+    node(key: long) { self->key = key; }
+
+    def insert(k: long) {
+        if(k < key) {
+            if(left == null) { left = new node(k); } else { left!!.insert(k); }
+        } else {
+            if(right == null) { right = new node(k); } else { right!!.insert(k); }
+        }
+    }
+
+    def sum() : long {
+        total : long = key;
+        if(left != null) { total += left!!.sum(); }
+        if(right != null) { total += right!!.sum(); }
+        return total;
+    }
+
+    def depth() : long {
+        l : long = 0;
+        r : long = 0;
+        if(left != null) { l = left!!.depth(); }
+        if(right != null) { r = right!!.depth(); }
+        return (l > r ? l : r) + 1;
+    }
+}
+
+def is_even(n: long) : long {
+    if(n == 0) { return 1; }
+    return is_odd(n - 1);
+}
+
+def is_odd(n: long) : long {
+    if(n == 0) { return 0; }
+    return is_even(n - 1);
+}
+
+def quicksort(a: long[], lo: long, hi: long) {
+    if(lo >= hi) { return; }
+    pivot : long = a[(lo + hi) / 2];
+    i : long = lo;
+    j : long = hi;
+    while(i <= j) {
+        while(a[i] < pivot) { i++; }
+        while(a[j] > pivot) { j--; }
+        if(i <= j) {
+            t : long = a[i];
+            a[i] = a[j];
+            a[j] = t;
+            i++;
+            j--;
+        }
+    }
+    quicksort(a, lo, j);
+    quicksort(a, i, hi);
+}
+
+def visit(n: long) {
+    if(n == 0) { return; }
+    counter++;
+    visit(n - 1);
+    visit(n - 1);
+}
+
+/** the sum 1 + 2 + ... + n kept in a counter, the recursive call's value thrown away */
+def add_up(n: long) : long {
+    if(n == 0) { return 0; }
+    counter += n;
+    add_up(n - 1);
+    return 0;
+}
+
+def main() {
+    show(fib(20));
+    show(hanoi(10));
+    show(ackermann(2, 3));
+    show(tak(18, 12, 6));
+    show(depth_sum(5000));
+
+    said : long = 0;
+    try { thrower(40); } catch(e: illegal_state_exception) { if(e.get_message() == "from the bottom") { said = 1; } }
+    show(said);
+
+    show(keeps_locals(40));
+
+    root := new node(50);
+    keys : long[] = new long[] { 30, 70, 20, 40, 60, 80 };
+    for(i : long = 0; i < sizeof(keys); i++) { root.insert(keys[i]); }
+    show(root.sum());
+    show(root.depth());
+
+    show(is_even(10));
+    show(is_odd(7));
+
+    numbers : long[] = new long[] { 5, 3, 9, 1, 7, 2, 8, 4 };
+    quicksort(numbers, 0, 7);
+    show(numbers[0] * 10 + numbers[7]);
+
+    counter = 0;
+    visit(10);
+    show(counter);
+
+    counter = 0;
+    add_up(10);
+    show(counter);
+}

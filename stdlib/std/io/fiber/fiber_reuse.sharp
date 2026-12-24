@@ -1,0 +1,35 @@
+mod std.io.fiber;
+
+import ( std.io )
+
+/**
+ * What has to be cleared on a fiber that is reused: hooks that set `localized` variables back to what a
+ * new fiber has. The coroutine library runs every hook on a pooled fiber after each coroutine
+ * (std.io.coroutines pooling); modules with per-fiber state add theirs the first time they set it
+ * (std.log, std.trace, std.metrics), programs add theirs with pooling.on_reuse().
+ *
+ *     fiber_reuse.add({ -> my_state = null; });
+ *
+ * The list is copied when a hook is added, so running the hooks takes no lock.
+ */
+class fiber_reuse {
+    private static guard : object = new _object_();
+    private static hooks : list<()()> = new list<()()>();
+
+    static def add(hook: ()()) {
+        lock(guard) {
+            longer := new list<()()>();
+            for(i : long = 0; i < hooks.size(); i++) { longer.add(hooks.at(i)); }
+            longer.add(hook);
+            hooks = longer;
+        }
+    }
+
+    /** every hook, in the order they were added; a hook that throws stops the rest and the exception goes up */
+    static def run_all() {
+        now := hooks;
+        for(i : long = 0; i < now.size(); i++) { now.at(i)(); }
+    }
+
+    static def count() : long { return hooks.size(); }
+}

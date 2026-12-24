@@ -1,0 +1,92 @@
+mod std.pack;
+
+import ( std.io )
+
+/**
+ * @packed: MANY OBJECTS OF ONE CLASS AS A FEW ARRAYS, NOT ONE OBJECT EACH
+ *
+ *      import ( std.pack )
+ *
+ *      @packed
+ *      class vertex { x : double = 0.0; y : double = 0.0; label : string = ""; }
+ *
+ *      verts := new vertex_pack();
+ *      verts.add(1.0, 2.0, "a");                 // the values: no vertex object is made
+ *      verts.add(a_vertex);                      // or an object, or a record of this pack or another
+ *
+ *      verts[0].x = 9.0;                         // read and write a record where it is
+ *      println(verts[0].label);
+ *      foreach(v in verts) { v.x += 1.0; }
+ *      total := verts.sum_of { v -> v.x };       // each, sum_of, count, any, index_of, first, filter
+ *      objects := verts.to_list();               // ordinary vertex objects again (copies)
+ *
+ * A pack is a list that keeps its records in a few arrays: it has the names a list has (add, size, remove, clear,
+ * [i], foreach, any, count, first, filter ...) and means the same by them.
+ *
+ * The class stays an ordinary class. `@packed` makes the compiler write two more beside it while the program is
+ * compiled (std.generate):
+ *
+ *      vertex_pack     the records: add, add_all, remove, clear, size, capacity, [i], foreach, each, sum_of,
+ *                      count, any, index_of, first, first_or_null, filter, to_list
+ *      vertex_item     what `verts[i]` is: one record, read and written where it lies; a function that takes
+ *                      one record names it: `def shift(v: vertex_item, by: double) { v.x += by; }`
+ *
+ * WHAT `verts[i]` IS. A view of record i: not a copy and not a vertex. Reading and writing it goes straight to the
+ * arrays, and the optimizer takes the view object away, so `verts[i].x` is one array read. `.to_object()` makes a
+ * real vertex (a copy). One thing to keep in mind: an item is a place in the pack, so after `remove(i)` it names
+ * whatever moved into i. Use `to_object()` for a record that must stay what it is.
+ *
+ * ADDING. `add` takes the values by position or by name (a value left out is 0, false, "" or null; a field with
+ * no such default must be given), an object, or a record of any pack of the same class: `verts.add(other[3])`.
+ * It gives the index of the new record. `add_all` takes a list of objects or another pack (this one too).
+ *
+ * REMOVING. `remove(i)` keeps the order: the records after i move down. `clear()` removes all.
+ *
+ * LOOPING. `foreach(v in verts)` walks the pack by position (it is an `indexed` collection): an item is made as each
+ * record is read, and the optimizer takes it away. `each`, `sum_of`, `count`, `any`, `index_of`, `first` and
+ * `filter` go through the records the same way; `filter` gives a new pack of copies. The functions every collection
+ * has (map, sorted_by, fold ...) work too (a pack is `loopable` as well), and make an item for every record before
+ * they start.
+ *
+ * HOW IT IS KEPT. One array per field, of the field's own type, so a million records are about ten arrays and not
+ * a million objects. A string or an object is kept as a reference: the same string in a thousand records is kept
+ * once. A nullable number has a second array that says if it is there. An array field is held in a small box
+ * (Sharp has no arrays of arrays). Everything works with the collector as it is.
+ *
+ * A FIELD THAT IS ANOTHER @packed CLASS is kept inside, one record to a record: `verts[i].home.zip` is one read.
+ * It has no identity of its own: `verts[i].home` is a `home_item`, `.to_object()` makes a copy, and
+ * `verts[i].home = other[3].home` copies the values.
+ *
+ * OPTIONS
+ *      @packed(readonly: true)      the records cannot be changed through `verts[i]` (add and remove still work)
+ *      @packed(name: "vertices")    the name of the pack, when `<class>_pack` is not the one wanted
+ *
+ * IT STARTS WITH ROOM FOR 10 RECORDS (`new vertex_pack(1000000)` to say how many) and doubles when full.
+ *
+ * WHEN TO USE IT. For many records that are data (thousands and up), looked at one field at a time or in no
+ * order: it takes 15 to 45 percent less memory than objects and reads and writes numbers several times faster. Not for
+ * a few records (a small pack costs a little more to build than the objects would), not for objects that have
+ * identity or behaviour (a class with functions that others call, subclasses, mocks, locks), and not when
+ * records are mostly taken out of the middle.
+ *
+ * WHAT CANNOT BE PACKED (an error at the class, saying why)
+ *      a field that is private or protected         a packed object inside another that may be null
+ *      a class that holds itself                    a field that is not data (a function)
+ */
+annotation packed(readonly: bool = false, name: string = "") on class
+
+/** (written code uses it) one array whose elements may be null: an array of `address?` cannot be written, a column of it can */
+class column<t> {
+    values : t[] = new t[0];
+
+    column(n: long) { values = new t[n]; }
+
+    def grow(n: long) { values = resized(values, n) as t[]; }
+}
+
+/** (written code uses it) an array held as ONE value, since an array of arrays cannot be made */
+class array_box<e> {
+    value : e[];
+
+    array_box(v: e[]) { value = v; }
+}

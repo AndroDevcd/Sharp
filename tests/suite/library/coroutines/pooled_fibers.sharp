@@ -1,0 +1,574 @@
+mod suite.library.coroutines.pooled_fibers;
+
+import (
+    std.testing, std.io, std.io.coroutines, std.io.coroutines.sync, std.io.coroutines.channels, std.log, std.system
+)
+
+/**
+ * Coroutines on reused fibers (std.io.coroutines pooling.sharp) and task.run. Every check is a function that gives "" when
+ * all is well and a sentence about what it saw when not; a test of this file is one check.
+ *
+ *      launch, deferred   run, return values, exceptions, cancellation, waits that do not hold a place, scopes
+ *      waits              delay, join, channels, mutex, timeouts, the end of a scope: a coroutine that waits gives its place away
+ *      stuck queues       thread.sleep, a yield() loop waiting for queued coroutines: the watchdog adds workers (it doubles them)
+ *      a reused fiber     what a coroutine leaves behind is cleared: log context, the program's own localized (with a hook),
+ *                         the CPUs and priority of its thread
+ *      settings           pooling.off(), one dispatcher off, running, bad settings, idle workers end
+ *      task.run           runs, exceptions, waits, the cap, elastic growth, in a test with test_dispatchers()
+ */
+
+localized my_tag : string?;               // a program's own per-fiber state
+
+class flag { value : long = 0; }
+
+class num { v : long = 0; num(v: long) { self->v = v; } }   // (a channel carries objects)
+
+def ms_now() : double { return nano_time() / 1000000.0; }
+
+def stats_tasks() : long { return pooling.stats().tasks; }
+
+// ---------------------------------------------------------------------------------------------- launch and deferred
+
+def launches_all_run() : string {
+    hits := new atomic_int();
+    before := stats_tasks();
+    run_blocking({ ->
+        jobs := new list<job>();
+        for(i : long = 0; i < 20000; i++) { jobs.add(launch_on(dispatchers.default_pool(), { -> hits.increment(); })); }
+        join_all(jobs);
+    });
+    if(hits.read() != 20000) { return "ran " + hits.read() + " of 20000"; }
+    if(stats_tasks() - before < 20000) { return "only " + (stats_tasks() - before) + " were pooled"; }
+    return "";
+}
+
+def deferred_values() : string {
+    total : long = 0;
+    run_blocking({ ->
+        all := new list<deferred<long> >();
+        for(i : long = 0; i < 10000; i++) { k := i; all.add(deferred<long>({ -> (long) yield(); return k * 2; })); }
+        results := deferred<long>.await_all(all);
+        for(i : long = 0; i < results.size(); i++) { total += results.at(i); }
+    });
+    want : long = 10000 * 9999;
+    return total == want ? "" : "sum " + total + ", wanted " + want;
+}
+
+def launch_exception_reaches_scope() : string {
+    coroutine_exceptions.hold();
+    caught := "";
+    try {
+        run_blocking({ ->
+            launch({ -> throw new illegal_state_exception("boom in a pooled coroutine"); });
+        });
+    } catch(e: illegal_state_exception) {
+        caught = e.get_message();
+    }
+    coroutine_exceptions.release();
+    if(caught != "boom in a pooled coroutine") { return "run_blocking did not rethrow it (got '" + caught + "')"; }
+    // the pool still works afterwards
+    hits := new atomic_int();
+    run_blocking({ -> for(i : long = 0; i < 1000; i++) { launch({ -> hits.increment(); }); } });
+    return hits.read() == 1000 ? "" : "after the exception only " + hits.read() + " of 1000 ran";
+}
+
+def deferred_exception_at_await() : string {
+    seen := "";
+    run_blocking({ ->
+        supervisor_scope({ ->
+            d := deferred<long>({ -> (long) throw new illegal_argument_exception("bad value"); });
+            try { d.await(); } catch(e: illegal_argument_exception) { seen = e.get_message(); }
+        });
+    });
+    return seen == "bad value" ? "" : "await gave '" + seen + "'";
+}
+
+def queued_job_cancelled_never_runs() : string {
+    d := dispatchers.single_thread("cancel-test");
+    ran := new flag();
+    out := "";
+    run_blocking({ ->
+        busy := launch_on(d, { -> until : double = ms_now() + 100; while(ms_now() < until) { } });   // holds the one worker
+        queued := launch_on(d, { -> ran.value = 1; });
+        queued.cancel();
+        queued.join();
+        busy.join();
+        if(!queued.is_cancelled()) { out = "the queued job is not cancelled"; }
+    });
+    d.close();
+    if(out != "") { return out; }
+    return ran.value == 0 ? "" : "the body of a job cancelled while queued ran";
+}
+
+def waiting_job_cancelled() : string {
+    took : double = 0;
+    run_blocking({ ->
+        sleeper := launch({ -> delay(10000); });
+        delay(20);
+        start : double = ms_now();
+        sleeper.cancel();
+        sleeper.join();
+        took = ms_now() - start;
+    });
+    return took < 500 ? "" : "cancel took " + took + " ms";
+}
+
+// ---------------------------------------------------------------------------------------------- waits and stuck queues
+
+def waits_do_not_hold_the_queue() : string {
+    s := pooling.settings();
+    s.running = 1;
+    pooling.configure(s);
+    start : double = ms_now();
+    run_blocking({ ->
+        jobs := new list<job>();
+        for(i : long = 0; i < 1000; i++) { jobs.add(launch_on(dispatchers.default_pool(), { -> delay(20); })); }
+        join_all(jobs);
+    });
+    took : double = ms_now() - start;
+    pooling.reset();
+    return took < 1000 ? "" : "1000 waiting coroutines with running = 1 took " + took + " ms (20 ms expected; 20 s if waits held the queue)";
+}
+
+def yield_loop_waiting_for_queued_job() : string {
+    // one worker on this thread (running = 1): A spins on yield() until B, which is still queued, runs.
+    // Only the watchdog can get B going. (With the default, two per thread, B gets a worker at once.)
+    s := pooling.settings();
+    s.running = 1;
+    pooling.configure(s);
+    before := pooling.stats().stalls;
+    start : double = ms_now();
+    done := new flag();
+    run_blocking({ ->
+        launch({ -> while(done.value == 0) { yield(); } });
+        launch({ -> done.value = 1; });
+    });
+    took : double = ms_now() - start;
+    added := pooling.stats().stalls - before;
+    pooling.reset();
+    if(took > 2000) { return "took " + took + " ms"; }
+    return added >= 1 ? "" : "finished in " + took + " ms but the watchdog added no worker";
+}
+
+/** `count` coroutines on the default pool that each count themselves in and then yield() until all are in: most are queued while the first wait */
+def coroutines_wait_for_each_other(count: long) : string {
+    arrived := new atomic_int();
+    start : double = ms_now();
+    run_blocking({ ->
+        jobs := new list<job>();
+        for(i : long = 0; i < count; i++) {
+            jobs.add(launch_on(dispatchers.default_pool(), { ->
+                arrived.increment();
+                while(arrived.read() < count) { yield(); }
+            }));
+        }
+        join_all(jobs);
+    });
+    took : double = ms_now() - start;
+    if(arrived.read() != count) { return "" + arrived.read() + " of " + count + " arrived"; }
+    // one worker more for each stall (50 ms) took 5.7 s for 64 and 25 s for 256; doubling every 50 ms 0.3 s and 0.5 s;
+    // a watchdog that notices yielding workers and a frozen queue within 2 ms: a few milliseconds (stock: 2 to 7)
+    return took < 400 ? "" : "" + count + " coroutines that wait for each other took " + took + " ms";
+}
+
+def thread_sleep_does_not_stall_the_rest() : string {
+    s := pooling.settings();
+    s.running = 2;
+    pooling.configure(s);
+    quick_done : double = 0;
+    start : double = ms_now();
+    run_blocking({ ->
+        pool := dispatchers.default_pool();
+        sleepers := new list<job>();
+        for(i : long = 0; i < 2; i++) { sleepers.add(launch_on(pool, { -> thread.sleep(600); })); }   // both running slots, blocking their OS threads
+        delay(20);
+        quick := new list<job>();
+        for(i : long = 0; i < 100; i++) { quick.add(launch_on(pool, { -> })); }
+        join_all(quick);
+        quick_done = ms_now() - start;
+        join_all(sleepers);
+    });
+    pooling.reset();
+    // (what counts is the outcome: whether the watchdog or a parked worker left over from an earlier test got them going depends on the order of the tests)
+    return quick_done > 450 ? "the quick coroutines waited " + quick_done + " ms behind thread.sleep(600)" : "";
+}
+
+def mutex_with_pooled_owners() : string {
+    m := new mutex();
+    count := new flag();
+    run_blocking({ ->
+        jobs := new list<job>();
+        for(w : long = 0; w < 8; w++) {
+            jobs.add(launch_on(dispatchers.default_pool(), { ->
+                for(i : long = 0; i < 2000; i++) { m.with_lock({ -> count.value = count.value + 1; }); }
+            }));
+        }
+        join_all(jobs);
+    });
+    return count.value == 16000 ? "" : "count " + count.value + " of 16000";
+}
+
+def timeout_inside_pooled() : string {
+    got := "";
+    run_blocking({ ->
+        launch_on(dispatchers.default_pool(), { ->
+            try { with_timeout(30, { -> delay(5000); }); got = "no timeout"; }
+            catch(e: timeout_cancellation_exception) { got = "timed out"; }
+        }).join();
+    });
+    return got == "timed out" ? "" : got;
+}
+
+def channel_between_pooled() : string {
+    ch := new channel<num>(64);
+    total := new atomic_int();
+    run_blocking({ ->
+        pool := dispatchers.default_pool();
+        consumers := new list<job>();
+        for(c : long = 0; c < 3; c++) {
+            consumers.add(launch_on(pool, { ->
+                v : num? = ch.receive_or_null();
+                while(v != null) { total.add(v!!.v); v = ch.receive_or_null(); }
+            }));
+        }
+        launch_on(pool, { -> for(i : long = 1; i <= 30000; i++) { ch.send(new num(i)); } ch.close(); }).join();
+        join_all(consumers);
+    });
+    want : long = 30000 * 30001 / 2;
+    return total.read() == want ? "" : "sum " + total.read() + ", wanted " + want;
+}
+
+def nested_scopes() : string {
+    // 1,000 coroutines each wait at the end of a scope for 20 children: a scope's wait must free its worker, or
+    // the children queue behind their own parents (it then crawls along on the watchdog)
+    hits := new atomic_int();
+    start : double = ms_now();
+    run_blocking({ ->
+        outer := new list<job>();
+        for(i : long = 0; i < 1000; i++) {
+            outer.add(launch_on(dispatchers.default_pool(), { ->
+                coroutine_scope({ -> for(k : long = 0; k < 20; k++) { launch({ -> hits.increment(); }); } });
+                hits.increment();
+            }));
+        }
+        join_all(outer);
+    });
+    took : double = ms_now() - start;
+    if(hits.read() != 21000) { return "" + hits.read() + " of 21000"; }
+    return took < 2000 ? "" : "took " + took + " ms (about 25 ms expected)";
+}
+
+// ---------------------------------------------------------------------------------------------- what a reused fiber is
+
+def log_context_reset_between_coroutines() : string {
+    // one coroutine at a time on that thread, so the second runs on the first one's fiber (else nothing is proved)
+    s := pooling.settings();
+    s.running = 1;
+    pooling.configure(s);
+    d := dispatchers.single_thread("log-test");
+    made_before := pooling.stats().workers;
+    seen : string? = "unset";
+    run_blocking({ ->
+        launch_on(d, { -> log_context.set_request_id("req-1"); }).join();   // never cleared by the coroutine
+        launch_on(d, { -> seen = log_context.request_id(); }).join();
+    });
+    d.close();
+    pooling.reset();
+    made := pooling.stats().workers - made_before;
+    if(made != 1) { return "" + made + " workers ran the two coroutines, not one: the check proves nothing"; }
+    return seen == null ? "" : "the next coroutine saw request id '" + seen!! + "'";
+}
+
+def own_localized_needs_a_hook() : string {
+    d := dispatchers.single_thread("hook-test");
+    seen_without : string? = null;
+    seen_with : string? = "unset";
+    run_blocking({ ->
+        launch_on(d, { -> my_tag = "left behind"; }).join();
+        launch_on(d, { -> seen_without = my_tag; }).join();
+    });
+    d.close();
+    pooling.on_reuse({ -> my_tag = null; });
+    // a new thread: its workers have only ever run with the hook (register hooks when the program starts)
+    d2 := dispatchers.single_thread("hook-test-2");
+    run_blocking({ ->
+        launch_on(d2, { -> my_tag = "left behind"; }).join();
+        launch_on(d2, { -> seen_with = my_tag; }).join();
+    });
+    d2.close();
+    if(seen_without == null) { return "expected the program's own localized value to carry over without a hook (did the fiber change?)"; }
+    return seen_with == null ? "" : "with the hook the next coroutine saw '" + seen_with!! + "'";
+}
+
+def pinned_pool_thread_is_put_back() : string {
+    full : long = cpus.allowed().size();
+    pinned_handle : long = 0 - 1;
+    bad := new atomic_int();
+    checked := new atomic_int();
+    before := pooling.stats().restored;
+    run_blocking({ ->
+        pool := dispatchers.default_pool();
+        launch_on(pool, { ->
+            pinned_handle = thread.current().get_native_handle();
+            cpus.pin_thread({ 0 });
+        }).join();
+        // batches of 400 until one of them ran on the pinned thread (which thread takes a coroutine is up to the pool, and a busy machine may
+        // give them all to the others for a while)
+        for(round : long = 0; round < 40 && checked.read() == 0; round++) {
+            jobs := new list<job>();
+            for(i : long = 0; i < 400; i++) {
+                jobs.add(launch_on(pool, { ->
+                    if(thread.current().get_native_handle() == pinned_handle) {
+                        checked.increment();
+                        if(cpus.allowed().size() != full) { bad.increment(); }
+                    }
+                    yield();
+                }));
+            }
+            join_all(jobs);
+        }
+    });
+    if(pooling.stats().restored <= before) { return "no thread was put back"; }
+    if(checked.read() == 0) { return "no later coroutine ran on the pinned thread: the check proves nothing"; }
+    return bad.read() == 0 ? "" : "" + bad.read() + " of " + checked.read() + " coroutines on that thread still ran pinned";
+}
+
+def priority_change_is_put_back() : string {
+    before := pooling.stats().restored;
+    run_blocking({ ->
+        launch_on(dispatchers.default_pool(), { -> thread.current().set_priority(thread_priority.min_priority); }).join();
+        // join() returns when the body is done; the worker puts its thread back a moment later, before its next coroutine
+        for(i : long = 0; i < 200 && pooling.stats().restored <= before; i++) { delay(5); }
+    });
+    return pooling.stats().restored > before ? "" : "the thread's priority was not put back";
+}
+
+def hook_failure_retires_the_fiber() : string {
+    armed := new flag();
+    pooling.on_reuse({ -> if(armed.value == 1) { armed.value = 0; throw new illegal_state_exception("hook failed"); } });
+    before := pooling.stats().retired;
+    coroutine_exceptions.hold();
+    hits := new atomic_int();
+    run_blocking({ ->
+        armed.value = 1;
+        launch({ -> hits.increment(); }).join();
+        for(i : long = 0; i < 500; i++) { launch({ -> hits.increment(); }); }
+    });
+    reported := coroutine_exceptions.release();
+    if(pooling.stats().retired <= before) { return "the fiber was not retired"; }
+    if(reported.size() == 0) { return "the hook's exception was not reported"; }
+    return hits.read() == 501 ? "" : "only " + hits.read() + " of 501 ran after the failure";
+}
+
+// ---------------------------------------------------------------------------------------------- settings
+
+def pooling_off_uses_new_fibers() : string {
+    pooling.off();
+    before := stats_tasks();
+    hits := new atomic_int();
+    run_blocking({ -> for(i : long = 0; i < 2000; i++) { launch({ -> hits.increment(); }); } });
+    pooled := stats_tasks() - before;
+    pooling.on();
+    if(hits.read() != 2000) { return "ran " + hits.read() + " of 2000"; }
+    return pooled == 0 ? "" : "" + pooled + " coroutines were pooled while pooling was off";
+}
+
+def one_dispatcher_unpooled() : string {
+    d := dispatchers.single_thread("unpooled");
+    d.set_pooled(false);
+    before := stats_tasks();
+    hits := new atomic_int();
+    run_blocking({ ->
+        jobs := new list<job>();
+        for(i : long = 0; i < 500; i++) { jobs.add(launch_on(d, { -> hits.increment(); })); }
+        join_all(jobs);
+    });
+    d.close();
+    pooled := stats_tasks() - before;
+    if(hits.read() != 500) { return "ran " + hits.read() + " of 500"; }
+    return pooled == 0 ? "" : "" + pooled + " were pooled on an unpooled dispatcher";
+}
+
+def running_limits_how_many_run_at_once() : string {
+    // a dispatcher of its own, with no workers left from other tests: a lower limit is taken when workers are woken or started,
+    // so the workers of an earlier burst would go on taking coroutines until they park
+    s := pooling.settings();
+    s.running = 2;
+    pooling.configure(s);
+    fresh := new pool_dispatcher(3);
+    now := new atomic_int();
+    most := new atomic_int();
+    done := new atomic_int();
+    run_blocking({ ->
+        jobs := new list<job>();
+        for(i : long = 0; i < 100; i++) {
+            jobs.add(launch_on(fresh, { ->
+                n := now.increment();
+                if(n > most.read()) { most.write(n); }
+                until : double = ms_now() + 0.5;
+                while(ms_now() < until) { }
+                now.decrement();
+                done.increment();
+            }));
+        }
+        join_all(jobs);
+    });
+    pooling.reset();
+    if(done.read() != 100) { return "only " + done.read() + " of 100 finished"; }
+    return most.read() <= 2 ? "" : "with running 2, " + most.read() + " ran at once";
+}
+
+def bad_settings_rejected() : string {
+    s := pooling.settings();
+    s.stall_ms = 0;
+    try { pooling.configure(s); } catch(e: illegal_argument_exception) { return ""; }
+    pooling.reset();
+    return "stall_ms = 0 was accepted";
+}
+
+def idle_workers_end() : string {
+    s := pooling.settings();
+    s.idle_ms = 50;
+    pooling.configure(s);
+    d := dispatchers.single_thread("idle-test");
+    made_before := pooling.stats().workers;
+    run_blocking({ ->
+        launch_on(d, { -> }).join();
+        delay(300);                                       // longer than idle_ms: the parked worker ends
+        launch_on(d, { -> }).join();
+    });
+    d.close();
+    pooling.reset();
+    made := pooling.stats().workers - made_before;
+    return made == 2 ? "" : "" + made + " workers ran the two coroutines (2 expected: the first one ended after idle_ms)";
+}
+
+// ---------------------------------------------------------------------------------------------- task.run
+
+def task_run_all_run() : string {
+    hits := new atomic_int();
+    for(i : long = 0; i < 50000; i++) { task.run({ -> hits.increment(); }); }
+    for(w : long = 0; w < 400 && hits.read() < 50000; w++) { thread.sleep(5); }
+    return hits.read() == 50000 ? "" : "ran " + hits.read() + " of 50000";
+}
+
+def task_exception_reported() : string {
+    coroutine_exceptions.hold();
+    hits := new atomic_int();
+    task.run({ -> throw new illegal_state_exception("a task failed"); });
+    for(i : long = 0; i < 100; i++) { task.run({ -> hits.increment(); }); }
+    for(w : long = 0; w < 400 && hits.read() < 100; w++) { thread.sleep(5); }
+    thread.sleep(20);
+    reported := coroutine_exceptions.release();
+    if(hits.read() != 100) { return "after the failing task only " + hits.read() + " of 100 ran"; }
+    for(i : long = 0; i < reported.size(); i++) { if(reported.at(i).get_message() == "a task failed") { return ""; } }
+    return "the task's exception was not reported";
+}
+
+def task_waits_free_the_worker() : string {
+    // 2 run at once; 200 tasks that each delay(20) would take 2 s if a waiting task held its place
+    done := new atomic_int();
+    start : double = ms_now();
+    for(i : long = 0; i < 200; i++) { task.run({ -> delay(20); done.increment(); }); }
+    for(w : long = 0; w < 800 && done.read() < 200; w++) { thread.sleep(5); }
+    took : double = ms_now() - start;
+    if(done.read() != 200) { return "only " + done.read() + " of 200 finished"; }
+    return took < 1000 ? "" : "took " + took + " ms";
+}
+
+def task_running_cap() : string {
+    task.set_running(1);
+    now := new atomic_int();
+    most := new atomic_int();
+    done := new atomic_int();
+    for(i : long = 0; i < 200; i++) {
+        task.run({ ->
+            n := now.increment();
+            if(n > most.read()) { most.write(n); }
+            until : double = ms_now() + 0.2;
+            while(ms_now() < until) { }
+            now.decrement();
+            done.increment();
+        });
+    }
+    for(w : long = 0; w < 800 && done.read() < 200; w++) { thread.sleep(5); }
+    task.set_running(0);                                  // back to elastic
+    if(done.read() != 200) { return "only " + done.read() + " of 200 finished"; }
+    return most.read() == 1 ? "" : "with running 1, " + most.read() + " ran at once";
+}
+
+def task_elastic_grows_for_long_tasks() : string {
+    // 400 tasks of 2 ms each: with 2 at a time about 400 ms; elastic grows toward 8 and should be well under that
+    done := new atomic_int();
+    start : double = ms_now();
+    for(i : long = 0; i < 400; i++) {
+        task.run({ -> until : double = ms_now() + 2; while(ms_now() < until) { } done.increment(); });
+    }
+    for(w : long = 0; w < 1000 && done.read() < 400; w++) { thread.sleep(2); }
+    took : double = ms_now() - start;
+    if(done.read() != 400) { return "only " + done.read() + " of 400 finished"; }
+    return took < 300 ? "" : "took " + took + " ms (2 at a time: about 400)";
+}
+
+def task_in_a_test_is_held_until_the_test_runs_it() : string {
+    work := test_dispatchers();                           // the default pool holds its work for this test: so does task.run
+    order := new list<long>();
+    task.run({ -> order.add(1); });
+    task.run({ -> order.add(2); });
+    task.run({ -> order.add(3); });
+    if(order.size() != 0) { return "" + order.size() + " tasks ran before the test ran them"; }
+    work.run();
+    if(order.size() != 3) { return "" + order.size() + " of 3 tasks ran"; }
+    return order.at(0) == 1 && order.at(1) == 2 && order.at(2) == 3 ? "" : "they ran as " + order.at(0) + ", " + order.at(1) + ", " + order.at(2);
+}
+
+// ---------------------------------------------------------------------------------------------- the tests
+
+tests "suite.library.coroutines.pooled_fibers" {
+
+    tests "launch" {
+        test "20,000 coroutines on the default pool all run, and are counted as pooled" { expect(launches_all_run()).should_be(""); }
+        test "10,000 deferred give their values back" { expect(deferred_values()).should_be(""); }
+        test "an exception in a pooled coroutine reaches its scope, and the pool works afterwards" { expect(launch_exception_reaches_scope()).should_be(""); }
+        test "a deferred's exception comes out of await" { expect(deferred_exception_at_await()).should_be(""); }
+        test "a job cancelled while it is still queued never runs its body" { expect(queued_job_cancelled_never_runs()).should_be(""); }
+        test "a waiting job is cancelled at once" { expect(waiting_job_cancelled()).should_be(""); }
+    }
+
+    tests "waits" {
+        test "a coroutine that waits does not hold its place: 1,000 delays with running = 1" { expect(waits_do_not_hold_the_queue()).should_be(""); }
+        test "a yield loop waiting for a queued coroutine gets it going (the watchdog adds a worker)" { expect(yield_loop_waiting_for_queued_job()).should_be(""); }
+        test "64 coroutines that wait for each other with yield() are not held up" { expect(coroutines_wait_for_each_other(64)).should_be(""); }
+        test "256 coroutines that wait for each other with yield() are not held up" { expect(coroutines_wait_for_each_other(256)).should_be(""); }
+        test "thread.sleep in the running places does not stall the quick coroutines behind it" { expect(thread_sleep_does_not_stall_the_rest()).should_be(""); }
+        test "a mutex works with pooled owners" { expect(mutex_with_pooled_owners()).should_be(""); }
+        test "with_timeout works inside a pooled coroutine" { expect(timeout_inside_pooled()).should_be(""); }
+        test "a channel between pooled coroutines carries every item" { expect(channel_between_pooled()).should_be(""); }
+        test "1,000 coroutines that wait at the end of a scope for 20 children each" { expect(nested_scopes()).should_be(""); }
+    }
+
+    tests "reused_fiber" {
+        test "the log context of a coroutine is cleared before the next one" { expect(log_context_reset_between_coroutines()).should_be(""); }
+        test "a program's own localized variable carries over, and a pooling.on_reuse hook clears it" { expect(own_localized_needs_a_hook()).should_be(""); }
+        test "a thread pinned by a coroutine is put back" { expect(pinned_pool_thread_is_put_back()).should_be(""); }
+        test "a thread's priority changed by a coroutine is put back" { expect(priority_change_is_put_back()).should_be(""); }
+        test "a reuse hook that throws retires the fiber and the exception is reported" { expect(hook_failure_retires_the_fiber()).should_be(""); }
+    }
+
+    tests "settings" {
+        test "pooling.off() gives every coroutine a new fiber again" { expect(pooling_off_uses_new_fibers()).should_be(""); }
+        test "one dispatcher can be unpooled" { expect(one_dispatcher_unpooled()).should_be(""); }
+        test "running limits how many coroutines run at once" { expect(running_limits_how_many_run_at_once()).should_be(""); }
+        test "a setting that cannot work is refused" { expect(bad_settings_rejected()).should_be(""); }
+        test "an idle worker ends after idle_ms" { expect(idle_workers_end()).should_be(""); }
+    }
+
+    tests "tasks" {
+        test "50,000 tasks all run" { expect(task_run_all_run()).should_be(""); }
+        test "a task that throws is reported and the next tasks still run" { expect(task_exception_reported()).should_be(""); }
+        test "a task that waits frees its place" { expect(task_waits_free_the_worker()).should_be(""); }
+        test "task.set_running(1) runs one task at a time" { expect(task_running_cap()).should_be(""); }
+        test "the elastic limit grows for long tasks" { expect(task_elastic_grows_for_long_tasks()).should_be(""); }
+        test "in a test with test_dispatchers() a task is held until the test runs it, in order" { expect(task_in_a_test_is_held_until_the_test_runs_it()).should_be(""); }
+    }
+}

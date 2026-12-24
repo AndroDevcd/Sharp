@@ -110,6 +110,7 @@ static const interrupt_row interrupt_rows[] = {
     { OP_FIBER_BOUND_COUNT,     "fiber_bound_count",    op_fiber_bound_count },
     { OP_FIBER_STATE,           "fiber_state",          op_fiber_state },
     { OP_FIBER_CURRENT,         "fiber_current",        op_fiber_current },
+    { OP_FIBER_POOL,            "fiber_pool",           op_fiber_pool },
 
     // ---- files.cpp
     { OP_ABS_PATH,              "abs_path",             op_abs_path },

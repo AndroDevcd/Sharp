@@ -44,10 +44,11 @@ void init_jit_compiler() {
 }
 
 void shutdown_jit_compiler() {
-    if(jitCompiler != nullptr) {
-        delete jitCompiler;
-        jitCompiler = nullptr;
-    }
+    // The compiler is NOT deleted, and the compiled code stays where it is. The compiler owns the executable memory (asmjit's
+    // JitRuntime): freeing it while a daemon thread - which the program does not wait for, as in Android - or a thread that
+    // was asked to stop and has not yet, is still running compiled code, is an access violation at the end of the program
+    // (Windows: about half the runs of a program with a busy daemon thread). The process ends next and the system takes the
+    // memory back. (jitCompiler stays set too: jit_try_compile reads it and then uses it, with no lock in between.)
 }
 
 bool should_compile_function(sharp_function* function) {

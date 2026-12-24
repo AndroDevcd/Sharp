@@ -67,6 +67,17 @@ mutate gc {
         return bytes;
     }
 
+    /** the pool of finished fibers (the VM, interrupt 0x83): a command of it in, the bytes it held in the answer */
+    private static def fiber_pool(command: long) : long {
+        answer : long = 0;
+        asm {
+            loadl ebx, [command]
+            int 0x83
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
     private static def fact(which: long) : long {
         number : long = 0;
         asm {

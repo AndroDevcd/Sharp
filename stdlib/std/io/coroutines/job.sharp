@@ -111,6 +111,10 @@ class job : coroutine_body {
     protected arg : object?;
     protected body : coroutine_body?;
     protected fib : fiber?;
+    /** the pool whose worker runs this job (pooling.sharp), null on a fiber of its own; set while it runs */
+    protected pool_by : fiber_pool?;
+    /** 1 while this job is counted in its pool's `waiting` (pooling.sharp, WAITS: given back lazily) */
+    protected pool_counted : long = 0;
 
     // ---- guarded by lk ----------------------------------------------------------------
     protected state : long = 1;
@@ -349,7 +353,17 @@ class job : coroutine_body {
         }
 
         if(w != null) {
+            // a pooled worker does not count toward its pool's limit while its scope waits (pooling.sharp)
+            // (the RUNNING job's pool fields: `self` here is the scope being closed, not the coroutine that waits)
+            waiting_job := current_job();
+            worker : fiber_pool? = null;
+            if(waiting_job != null) { worker = waiting_job!!.pool_by; }
+            if(worker != null) {
+                if(waiting_job!!.pool_counted == 0) { waiting_job!!.pool_counted = 1; worker!!.count_wait(); }
+                if(worker!!.puts != worker!!.takes) { worker!!.wait_begins(); }
+            }
             w!!.park();
+            if(worker != null && waiting_job!!.pool_counted != 0 && worker!!.puts != worker!!.takes) { worker!!.give_back(waiting_job!!); }
         }
     }
 
@@ -759,7 +773,15 @@ class job : coroutine_body {
         // sees the waiter and wakes it. Both may: the waiter is then claimed twice, which is harmless (resume() and
         // abandon() answer false the second time, see waiter).
         waiting = w;
-        job.fence.add(0);
+        // a pooled worker counts its wait here: the atomic add is the full fence (pooling.sharp, WAITS)
+        // (fields of the job, not `localized` ones: this runs on every wait, and a field is the cheaper read)
+        worker := pool_by;
+        if(worker == null || pool_counted != 0) {
+            job.fence.add(0);
+        } else {
+            pool_counted = 1;
+            worker!!.count_wait();
+        }
         if(cancel_flag != 0) {
             waiting = null;
             return 0;
@@ -791,12 +813,21 @@ class job : coroutine_body {
         throw cause!!;
     }
 
-    /** create the fiber and let it run the body */
+    /** create the fiber and let it run the body - or give the job to its dispatcher's fiber pool (pooling.sharp) */
     protected def start() {
         target : thread? = null;
         if(dispatcher != null) {
             placer : coroutine_dispatcher = dispatcher!!;
             target = placer.select_thread();
+            if(pooling.is_on()) {
+                pool : fiber_pool? = null;
+                if(placer is pool_dispatcher) { pool = (placer as pool_dispatcher).fiber_pool_or_null(); }
+                else if(placer is thread_dispatcher) { pool = (placer as thread_dispatcher).fiber_pool_or_null(); }
+                if(pool != null) {
+                    pool!!.submit(self);
+                    return;
+                }
+            }
         }
 
         runner : fiber? = null;
@@ -810,6 +841,48 @@ class job : coroutine_body {
         args := new object[1];
         args[0] = self;
         runner!!.start(args);
+    }
+
+    /**
+     * The first function of a pooled worker fiber (pooling.sharp): coroutines one after another, each run
+     * with the same run() a new fiber uses. The loop is here, one call below fiber_main like fiber_entry, so
+     * a pooled coroutine is no deeper in its stack than one on a new fiber. `fib` is the worker while the job
+     * runs (a mutex records it as the owner).
+     */
+    protected static def pooled_entry(args: object[]) : int {
+        pool := args[0] as fiber_pool;
+        pool_worker = pool;
+        me := fiber.current();
+        next : object? = pool.next_job();
+        while(next != null) {
+            item := next!!;
+            clean := true;
+            if(item is job) {
+                j := item as job;
+                j.fib = me;
+                j.pool_by = pool;
+                try {
+                    j.run();                     // the coroutine's own result and exception are handled in here
+                } catch(t: throwable) {
+                    clean = false;               // the library itself failed: report it, do not reuse the fiber
+                    coroutine_exceptions.report(j, t);
+                }
+                j.fib = null;
+                if(!pool.job_done(j, clean)) { j.pool_by = null; break; }
+                j.pool_by = null;
+            } else {
+                // a task of task.run: no job; its exception is reported, the fiber stays usable
+                try {
+                    (item as pool_task).block();
+                } catch(t: throwable) {
+                    coroutine_exceptions.report(task.failures(), t);
+                }
+                if(!pool.job_done(null, true)) { break; }
+            }
+            next = pool.next_job();
+        }
+        pool_worker = null;
+        return 0;
     }
 
     /** the first function of every coroutine fiber */

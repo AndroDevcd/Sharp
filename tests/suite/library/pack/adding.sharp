@@ -1,0 +1,102 @@
+mod suite.library.pack.adding;
+
+import ( std.testing, std.pack )
+
+/** Adding records: by values, by name, as an object, as a record of another pack; and how the arrays grow. */
+
+@packed
+class point { x : double = 0.0; y : double = 0.0; label : string = ""; }
+
+tests "suite.library.pack.adding" {
+
+    test "add by position, and by name with the rest left out" {
+        made := new point_pack();
+        made.add(1.0, 2.0, "a");
+        made.add(x: 5.0, label: "b");
+        expect(made.size()).should_be(2);
+        expect(made[0].y).should_be(2.0);
+        expect(made[1].x).should_be(5.0);
+        expect(made[1].y).named("left out: 0").should_be(0.0);
+        expect(made[1].label).should_be("b");
+    }
+
+    test "add gives the index of the new record" {
+        made := new point_pack();
+        expect(made.add(1.0, 1.0, "a")).should_be(0);
+        expect(made.add(2.0, 2.0, "b")).should_be(1);
+    }
+
+    test "add an object copies its values" {
+        made := new point_pack();
+        one := new point();
+        one.x = 4.0;
+        one.label = "obj";
+        made.add(one);
+        one.x = 99.0;
+        expect(made[0].x).named("a copy: the object changed since").should_be(4.0);
+        expect(made[0].label).should_be("obj");
+    }
+
+    test "add a record of this pack or another copies its values" {
+        first := new point_pack();
+        first.add(1.0, 2.0, "a");
+        second := new point_pack();
+        second.add(first[0]);
+        first[0].x = 100.0;
+        expect(second[0].x).named("a copy").should_be(1.0);
+        expect(second[0].label).should_be("a");
+        first.add(first[0]);
+        expect(first.size()).named("a record of its own pack").should_be(2);
+        expect(first[1].x).should_be(100.0);
+    }
+
+    test "add_all of a list of objects copies each, in order" {
+        made := new point_pack();
+        objects := new list<point>();
+        a := new point();
+        a.x = 1.0;
+        b := new point();
+        b.x = 2.0;
+        objects.add(a);
+        objects.add(b);
+        made.add_all(objects);
+        a.x = 99.0;
+        expect(made.size()).should_be(2);
+        expect(made[0].x).named("a copy").should_be(1.0);
+        expect(made[1].x).should_be(2.0);
+    }
+
+    test "add_all of a pack copies its records, and of its own pack doubles it" {
+        made := new point_pack();
+        made.add(1.0, 0.0, "a");
+        made.add(2.0, 0.0, "b");
+        other := new point_pack();
+        other.add_all(made);
+        expect(other.size()).should_be(2);
+        expect(other[1].label).should_be("b");
+        made.add_all(made);
+        expect(made.size()).should_be(4);
+        expect(made[2].x).should_be(1.0);
+        expect(made[3].label).should_be("b");
+    }
+
+    test "it starts with room for 10 records and doubles" {
+        made := new point_pack();
+        expect(made.capacity()).should_be(10);
+        for(i : long = 0; i < 11; i++) { made.add(i * 1.0, 0.0, ""); }
+        expect(made.capacity()).should_be(20);
+        for(i : long = 0; i < 20; i++) { made.add(i * 1.0, 0.0, ""); }
+        expect(made.capacity()).should_be(40);
+        expect(made.size()).should_be(31);
+        expect(made[30].x).named("the last, after two growths").should_be(19.0);
+        expect(made[10].x).named("one that moved with the arrays").should_be(10.0);
+    }
+
+    test "the room asked for, even none" {
+        expect(new point_pack(1000).capacity()).should_be(1000);
+        none := new point_pack(0);
+        expect(none.capacity()).should_be(0);
+        none.add(1.0, 1.0, "grows from nothing");
+        expect(none[0].label).should_be("grows from nothing");
+    }
+}
