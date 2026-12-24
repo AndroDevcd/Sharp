@@ -68,6 +68,11 @@ not know the language: what can be done now, or what behaves differently.
         * `async_handler.flush()` NO LONGER RETURNS BEFORE THE NOTE "log records dropped" IS WRITTEN. When the queue was empty and only that
           note was owed, the worker counted nothing as in progress, so flush() saw an idle handler and returned early.
     # Virtual machine and standard library
+        * A PROGRAM THAT ENDS WHILE A DAEMON THREAD IS BUSY NO LONGER CRASHES ON WINDOWS. At the end of a program the VM freed the
+          memory of the compiled code (the JIT's) while a daemon thread - which the program does not wait for, and which is meant to
+          die with the process - could still be running in it: an access violation (`0xC0000005`) as the program ended, in about half the
+          runs of a program with a busy daemon thread (an async log handler that was never closed was enough). The compiled code is left
+          for the system to take back when the process ends.
         * THE POOL OF FINISHED FIBERS CAN BE READ AND EMPTIED. `gc.fiber_pool_bytes()` is how much the pool holds (the fibers of
           ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`
           gives them all back: a flag is set, and the pool is emptied the next time it is used (a coroutine ends or starts, or its size
