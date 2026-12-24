@@ -297,6 +297,23 @@ if [ -z "$left" ] || [ "$left" -lt 8 ]; then
 else
     passed=$((passed+1))
 fi
+# `@reads_only` (the library's `==`, `!=`, `find`, `+`): a literal handed to them is the shared string with -O; one that is kept as well is not
+# (own/shared_text_calls.sharp: the IR of each function is in the -ir listing, its `text` instruction says `(shared)` or not)
+out=$(compile "$HERE/codegen/print.sharp" "$HERE/codegen/own/shared_text_calls.sharp" -o "$OUT/O_shared_text_calls" -O -ir)
+shared_text_ok=1
+for name in compares_equal compares_unequal finds_text adds_tail adds_number; do
+    block=$(echo "$out" | awk -v f="ir of main#__srt_global.$name " 'index($0, f) == 1 {on=1; next} /^ir of / {on=0} on')
+    if ! echo "$block" | grep -q "^ *text .*(shared)"; then
+        fail "-O shared literals ($name)" "the literal handed to the library's reads_only function is not the shared string:" "$(echo "$block" | head -6)"
+        shared_text_ok=0
+    fi
+done
+block=$(echo "$out" | awk -v f="ir of main#__srt_global.compare_and_keep " 'index($0, f) == 1 {on=1; next} /^ir of / {on=0} on')
+if echo "$block" | grep -q "^ *text .*(shared)"; then
+    fail "-O shared literals (compare_and_keep)" "a literal that is kept in a global was made the shared string:" "$(echo "$block" | head -6)"
+    shared_text_ok=0
+fi
+[ "$shared_text_ok" == 1 ] && passed=$((passed+1))
 out=$(compile "$HERE/codegen/print.sharp" "$file" -o "$OUT/O_zero" -O -O0 -timings)
 if ! echo "$out" | grep -q "optimizer 0 ms"; then
     fail "-O -O0" "-O0 did not turn the optimizer off:" "$(echo "$out" | grep "^time: layout")"

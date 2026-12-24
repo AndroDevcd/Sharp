@@ -27,6 +27,10 @@ import (
  *      @unoptimized                        -O leaves it exactly as written
  *      def srt_init()                      (finalizer/layout/unoptimized.sharp)
  *
+ *      @reads_only                         it only reads what it is given (the standard library's own: an `asm`
+ *      def operator==(str: string?)        body the optimizer cannot read); a text literal handed to it can be the
+ *                                          shared string (finalizer/layout/reads_only.sharp)
+ *
  * They are ordinary annotations, declared in the standard library (module
  * `std`: stdlib/std/annotations.sharp) and readable at run time like any
  * other. The compiler knows them by module and name, the way it knows the
@@ -45,6 +49,7 @@ const MARK_KEEP       : long = 2;
 const MARK_SUPPRESS   : long = 4;
 const MARK_PROFILE    : long = 8;
 const MARK_UNOPTIMIZED : long = 16;
+const MARK_READS_ONLY : long = 32;
 
 /** the mark of a library annotation by its name; 0 for any other name */
 def mark_named(name: string) : long {
@@ -53,6 +58,7 @@ def mark_named(name: string) : long {
     if(name == "suppress") { return MARK_SUPPRESS; }
     if(name == "profile") { return MARK_PROFILE; }
     if(name == "unoptimized") { return MARK_UNOPTIMIZED; }
+    if(name == "reads_only") { return MARK_READS_ONLY; }
     return 0;
 }
 
@@ -94,7 +100,17 @@ def annotations_node_of(written: sharp_declaration) : long {
     if((kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) && (node_kind == N_CLASS || node_kind == N_INTERFACE || node_kind == N_ENUM)) { fits = 1; }
     if(kind == D_FIELD && node_kind == N_VARIABLE) { fits = 1; }
     if(kind == D_FUNCTION && node_kind == N_FUNCTION) { fits = 1; }
-    if(fits == 0 || node_text(written.unit, written.node) != written.name) { return 0 - 1; }
+    if(fits == 0) { return 0 - 1; }
+    // (the name the declaration was given: an operator is "operator" and its symbol - preprocessor/declare.sharp, function_name)
+    expected : string = node_text(written.unit, written.node);
+    if(kind == D_FUNCTION) {
+        operator_node : long = tree.child_of_kind(written.node, N_OPERATOR_NAME);
+        if(operator_node >= 0) {
+            expected = "operator" + node_text(written.unit, operator_node);
+            if(expected == "operator[") { expected = "operator[]"; }
+        }
+    }
+    if(expected != written.name) { return 0 - 1; }
 
     holder : long = written.node;
     // `a : int_ref = 1, b = 2;`: the names after the first hang under the first, which has the annotations

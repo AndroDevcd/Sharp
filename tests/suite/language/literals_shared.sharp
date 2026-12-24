@@ -49,6 +49,10 @@ def fresh() : string {
     return "fresh";
 }
 
+def nothing() : string {
+    return "";
+}
+
 def save(s: string) {
     saved = s;
 }
@@ -182,6 +186,13 @@ tests "suite.language.literals_shared" {
             expect_false(is_same(a, b));
         }
         test "two literals of the same text are two objects" { expect_false(is_same("twin", "twin")); }
+
+        // `s + ""` is `s` itself, so the literal on the left of a `+` can be what the sum gives back: it must stay a new string each time
+        test "a literal with nothing added to it is a new object each time" {
+            first := "abc" + nothing();
+            second := "abc" + nothing();
+            expect_false(is_same(first, second));
+        }
 
         test "a literal in a loop is a new object each round" {
             same : long = 0;

@@ -21,7 +21,19 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-
+    # Compiler
+        * A TEXT LITERAL THAT IS ONLY COMPARED, SEARCHED FOR OR ADDED ON THE RIGHT IS NO LONGER MADE AGAIN EVERY TIME ITS LINE RUNS (`-O`).
+          `name == "Ada"`, `name != "Ada"`, `name.find("da")`, `name + " tail"` and `"id=" + n + " ok"` made a new string for every
+          literal each time they ran, because the optimizer could not see inside the library's `asm` functions and took the worst. They
+          now share the one string of that text, as `"hello".size()` already did: `name == "Ada"` allocates nothing, `name + " tail"`
+          only the result, and a four-part `+` chain went from 200 bytes to 128. The literal on the LEFT of a `+` stays new (`s + ""` is
+          `s` itself, so that literal could be the result), and a literal that is also kept, returned or compared by identity stays new.
+          The library says what the optimizer cannot read with a new annotation, `@reads_only` ("only reads what it is given"), on `string`'s
+          `==`, `find`, `+`'s helper and the number-to-text helpers. Only the standard library may use it: on a function of a program it
+          is ignored and W1058 says so.
+        * AN ANNOTATION ON AN OPERATOR FUNCTION IS NOW FOUND. `@unoptimized`, `@deprecated`, `@keep`, `@profile` and `@suppress` in front of
+          `def operator+(...)` and the like were never seen by the compiler (it matched the function to its place in the file by a name
+          the operators do not have there).
 ##### Version 0.8.6 (December 23, 2026)
     # Language and compiler
         * A NEW COLLECTION KIND, `indexed<t>`, WALKED BY POSITION. A class that is `indexed<t>` has `size()` and `[i]`, and

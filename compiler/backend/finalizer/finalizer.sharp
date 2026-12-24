@@ -165,6 +165,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     warn_profiled_plain_fields(analysed, result.warnings);
     decide_profiled(layout, request.profile);
     decide_unoptimized(layout, result.warnings);
+    decide_reads_only(layout, result.warnings);
     if(layout.entry == null) {
         result.plain_errors.add("error[E0970]: internal error: the function the VM starts at was not laid out\n");
         return result;
