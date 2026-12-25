@@ -248,10 +248,6 @@ vm_thread_entry(void *arg)
 
     end:
     TELEMETRY(telemetry_thread_end();)
-#ifdef SHARP_PROF_
-    if(vm.state != VM_TERMINATED)
-        thread_self->tprof->dump();
-#endif
 
 //    if(irCount != 0)
 //        cout << "instructions executed " << irCount << " overflowed " << overflow << endl;
@@ -712,17 +708,6 @@ void setup_thread(sharp_thread* thread) {
         initialize_main_thread_stack(exeArgs);
         setup_sig_handler();
     }
-
-
-#ifdef SHARP_PROF_
-    tprof = new Profiler();
-    tprof->init(this_fiber->stackLimit);
-    tprof->starttm=Clock::steadyTimeInNSecs();
-    for(size_t i = 0; i < vm.manifest.methods; i++) {
-        funcProf prof = funcProf(vm.methods+i);
-        tprof->functions.push_back(prof);
-    }
-#endif
 
     if(thread->currentThread.o != nullptr
        && thread->currentThread.o->class_id() == vm.thread_class->address) {

@@ -60,9 +60,10 @@
 #include <vector>
 
 // Direct calls do prepare_method()'s work in machine code. Builds where
-// prepare_method() checks or counts more than that keep every call on the slow
-// way through the runtime.
-#if !defined(SAFE_EXECUTION) && !defined(SHARP_TELEMETRY) && !defined(SHARP_TYPE_CHECK)
+// prepare_method() checks more than that keep every call on the slow way
+// through the runtime. (The debug VM, SHARP_DEBUG_VM, keeps them direct: it
+// measures what the other VM runs.)
+#if !defined(SAFE_EXECUTION) && !defined(SHARP_TYPE_CHECK)
 #define SHARP_JIT_DIRECT_CALLS
 #endif
 
@@ -139,9 +140,20 @@ const int WINDOWS_SAVED_XMM = 6;        // xmm6 .. xmm11
 const int FRAME_SCRATCH = 0;        // a value kept across a helper call (opcode/allocation.cpp) ...
 const int FRAME_CALLEE = 0;         // ... or the function a virtual or function-value call found, while it runs: never both at once
 const int FRAME_INDEX = 8;          // [LAZY-STATE] this call's place in the list of callers: what task->callFramePtr is while
-                                    // the function runs (the record of ITS caller; -1 for a fiber's first function)
+                                    // the function runs (the record of ITS caller; -1 for a fiber's first function).
+                                    // The place is the LOW 32 bits; the high 32 say whether that record is written:
+const int FRAME_RECORDED = 12;      // [LAZY-RECORD] 1: task->frames[place] is right; 0: it is still to be written (fill_frames)
 const int FRAME_FP_BELOW_SP = 16;   // how far our fp is below sp, while a function we called directly runs
 const int FRAME_SIZE = 24;
+const int FRAME_RETURN = 24;        // where the caller goes on (the machine call put it there): the call site's mark follows it
+const int FRAME_OF_CALLER = 32;     // the caller's machine frame, when the caller is compiled code that called directly
+
+// ---- the mark after a direct call ([LAZY-RECORD], opcode/direct_calls.cpp) ----
+// `nop dword ptr [rax + <number>]`: seven bytes that do nothing; the number says which call this is (jit_call_site)
+const int CALL_MARK_BYTES = 7;
+
+/** [LAZY-RECORD] writes the frame records direct calls left out, from this machine frame up: the long way (opcode/direct_calls.cpp) */
+void jit_rt_fill_frames(fiber *task, uintptr_t *machineFrame, sharp_function *callee, stack_item *calleeFp);
 
 /** what an emit_<kind>() function says about the current instruction */
 enum emit_result {
@@ -175,6 +187,9 @@ public:
 
     /** the whole function; false = it cannot be compiled (see blockedBy) */
     bool generate();
+
+    /** where the rare code behind the instructions begins: the slow paths and the sections (the code map of x64_compiler.cpp) */
+    asmjit::Label rare_code_label() const { return factWasWrong; }
 
     // ---- results, read by X64Compiler ----
     std::vector<asmjit::Label> labels;  // machine code of each instruction, by pc
@@ -215,9 +230,19 @@ private:
     asmjit::Label resumeFromRegisters;
     // a direct call came back with something other than JIT_OK
     asmjit::Label callNotFinished;
+    // [LAZY-RECORD] writes the frame records that direct calls left out (keeps every register; opcode/direct_calls.cpp)
+    asmjit::Label fillFrames;
+    void emit_fill_frames();
+    void call_site_mark(opcode_instr *callPc);
+    bool inInstructions = false;    // the instructions are being written (not the doors, the slow paths, the sections)
+    bool leavesRegisterMode = false;        // an instruction's own code can leave register mode, or calls a function whose
+                                            // record it writes: jit_compiled_function::leavesRegisterMode
 
     void decode();
     bool emit_instruction();
+#ifdef SHARP_DEBUG_VM
+    void count_instruction();           // SHARP_JIT_COUNT: for measuring (x64_generator.cpp)
+#endif
 
     // ---- sections/ ----
     void emit_entry();

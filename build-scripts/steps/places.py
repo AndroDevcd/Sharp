@@ -33,7 +33,14 @@ ON_WINDOWS = os.name == "nt"
 # ---- the Linux side: the work folder
 WORK = Path(os.environ.get("SHARP_WORK") or Path.home() / "sharp_work")
 VM = WORK / "sharp_dev" / "sharp"               # the Linux VM the scripts build and use
+VM_DEBUG = WORK / "sharp_debug_dev" / "sharp"   # the Linux debug VM (the same sources with -DSHARP_DEBUG_VM: vm.build_vm_debug)
 SDB = WORK / "sdb_dev" / "sdb"                  # the Linux debugger
+# WHAT THE VM IS CALLED WHERE IT IS SHIPPED AND INSTALLED (an archive's linux/ or windows/, a version's folder): two programs,
+# and the command `sharp` is the starter that picks one (zip-contents: linux/starter, windows/shim/sharp_shim.c). A build
+# folder still calls what it builds `sharp` - the build and the tests run it from there, under that name.
+VM_PROGRAM = "sharp-vm"                         # (+ .exe on Windows)
+VM_DEBUG_PROGRAM = "sharp-vm-debug"             # what `sharp --debug` starts
+OLD_VM_PROGRAM = "sharp"                        # an archive or a version from before the VM had two programs
 COMPILER = WORK / "out" / "boot" / "sharpc_boot"    # the compiler (a Sharp program: run as  VM COMPILER ...)
 STDLIB = WORK / "stdlib"                        # the copy of the standard library the compiles read
 SUITE = WORK / "suite"                          # the copy of tests/suite the tests build and run
@@ -41,6 +48,7 @@ LINUX_GUI_LIBRARY = WORK / "out" / "gui_lib" / "sharpgui.so"
 
 # ---- the Windows side: inside the repository
 WINDOWS_VM = REPO / "cmake-build-windows-vm" / "sharp.exe"
+WINDOWS_VM_DEBUG = REPO / "cmake-build-windows-vm-debug" / "sharp.exe"   # the debug VM (vm.build_vm_debug)
 WINDOWS_SDB = REPO / "cmake-build-windows-sdb" / "sdb.exe"
 WINDOWS_SHIM = REPO / "cmake-build-windows-vm" / "starter.exe"   # bin\sharp.exe / bin\sdb.exe of an install (vm.build_shim)
 WINDOWS_GUI_LIBRARY = REPO / "build" / "gui" / "sharpgui.dll"
@@ -69,6 +77,20 @@ def platform_vm(platform):
     if platform == "windows-x64":
         return WINDOWS_VM
     return VM if platform == "linux-x64" else PLATFORM_BUILDS / platform / "vm" / "sharp"
+
+
+def platform_vm_debug(platform):
+    """the debug VM of a platform (it may not be there: a platform it was not built for is packed without one)"""
+    if platform == "windows-x64":
+        return WINDOWS_VM_DEBUG
+    return VM_DEBUG if platform == "linux-x64" else PLATFORM_BUILDS / platform / "vm-debug" / "sharp"
+
+
+def installed_vm(folder):
+    """the VM in a version's folder or an archive's system folder: sharp-vm(.exe), or sharp(.exe) in one from before the VM had two programs"""
+    ending = ".exe" if (Path(folder) / (VM_PROGRAM + ".exe")).exists() or (Path(folder) / (OLD_VM_PROGRAM + ".exe")).exists() else ""
+    new = Path(folder) / (VM_PROGRAM + ending)
+    return new if new.exists() else Path(folder) / (OLD_VM_PROGRAM + ending)
 
 
 def platform_sdb(platform):

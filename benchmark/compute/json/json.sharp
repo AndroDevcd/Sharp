@@ -1,0 +1,555 @@
+mod main;
+
+import ( std.io )
+
+// json (Are We Fast Yet): a recursive-descent JSON parser written in the language itself. A JSON text of about
+// 100 KB is built once at start-up by a fixed generator (nested objects and arrays, strings with escapes, whole
+// numbers, decimals, true / false / null); a round parses it 200 times into a tree of values and walks every tree.
+// The result is a number counted from the tree of the last parse (objects, arrays, text lengths, numbers, names
+// found again through each object's hash table) plus the length of the text.
+
+PARSES : long = 200;
+ITEMS : long = 400;
+MAX_DEPTH : long = 4;
+
+// ---------------------------------------------------------------- the text that is parsed
+
+WORDS : string[] = new string[] { "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta" };
+
+FRAGMENTS : string[] = new string[] {
+    "plain text", "with \\\"quotes\\\"", "line\\nbreak", "tab\\tstop",
+    "back\\\\slash", "sol\\/idus", "uni\\u0041code", "form\\ffeed\\bback\\rreturn"
+};
+
+seed : long = 74755;
+
+def next_random() : long {
+    seed = ((seed * 1309) + 13849) & 65535;
+    return seed;
+}
+
+def generate_string(out: string_builder) {
+    out.append('"');
+    count : long = 1 + next_random() % 3;
+    for(i : long = 0; i < count; i++) {
+        if(i > 0) { out.append(' '); }
+        out.append(FRAGMENTS[next_random() % 8]);
+    }
+    out.append('"');
+}
+
+def generate_number(out: string_builder) {
+    kind : long = next_random() % 4;
+    if(kind == 0) {
+        out.append_int(next_random());
+    } else if(kind == 1) {
+        out.append('-');
+        out.append_int(next_random());
+    } else if(kind == 2) {
+        out.append_int(next_random());
+        out.append('.');
+        out.append_int(next_random() % 1000);
+    } else {
+        out.append_int(next_random() % 100);
+        out.append('.');
+        out.append_int(next_random() % 10);
+        if(next_random() % 2 == 0) { out.append("e"); } else { out.append("E-"); }
+        out.append_int(next_random() % 20);
+    }
+}
+
+def generate_object(out: string_builder, depth: long) {
+    out.append('{');
+    count : long = next_random() % 6;
+    for(i : long = 0; i < count; i++) {
+        if(i > 0) { out.append(','); }
+        out.append('\n');
+        for(s : long = 0; s <= depth; s++) { out.append(' '); }
+        out.append('"');
+        out.append(WORDS[next_random() % 8]);
+        out.append_int(i);
+        out.append("\": ");
+        generate_value(out, depth + 1);
+    }
+    if(count > 0) {
+        out.append('\n');
+        for(s : long = 0; s < depth; s++) { out.append(' '); }
+    }
+    out.append('}');
+}
+
+def generate_array(out: string_builder, depth: long) {
+    out.append('[');
+    count : long = next_random() % 7;
+    for(i : long = 0; i < count; i++) {
+        if(i > 0) { out.append(", "); }
+        generate_value(out, depth + 1);
+    }
+    out.append(']');
+}
+
+def generate_value(out: string_builder, depth: long) {
+    kind : long = next_random() % 12;
+    if(kind < 5) {
+        if(depth < MAX_DEPTH) {
+            if(kind < 3) { generate_object(out, depth); } else { generate_array(out, depth); }
+        } else {
+            if(kind < 3) { generate_string(out); } else { generate_number(out); }
+        }
+    } else if(kind < 8) {
+        generate_string(out);
+    } else if(kind < 10) {
+        generate_number(out);
+    } else if(kind == 10) {
+        if(next_random() % 2 == 0) { out.append("true"); } else { out.append("false"); }
+    } else {
+        out.append("null");
+    }
+}
+
+def generate_text() : string {
+    out := new string_builder();
+    out.append("{\"head\": {\"kind\": \"generated\", \"version\": 3, \"ready\": true},\n \"operations\": [");
+    for(i : long = 0; i < ITEMS; i++) {
+        if(i > 0) { out.append(",\n  "); }
+        generate_object(out, 2);
+        out.append(", ");
+        generate_value(out, 1);
+    }
+    out.append("]}\n");
+    return out.build();
+}
+
+// ---------------------------------------------------------------- the values
+
+class counter {
+    objects : long = 0;
+    arrays : long = 0;
+    strings : long = 0;
+    string_chars : long = 0;
+    numbers : long = 0;
+    number_chars : long = 0;
+    name_chars : long = 0;
+    found : long = 0;
+    trues : long = 0;
+    falses : long = 0;
+    nulls : long = 0;
+}
+
+class json_value {
+    def count(c: counter);
+}
+
+// json_literal: null, true, false (one of each)
+class json_literal base json_value {
+    value : string;
+    is_null : bool = false;
+    is_true : bool = false;
+    is_false : bool = false;
+
+    json_literal(value: string) {
+        self->value = value;
+        is_null = value == "null";
+        is_true = value == "true";
+        is_false = value == "false";
+    }
+
+    override def count(c: counter) {
+        if(is_true) { c.trues++; }
+        else if(is_false) { c.falses++; }
+        else { c.nulls++; }
+    }
+}
+
+LITERAL_NULL : json_literal = new json_literal("null");
+LITERAL_TRUE : json_literal = new json_literal("true");
+LITERAL_FALSE : json_literal = new json_literal("false");
+
+class json_string base json_value {
+    text : string;
+
+    json_string(text: string) { self->text = text; }
+
+    override def count(c: counter) {
+        c.strings++;
+        c.string_chars += text.size();
+    }
+}
+
+// json_number: keeps the text of the number
+class json_number base json_value {
+    text : string;
+
+    json_number(text: string) { self->text = text; }
+
+    override def count(c: counter) {
+        c.numbers++;
+        c.number_chars += text.size();
+    }
+}
+
+class json_array base json_value {
+    values : list<json_value> = new list<json_value>();
+
+    def add(value: json_value) { values.add(value); }
+
+    override def count(c: counter) {
+        c.arrays++;
+        for(i : long = 0; i < values.size(); i++) { values.at(i).count(c); }
+    }
+}
+
+// hash_index_table: from the hash of a name to the place of the member, for the first 255 members
+def string_hash(text: string) : long {
+    hash : long = 0;
+    for(i : long = 0; i < text.size(); i++) { hash = (hash * 31 + text.at(i)) & 16777215; }
+    return hash;
+}
+
+def hash_slot_for(name: string) : long {
+    return string_hash(name) & 31;
+}
+
+class hash_index_table {
+    hash_table : long[] = new long[32];
+
+    def add(name: string, index: long) {
+        slot : long = hash_slot_for(name);
+        if(index < 255) {
+            hash_table[slot] = index + 1;
+        } else {
+            hash_table[slot] = 0;
+        }
+    }
+
+    def find(name: string) : long {
+        slot : long = hash_slot_for(name);
+        return hash_table[slot] - 1;
+    }
+}
+
+class json_object base json_value {
+    names : list<string> = new list<string>();
+    values : list<json_value> = new list<json_value>();
+    table : hash_index_table = new hash_index_table();
+
+    def add(name: string, value: json_value) {
+        table.add(name, names.size());
+        names.add(name);
+        values.add(value);
+    }
+
+    def index_of(name: string) : long {
+        index : long = table.find(name);
+        if(index != -1 && name == names.at(index)) { return index; }
+        for(i : long = names.size() - 1; i >= 0; i--) {
+            if(name == names.at(i)) { return i; }
+        }
+        return -1;
+    }
+
+    def find(name: string) : json_value? {
+        index : long = index_of(name);
+        if(index == -1) { return null; }
+        return values.at(index);
+    }
+
+    override def count(c: counter) {
+        c.objects++;
+        for(i : long = 0; i < names.size(); i++) {
+            name := names.at(i);
+            value := values.at(i);
+            c.name_chars += name.size();
+            if(find(name) == value) { c.found++; }
+            value.count(c);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the parser
+
+def hex_value(ch: long) : long {
+    if(ch >= '0' && ch <= '9') { return ch - '0'; }
+    if(ch >= 'a' && ch <= 'f') { return ch - 'a' + 10; }
+    return ch - 'A' + 10;
+}
+
+class parser {
+    input : string;
+    length : long = 0;
+    index : long = -1;
+    line : long = 1;
+    column : long = 0;
+    current : long = -1;                // the character at index, -1 at the end of the text
+    capture_buffer : string = "";
+    capture_start : long = -1;
+
+    parser(input: string) {
+        self->input = input;
+        length = input.size();
+    }
+
+    def expected(what: string) : exception {
+        return new exception("Expected " + what + " at " + line + ":" + (index - column));
+    }
+
+    def read() {
+        if(current == '\n') {
+            line++;
+            column = index;
+        }
+        index++;
+        if(index < length) {
+            current = input.at(index);
+        } else {
+            current = -1;
+        }
+    }
+
+    def read_char(ch: long) : bool {
+        if(current != ch) { return false; }
+        read();
+        return true;
+    }
+
+    def read_required_char(ch: long) {
+        if(!read_char(ch)) { throw expected("'" + (ch as char) + "'"); }
+    }
+
+    def is_white_space() : bool {
+        return current == ' ' || current == '\t' || current == '\n' || current == '\r';
+    }
+
+    def is_digit() : bool {
+        return current >= '0' && current <= '9';
+    }
+
+    def is_hex_digit() : bool {
+        return (current >= '0' && current <= '9') || (current >= 'a' && current <= 'f')
+            || (current >= 'A' && current <= 'F');
+    }
+
+    def is_end_of_text() : bool {
+        return current == -1;
+    }
+
+    def skip_white_space() {
+        while(is_white_space()) { read(); }
+    }
+
+    def read_digit() : bool {
+        if(!is_digit()) { return false; }
+        read();
+        return true;
+    }
+
+    def start_capture() {
+        capture_start = index;
+    }
+
+    def pause_capture() {
+        capture_buffer += input.substring(capture_start, index);
+        capture_start = -1;
+    }
+
+    def end_capture() : string {
+        captured : string = "";
+        if(capture_buffer.is_empty()) {
+            captured = input.substring(capture_start, index);
+        } else {
+            capture_buffer += input.substring(capture_start, index);
+            captured = capture_buffer;
+            capture_buffer = "";
+        }
+        capture_start = -1;
+        return captured;
+    }
+
+    def read_escape() {
+        read();
+        when(current) {
+            '"', '/', '\\' -> { capture_buffer += current as char; }
+            'b' -> { capture_buffer += '\b'; }
+            'f' -> { capture_buffer += '\f'; }
+            'n' -> { capture_buffer += '\n'; }
+            'r' -> { capture_buffer += '\r'; }
+            't' -> { capture_buffer += '\t'; }
+            'u' -> {
+                code : long = 0;
+                for(i : long = 0; i < 4; i++) {
+                    read();
+                    if(!is_hex_digit()) { throw expected("hexadecimal digit"); }
+                    code = code * 16 + hex_value(current);
+                }
+                capture_buffer += code as char;
+            }
+            else -> { throw expected("valid escape sequence"); }
+        }
+        read();
+    }
+
+    def read_string_internal() : string {
+        read();
+        start_capture();
+        while(current != '"') {
+            if(current == '\\') {
+                pause_capture();
+                read_escape();
+                start_capture();
+            } else if(current == -1) {
+                throw expected("valid string character");
+            } else {
+                read();
+            }
+        }
+        text := end_capture();
+        read();
+        return text;
+    }
+
+    def read_string() : json_value {
+        return new json_string(read_string_internal());
+    }
+
+    def read_name() : string {
+        if(current != '"') { throw expected("name"); }
+        return read_string_internal();
+    }
+
+    def read_null() : json_value {
+        read();
+        read_required_char('u');
+        read_required_char('l');
+        read_required_char('l');
+        return LITERAL_NULL;
+    }
+
+    def read_true() : json_value {
+        read();
+        read_required_char('r');
+        read_required_char('u');
+        read_required_char('e');
+        return LITERAL_TRUE;
+    }
+
+    def read_false() : json_value {
+        read();
+        read_required_char('a');
+        read_required_char('l');
+        read_required_char('s');
+        read_required_char('e');
+        return LITERAL_FALSE;
+    }
+
+    def read_fraction() : bool {
+        if(!read_char('.')) { return false; }
+        if(!read_digit()) { throw expected("digit"); }
+        while(read_digit()) { }
+        return true;
+    }
+
+    def read_exponent() : bool {
+        if(!read_char('e') && !read_char('E')) { return false; }
+        if(!read_char('+')) { read_char('-'); }
+        if(!read_digit()) { throw expected("digit"); }
+        while(read_digit()) { }
+        return true;
+    }
+
+    def read_number() : json_value {
+        start_capture();
+        read_char('-');
+        first_digit : long = current;
+        if(!read_digit()) { throw expected("digit"); }
+        if(first_digit != '0') {
+            while(read_digit()) { }
+        }
+        read_fraction();
+        read_exponent();
+        return new json_number(end_capture());
+    }
+
+    def read_array() : json_value {
+        read();
+        array := new json_array();
+        skip_white_space();
+        if(read_char(']')) { return array; }
+        do {
+            skip_white_space();
+            array.add(read_value());
+            skip_white_space();
+        } while(read_char(','));
+        if(!read_char(']')) { throw expected("',' or ']'"); }
+        return array;
+    }
+
+    def read_object() : json_value {
+        read();
+        made := new json_object();
+        skip_white_space();
+        if(read_char('}')) { return made; }
+        do {
+            skip_white_space();
+            name := read_name();
+            skip_white_space();
+            if(!read_char(':')) { throw expected("':'"); }
+            skip_white_space();
+            made.add(name, read_value());
+            skip_white_space();
+        } while(read_char(','));
+        if(!read_char('}')) { throw expected("',' or '}'"); }
+        return made;
+    }
+
+    def read_value() : json_value {
+        when(current) {
+            'n' -> return read_null();
+            't' -> return read_true();
+            'f' -> return read_false();
+            '"' -> return read_string();
+            '[' -> return read_array();
+            '{' -> return read_object();
+            '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' -> return read_number();
+            else -> { throw expected("value"); }
+        }
+    }
+
+    def parse() : json_value {
+        read();
+        skip_white_space();
+        result := read_value();
+        skip_white_space();
+        if(!is_end_of_text()) { throw new exception("Unexpected character"); }
+        return result;
+    }
+}
+
+// ---------------------------------------------------------------- the round
+
+def one_round(text: string) : long {
+    result : long = 0;
+    for(n : long = 0; n < PARSES; n++) {
+        p := new parser(text);
+        root := p.parse();
+        c := new counter();
+        root.count(c);
+        result = c.objects * 1000003 + c.arrays * 1009 + c.strings * 101 + c.string_chars
+            + c.numbers * 103 + c.number_chars * 17 + c.name_chars * 3 + c.found * 11
+            + c.trues * 5 + c.falses * 7 + c.nulls * 13 + p.length;
+    }
+    return result;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    text := generate_text();
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round(text);
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

@@ -1,0 +1,31 @@
+mod std.net;
+
+/**
+ * HOW AN http_server SHARES ITS WORK AMONG ITS THREADS: web.threading(http_threading.event_loops). No way is the best
+ * for every server; which one is decided by what the handlers do.
+ *
+ *      Other libraries have the same two, under the same names: Vert.x (ThreadingModel.EVENT_LOOP / WORKER), Undertow
+ *      (IO threads / the worker thread pool), Netty (an EventLoopGroup).
+ */
+enum http_threading {
+    /**
+     * A POOL OF WORKERS (the default). No worker owns a connection: whichever is free takes the next request. A handler
+     * that waits - for a database, another server, a file - holds its own request and nothing else, however many wait
+     * at once (up to `most_workers`). For a server whose handlers wait.
+     */
+    worker_pool = 0,
+
+    /**
+     * AN EVENT LOOP FOR EACH WORKER. Each worker keeps connections of its own and goes on looking for the next request
+     * for a millisecond after one before it sleeps: nothing is handed between threads and no thread is woken for a
+     * request. A server whose handlers answer at once, from what the program holds in memory, serves several times as
+     * many requests this way.
+     *
+     * WHAT IT COSTS, and why it is not the default: a worker that is asked something every millisecond or so never
+     * sleeps, so the server uses more of the processor than its work needs; and a handler that DOES wait keeps the
+     * other connections of its worker waiting for `slow_after` milliseconds, until they are handed to another worker.
+     * A server whose handlers wait is slower this way, not faster. (The rule of every library that has event loops:
+     * do not wait in one.)
+     */
+    event_loops = 1
+}

@@ -52,25 +52,41 @@ using namespace std;
 #define __os_yield() sched_yield();
 #endif
 
+// THE SWITCHES OF A BUILD. Each is off unless the build says -D<name> (or the line here is uncommented), and what is
+// behind one that is off is not compiled at all: no code, no cost.
+//
+//   SHARP_DEBUG_VM         THE DEBUG VM: the program `sharp-vm-debug`, started by `sharp --debug` (build-scripts/steps/vm.py).
+//                          Everything that watches the VM at work and that the VM people run (`sharp-vm`) must not carry:
+//                            - the collector's log, stress and census      -gclog, -gcstress <n>, SHARP_GC=log,stress,census
+//                            - the VM's own counters and timers             runtime/telemetry (SHARP_TELEMETRY_FILE)
+//                            - the map of the machine code and the count of
+//                              every instruction the compiled code runs     SHARP_JIT_MAP, SHARP_JIT_COUNT (runtime/jit/x64)
+//                            - what the assembler says when it fails        (was JIT_DEBUG)
+//                            - the settings that change how the JIT compiles,
+//                              for trying one thing against another          SHARP_X64_SHIFT, _LOOP_ALIGN, _UNCHECKED, _WRITE_THROUGH,
+//                                                                            _SLOT_HOMES, _SIX_HOMES, _REG_TRACK; SHARP_ARM_HOMES
+//                                                                            (read through DEBUG_VM_SETTING, below)
+//                          The JIT is the same as the VM's - direct calls and all - so what is measured is what runs.
+//   SHARP_TYPE_CHECK       every slot remembers what kind of value it holds, and every read checks it (memory/type_check.h);
+//                          SHARP_CHECKED with it: the accessors of objects check what they are asked. For the tests.
+//   SAFE_EXECUTION         the interpreter checks stack and frame limits that a correct compiler never passes.
+//   SHARP_DEBUGGER_        the debugger sdb (debugger/hooks.h), with SHARP_NO_JIT: the interpreter runs everything.
+//   COROUTINE_DEBUGGING    prints what the scheduler does with every fiber. For work on the scheduler only: it is too
+//                          much to read for anything else, which is why it is not part of the debug VM.
+//   VM_DEBUG               one `switch` instead of the table of labels, so that a C++ debugger can step the interpreter.
+//   SHARP_SHOW_RUN_TIME    two lines after the program's last: how long it ran.
+//
+//#define SHARP_DEBUG_VM
 //#define SAFE_EXECUTION
 //#define VM_DEBUG
-// #define SHARP_PROF
+//#define COROUTINE_DEBUGGING
 
-// #define COROUTINE_DEBUGGING
-
-// Built-in VM performance telemetry (runtime/telemetry). When defined the
-// runtime records where time is spent (interpreter vs jit vs gc vs waiting),
-// context switches, hot opcodes/functions, why functions could not be jit
-// compiled, etc. and writes sharp_telemetry.txt when the program exits.
-// When NOT defined none of that code is compiled in (zero cost).
-// #define SHARP_TELEMETRY
-
-#ifdef SHARP_PROF_
-#define PROFILER_NAME "tanto"
-#endif
-
-#ifndef DEBUGGING
-#define DEBUGGING
+// A SETTING OF THE DEBUG VM, read from the environment: its text, or null when it is not set. In the VM people run it
+// is always null - no look at the environment, and the code that would act on the setting is left out by the compiler.
+#ifdef SHARP_DEBUG_VM
+#define DEBUG_VM_SETTING(name) getenv(name)
+#else
+#define DEBUG_VM_SETTING(name) ((const char *) nullptr)
 #endif
 
 // THE VM'S OWN WHOLE NUMBER IS 64 BITS ON EVERY MACHINE, 32-bit ones included (a Raspberry Pi 2).

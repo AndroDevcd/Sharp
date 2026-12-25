@@ -79,8 +79,9 @@ know - test 20 (test.py) is what says so.
 SINGLE STEPS - what a release runs one after the other (release.py); each also runs alone:
 
     build.py vm [flags]           only the VM       OUT=<folder>: another VM, built there, straight from the
-    build.py sdb [flags]          only the debugger   repository or from SOURCES=<a copy of it>, with these C++
-                                                      flags (steps/vm.py lists the rest: CXX, JOBS, LDFLAGS ...)
+    build.py vm-debug [flags]     only the debug VM   repository or from SOURCES=<a copy of it>, with these C++
+    build.py sdb [flags]          only the debugger   flags (steps/vm.py lists the rest: CXX, JOBS, LDFLAGS ...)
+                                  (the debug VM: the VM with -DSHARP_DEBUG_VM, installed as sharp-vm-debug - `sharp --debug`)
     build.py gui [installed]      the GUI's native library (steps/gui_library.py)
     build.py plugin [test]        Windows: the CLion plugin (steps/plugin.py)
     build.py chain                the chain: the pinned compiler builds these sources (steps/chain.py)
@@ -97,9 +98,9 @@ import sys
 
 from steps import chain, development, gui_library, package, places, platforms, plugin, release_compilers, sources, vm
 
-ACTIONS = ["compiler", "install", "snapshot", "toolchains", "vm", "sdb", "gui", "plugin", "chain",
+ACTIONS = ["compiler", "install", "snapshot", "toolchains", "vm", "vm-debug", "sdb", "gui", "plugin", "chain",
            "release-compilers", "arm-vms", "pack-release", "stage", "snapshot-stage", "pack-snapshot"]
-ONLY_ON_LINUX = "build.py builds on Linux or inside WSL. On Windows these work:  install, install library, snapshot <version>, toolchains, vm, sdb, gui, plugin"
+ONLY_ON_LINUX = "build.py builds on Linux or inside WSL. On Windows these work:  install, install library, snapshot <version>, toolchains, vm, vm-debug, sdb, gui, plugin"
 
 
 def main(words):
@@ -134,8 +135,8 @@ def main(words):
     if action == "snapshot":
         development.snapshot(version)
         return 0
-    if action in ("vm", "sdb") and (places.ON_WINDOWS or os.environ.get("OUT")):
-        build_it = vm.build_vm if action == "vm" else vm.build_sdb
+    if action in ("vm", "vm-debug", "sdb") and (places.ON_WINDOWS or os.environ.get("OUT")):
+        build_it = {"vm": vm.build_vm, "vm-debug": vm.build_vm_debug, "sdb": vm.build_sdb}[action]
         flags = [word for word in more if word.startswith("-")]
         return 0 if build_it(sources=os.environ.get("SOURCES"), out=os.environ.get("OUT"), flags=flags) else 1
     if action == "gui":
@@ -172,6 +173,8 @@ def main(words):
         return 0 if development.build(vm_only=True) else 1
     if action == "sdb":
         return 0 if development.build_sdb() else 1
+    if action == "vm-debug":
+        return 0 if development.build_vm_debug() else 1
     if action == "install":
         development.install()
         return 0

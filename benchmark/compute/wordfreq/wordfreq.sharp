@@ -1,0 +1,82 @@
+mod main;
+
+import ( std.io )
+
+// wordfreq: a text of 300,000 words (5,000 different made-up words, some far more frequent than others) is split
+// at its spaces and the words are counted in a map from text to number, 20 times a round with a new map each time;
+// then every word of the vocabulary is looked up.
+// The result adds up, per count, the sum of count * (index mod 97 + 1) over the vocabulary and the number of
+// different words * 1000003.
+
+VOCABULARY : long = 5000;
+WORDS : long = 300000;
+COUNTS : long = 20;
+
+seed : long = 74755;
+
+def next_random() : long {
+    seed = ((seed * 1309) + 13849) & 65535;
+    return seed;
+}
+
+def count_words(text: string, vocabulary: string[]) : long {
+    counts := new hash_map<string, long>();
+    length : long = text.size();
+    start : long = 0;
+    for(i : long = 0; i <= length; i++) {
+        if(i == length || text.at(i) == ' ') {
+            word := text.substring(start, i);
+            counts.put(word, counts.get_or(word, 0) + 1);
+            start = i + 1;
+        }
+    }
+    total : long = 0;
+    for(i : long = 0; i < VOCABULARY; i++) {
+        total += counts.get_or(vocabulary[i], 0) * (i % 97 + 1);
+    }
+    total += counts.size() * 1000003;
+    return total;
+}
+
+def one_round(text: string, vocabulary: string[]) : long {
+    total : long = 0;
+    for(n : long = 0; n < COUNTS; n++) { total += count_words(text, vocabulary); }
+    return total;
+}
+
+def make_vocabulary() : string[] {
+    vocabulary := new string[VOCABULARY];
+    for(i : long = 0; i < VOCABULARY; i++) {
+        letters : long = 3 + (next_random() >> 8) % 8;
+        word := new string_builder();
+        for(k : long = 0; k < letters; k++) { word.append(('a' + next_random() % 26) as char); }
+        vocabulary[i] = word.build();
+    }
+    return vocabulary;
+}
+
+def make_text(vocabulary: string[]) : string {
+    text := new string_builder();
+    for(i : long = 0; i < WORDS; i++) {
+        r : long = next_random();
+        word := vocabulary[(r * r) / 65536 % VOCABULARY];
+        if(i > 0) { text.append(' '); }
+        text.append(word);
+    }
+    return text.build();
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    vocabulary := make_vocabulary();
+    text := make_text(vocabulary);
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round(text, vocabulary);
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

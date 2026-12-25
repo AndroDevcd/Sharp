@@ -1,0 +1,153 @@
+mod suite.jit.optimizer_never_returns;
+import ( std.testing, std.io )
+
+/**
+ * With -O a function that has no `return` and ends in a `throw` is known never to come back, and a direct call of it
+ * ends the way it stands on (backend/optimizer/passes/calls/pure_functions.sharp, FACT_NEVER_RETURNS): the code behind
+ * `if(i >= count) { refuse(i); }` knows the test passed. Whatever is removed because of that, the program must do what
+ * it says: the helper's own exception on the bad way, the element on the good one - and a helper that only SOMETIMES
+ * throws must still come back. The same tests run without -O.
+ */
+
+/** never comes back */
+def refuse(i: long) {
+    throw new out_of_bounds_exception("refused " + i);
+}
+
+/** never comes back either: it ends in a call of one that does not */
+def refuse_politely(i: long) {
+    scaled : long = i * 100;
+    refuse(scaled);
+}
+
+/** comes back for most values */
+def refuse_large(i: long) {
+    if(i > 1000) { throw new out_of_bounds_exception("too large " + i); }
+}
+
+/** never comes back: a throw on both ways */
+def refuse_either(i: long) {
+    if(i < 0) { throw new out_of_bounds_exception("below " + i); }
+    throw new out_of_bounds_exception("above " + i);
+}
+
+class numbers {
+    cells : long[];
+    count : long;
+    reads : long = 0;
+
+    numbers(count: long) {
+        cells = new long[count + 4];
+        self->count = count;
+        for(i : long = 0; i < count; i++) { cells[i] = i * 3; }
+    }
+
+    def at(i: long) : long {
+        if(i < 0 || i >= count) { refuse(i); }
+        return cells[i];
+    }
+
+    def at_politely(i: long) : long {
+        if(i < 0 || i >= count) { refuse_politely(i); }
+        return cells[i];
+    }
+
+    def at_unless_large(i: long) : long {
+        refuse_large(i);
+        reads++;
+        if(i >= count) { return 0 - 1; }
+        return cells[i];
+    }
+
+    def at_either(i: long) : long {
+        if(i < 0 || i >= count) { refuse_either(i); }
+        return cells[i];
+    }
+}
+
+def total_of(all: numbers, from: long, to: long) : long {
+    total : long = 0;
+    for(i : long = from; i < to; i++) { total = total + all.at(i); }
+    return total;
+}
+
+/** what a walk from `from` to `to` says: the total, or the message of what was thrown with how far it got */
+def walk(all: numbers, from: long, to: long) : string {
+    total : long = 0;
+    i : long = from;
+    try {
+        while(i < to) {
+            total = total + all.at(i);
+            i++;
+        }
+    } catch(e: out_of_bounds_exception) {
+        return e.get_message() + " after " + total;
+    }
+    return "" + total;
+}
+
+def message_of(all: numbers, how: long, i: long) : string {
+    try {
+        if(how == 0) { return "" + all.at(i); }
+        if(how == 1) { return "" + all.at_politely(i); }
+        if(how == 2) { return "" + all.at_unless_large(i); }
+        return "" + all.at_either(i);
+    } catch(e: out_of_bounds_exception) {
+        return e.get_message();
+    }
+}
+
+/** the code behind a `try` around a call that never comes back still runs, with the values from before the call */
+def after_the_try(i: long) : long {
+    kept : long = i * 2;
+    try {
+        refuse(i);
+        kept = 0 - 1;
+    } catch(e: out_of_bounds_exception) {
+        kept = kept + 1;
+    }
+    return kept;
+}
+
+def trace_of_refusal() : string {
+    try {
+        new numbers(2).at(5);
+    } catch(e: out_of_bounds_exception) {
+        return e.stack_trace ?: "";
+    }
+    return "";
+}
+
+tests "suite.jit.optimizer_never_returns" {
+    test "the good way of a check that raises through a helper" {
+        all := new numbers(100);
+        expect("" + all.at(0) + " " + all.at(99) + " " + total_of(all, 0, 100)).should_be("0 297 14850");
+    }
+    test "the bad way throws the helper's exception, not a bad index" {
+        all := new numbers(5);
+        expect(message_of(all, 0, 5) + "|" + message_of(all, 0, 0 - 1) + "|" + message_of(all, 0, 8)).should_be("refused 5|refused -1|refused 8");
+    }
+    test "a walk past the end stops at the helper, with what it had" {
+        all := new numbers(10);
+        expect(walk(all, 0, 10) + "|" + walk(all, 7, 14) + "|" + walk(all, 0 - 1, 3)).should_be("135|refused 10 after 72|refused -1 after 0");
+    }
+    test "a helper that ends in a call of one that never comes back" {
+        all := new numbers(5);
+        expect(message_of(all, 1, 2) + "|" + message_of(all, 1, 7)).should_be("6|refused 700");
+    }
+    test "a helper with a throw on both ways" {
+        all := new numbers(5);
+        expect(message_of(all, 3, 4) + "|" + message_of(all, 3, 0 - 2) + "|" + message_of(all, 3, 9)).should_be("12|below -2|above 9");
+    }
+    test "a helper that only sometimes throws comes back" {
+        all := new numbers(5);
+        expect(message_of(all, 2, 3) + "|" + message_of(all, 2, 50) + "|" + message_of(all, 2, 5000) + "|" + all.reads)
+            .should_be("9|-1|too large 5000|2");
+    }
+    test "the code behind a try around such a call runs" {
+        expect(after_the_try(20)).should_be(41);
+    }
+    test "the stack trace names the helper" {
+        expect_true(trace_of_refusal().find("refuse()"));
+    }
+}

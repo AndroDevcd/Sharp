@@ -7,10 +7,13 @@ A release, a snapshot and a development build all have the same shape, so the sa
     sharp-<version>/            (a release: sharp-<version>-<platform>/, one zip per platform, and then only ONE of
                                  windows/ and linux/, with only that platform's programs: VERSION.txt says `platform: <id>`)
       START-HERE.txt   VERSION.txt   LICENSE ...                                  (a release)
-      windows/   win-install.cmd  win-uninstall.cmd  sharpc.cmd  hone.cmd  sharp.exe  sdb.exe  sharpgui.dll
+      windows/   win-install.cmd  win-uninstall.cmd  sharpc.cmd  hone.cmd  sharp-vm.exe  sharp-vm-debug.exe  sdb.exe  sharpgui.dll
                  starter.exe      the starter, built from zip-contents/windows/shim/sharp_shim.c (vm.build_shim)
-      linux/     unix-install.sh  unix-uninstall.sh  sharpc      hone      sharp      sdb      sharpgui.so
+      linux/     unix-install.sh  unix-uninstall.sh  sharpc      hone      sharp-vm      sharp-vm-debug      sdb      sharpgui.so
                  starter          the starter script
+                 (sharp-vm: the VM. sharp-vm-debug: the same VM built with -DSHARP_DEBUG_VM, what `sharp --debug` runs - the
+                  collector's log and stress, the VM's counters, what its compiled code does. THE COMMAND `sharp` IS THE STARTER:
+                  it picks one of the two. An archive from before the VM had two programs holds one, sharp / sharp.exe.)
       shared/    compiler/sharpc-v<version>  sharpc-unoptimized-v<version>  sharpc-debug-v<version>
                  hone/hone-v<hone's own version>      (the package manager, compiled with -O; the hone starters run it)
                  lib/  examples/hello.sharp   (the installers build it to prove themselves)
@@ -24,7 +27,7 @@ THE INSTALLERS put what is in a zip on a machine SIDE BY SIDE with the other ver
 
     <root>/bin/                the starters on the PATH (they never change): sharp(.exe) sdb(.exe) sharpc(.cmd) hone(.cmd)
                                = windows/starter.exe twice, windows/sharpc.cmd, hone.cmd;  linux/starter twice, sharpc, hone
-    <root>/versions/<v>/       the whole version: sharp(.exe) sdb(.exe) sharpgui.dll|so, compiler/ lib/ examples/ hone/ VERSION.txt
+    <root>/versions/<v>/       the whole version: sharp-vm(.exe) sharp-vm-debug(.exe) sdb(.exe) sharpgui.dll|so, compiler/ lib/ examples/ hone/ VERSION.txt
                                (<v> = the second word of VERSION.txt's first line: 0.7.0, 0.7.1-dev, 0.7.1-snapshot)
     <root>/current             a text file: the version in use          <root> = %LOCALAPPDATA%\\Sharp, ~/.sharp
     <root>/packages, github.token   hone's, kept by every install and uninstall
@@ -188,7 +191,13 @@ def lay_out_development_build(kind, with_sdb, with_gui):
     shutil.copyfile(standard, folder / "shared" / "compiler" / ("sharpc-unoptimized-v" + version))
     shutil.copyfile(places.COMPILER, folder / "shared" / "compiler" / ("sharpc-debug-v" + version))
     _library(folder)
-    shutil.copy(places.VM, folder / "linux" / "sharp")
+    shutil.copy(places.VM, folder / "linux" / places.VM_PROGRAM)
+    # the debug VM (`sharp --debug`): a development build has it when it builds; a snapshot does not carry one
+    if kind != "snapshot":
+        if vm.build_vm_debug(sources=places.WORK / "src", out=places.VM_DEBUG.parent, flags=["-O3"], jobs=vm.jobs_for_a_small_machine()):
+            shutil.copy(places.VM_DEBUG, folder / "linux" / places.VM_DEBUG_PROGRAM)
+        else:
+            say("NOTE: the debug VM did not build - everything but `sharp --debug` works")
     _add_hone(folder, standard)
 
     # the debugger and the GUI library: everything else works without them, so a failure is said and not fatal
@@ -229,15 +238,16 @@ def pack_snapshot():
     """
     version = places.language_version()
     folder = development_folder()
-    if not (folder / "linux" / "sharp").exists() or not (folder / "shared" / "compiler" / ("sharpc-v" + version)).exists():
+    if not (folder / "linux" / places.VM_PROGRAM).exists() or not (folder / "shared" / "compiler" / ("sharpc-v" + version)).exists():
         fail("nothing to pack in %s: run  build.py snapshot <version>" % folder)
     target = chain.zip_of("snapshot", version)
     if target.exists():
         fail("%s already exists: a snapshot is never replaced - take the next version number" % target.name)
-    for extra in ("linux/sdb", "windows/sdb.exe", "linux/sharpgui.so", "windows/sharpgui.dll"):
+    for extra in ("linux/sdb", "windows/sdb.exe", "linux/sharpgui.so", "windows/sharpgui.dll",
+                  "linux/" + places.VM_DEBUG_PROGRAM, "windows/" + places.VM_DEBUG_PROGRAM + ".exe"):
         (folder / extra).unlink(missing_ok=True)
-    if not (folder / "windows" / "sharp.exe").exists() or not (folder / "windows" / "starter.exe").exists():
-        fail("NO SNAPSHOT WAS PACKED: %s has no Windows VM (windows/sharp.exe)." % folder,
+    if not (folder / "windows" / (places.VM_PROGRAM + ".exe")).exists() or not (folder / "windows" / "starter.exe").exists():
+        fail("NO SNAPSHOT WAS PACKED: %s has no Windows VM (windows/%s.exe)." % (folder, places.VM_PROGRAM),
              "A snapshot holds both VMs. Run  python build-scripts\\build.py snapshot <version>  from the Windows PC.",
              "The pin was not moved.")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -329,13 +339,22 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
     (folder / system).mkdir()
     vm_path, sdb_path = places.platform_vm(platform), places.platform_sdb(platform)
     gui_name = "sharpgui.dll" if system == "windows" else "sharpgui.so"
-    program_vm, program_sdb = ("sharp.exe", "sdb.exe") if system == "windows" else ("sharp", "sdb")
+    ending = ".exe" if system == "windows" else ""
+    program_vm, program_sdb, program_debug = places.VM_PROGRAM + ending, "sdb" + ending, places.VM_DEBUG_PROGRAM + ending
+    # the debug VM (`sharp --debug`): packed when it was built for the platform. A release without one still works for
+    # everything but `sharp --debug` - so a missing one is said loudly, not fatal (as the GUI library, below)
+    debug_path = places.platform_vm_debug(platform)
+    has_debug = debug_path.exists()
+    if not has_debug:
+        say("WARNING: no %s - `sharp --debug` will not work from the %s install" % (debug_path, platform))
 
     # ---- the VM and sdb, the debugger (the same VM with debugger/ compiled in)
     said_by_vm = said_by_sdb = ""
     if system == "windows":
         shutil.copy(vm_path, folder / system / program_vm)
         shutil.copy(sdb_path, folder / system / program_sdb)
+        if has_debug:
+            shutil.copy(debug_path, folder / system / program_debug)
         shutil.copy(places.WINDOWS_SHIM, folder / system / "starter.exe")
     else:
         if platform == "linux-x64":
@@ -349,6 +368,8 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
             more = ("-Wl,-Bstatic", "-latomic", "-Wl,-Bdynamic") if platform in ("linux-arm32", "linux-x86") else ()
         _link_for_any_linux(vm_path.parent, folder / system / program_vm, compiler_name, strip, more)
         _link_for_any_linux(sdb_path.parent, folder / system / program_sdb, compiler_name, strip, more)
+        if has_debug:
+            _link_for_any_linux(debug_path.parent, folder / system / program_debug, compiler_name, strip, more)
         said_by_vm = _says_for_platform(platform, folder / system / program_vm).split()
         said_by_sdb = _says_for_platform(platform, folder / system / program_sdb)
         if said_by_vm:
@@ -360,7 +381,7 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
         else:
             say("NOTE: the %s programs were not run here (no %s): their platform was checked from their headers only"
                 % (platform, places.QEMU.get(platform, "emulator")))
-    for program in (program_vm, program_sdb):
+    for program in (program_vm, program_sdb) + ((program_debug,) if has_debug else ()):
         problem = platforms.binary_problem(folder / system / program, platform)
         if problem:
             fail("NOT PACKED: " + problem)
@@ -379,7 +400,8 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
 
     # ---- the glibc baseline (2.35): a Linux program that needs a newer glibc is not packed (build-scripts/tests/glibc_baseline.sh)
     if system == "linux":
-        packed_programs = [folder / system / program_vm, folder / system / program_sdb] + ([folder / system / gui_name] if has_gui else [])
+        packed_programs = ([folder / system / program_vm, folder / system / program_sdb]
+                           + ([folder / system / program_debug] if has_debug else []) + ([folder / system / gui_name] if has_gui else []))
         checked = output_of(["bash", places.SCRIPTS / "tests" / "glibc_baseline.sh", *packed_programs])
         say(*[line for line in checked.text.splitlines() if line.strip()][-6:])
         if not checked.ok:
@@ -411,7 +433,9 @@ def _pack_platform(platform, common, stage, version, vm_version, plugin_version)
         "",
         "shared/compiler/sharpc-v%s                 the compiler, compiled by itself with -O" % version,
         "shared/compiler/sharpc-unoptimized-v%s     the same compiler, compiled by itself without -O" % version,
-        what_vm,
+        what_vm + "   (the command `sharp` starts it)",
+        ("%s/%s   the debug VM: `sharp --debug program` - the collector's log and stress, the VM's own counters" % (system, program_debug))
+        if has_debug else "debug vm: not included (`sharp --debug` does not work from this archive)",
         "%s/%s   the debugger%s   (sdb -h; build programs with -dbg)" % (system, program_sdb, (": " + said_by_sdb) if said_by_sdb else ""),
     ]
     if has_gui:

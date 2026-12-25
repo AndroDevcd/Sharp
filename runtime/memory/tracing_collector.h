@@ -187,13 +187,13 @@
 //
 // safe without telling the collector about C++ locals.
 //
-// TESTING IT
-// ----------
-//      sharp -gcstress <n> program       collect after every n allocations
+// TESTING IT  (the debug VM, `sharp --debug`: SHARP_DEBUG_VM. The VM people run has
+// ----------   none of the three - no test of a counter at every new object, no log)
+//      sharp --debug -gcstress <n> program   collect after every n allocations
 //                                        (a missing root shows up almost
 //                                        immediately; best with a runtime built
 //                                        with -fsanitize=address)
-//      sharp -gclog program              one line per collection on stderr
+//      sharp --debug -gclog program      one line per collection on stderr
 //      SHARP_GC=stress=1,log             the same through the environment
 //                                        (under stress every fourth collection
 //                                        is a full one, the others are minor:
@@ -218,12 +218,16 @@ struct sharp_thread;
 
 /** Read SHARP_GC from the environment. Call once at startup. */
 void tgc_configure_from_environment();
-void tgc_set_stress(Int everyNAllocations);
-void tgc_set_logging(bool on);
 /** how many bytes of new objects are made between two collections (8 MB unless said: sharp -youngmem) */
 void tgc_set_young_budget(uInt bytes);
 uInt tgc_young_budget();
+#ifdef SHARP_DEBUG_VM
+void tgc_set_stress(Int everyNAllocations);
+void tgc_set_logging(bool on);
 bool tgc_stress_is_on();        // -gcstress: every new object must go through tgc_note_object (no inline allocation)
+#else
+inline bool tgc_stress_is_on() { return false; }        // (only the debug VM has it)
+#endif
 
 /** A thread struct was created / is about to be freed. */
 void tgc_register_thread(sharp_thread *thread);
@@ -295,15 +299,19 @@ void tgc_out_of_memory_is_fatal();
 Int tgc_memory_hook(Int command, Int millis);
 
 /**
- * Called for every new object (sharp_object.cpp): only counted, for -gcstress. Inline, because it
- * is on the path of every object made in C++ and nearly always does nothing: a call there cost
- * more than the test.
+ * Called for every new object (sharp_object.cpp): only counted, for -gcstress - so it is something only in the
+ * debug VM, and nothing at all in the other. Inline, because it is on the path of every object made in C++ and
+ * nearly always does nothing: a call there cost more than the test.
  */
+#ifdef SHARP_DEBUG_VM
 extern Int stressEvery;                 // > 0 under -gcstress: a collection every stressEvery objects
 void tgc_count_object_for_stress();
 inline void tgc_note_object() {
     if(stressEvery > 0) tgc_count_object_for_stress();
 }
+#else
+inline void tgc_note_object() { }
+#endif
 
 /** The safe point: called when the running thread sees tsig_gc. */
 void tgc_safepoint();

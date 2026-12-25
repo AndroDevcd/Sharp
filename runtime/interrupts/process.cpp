@@ -46,17 +46,10 @@ void op_system(Int interrupt) {
 }
 
 //
-// exit(code): end the program with an exit code (popped off the stack). With a
-// profiling build it dumps this thread's profile first, then shuts the VM down.
+// exit(code): end the program with an exit code (popped off the stack), and shut the VM down.
 //
 void op_exit(Int interrupt) {
     auto task = thread_self->task;
-#ifdef SHARP_PROF_
-    thread_self->tprof->endtm=Clock::steadyTimeInNSecs();
-    thread_self->tprof->profile();
-    thread_self->tprof->dump();
-
-#endif
     task->exitVal = (int)pop_stack_number.i;
     vm.exitCalled = true;
     shutdown();

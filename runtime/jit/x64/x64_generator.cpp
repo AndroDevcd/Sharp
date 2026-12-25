@@ -46,6 +46,40 @@ X64Generator::X64Generator(x86::Assembler &assembler, sharp_function *fn, jit_co
  *      exception                   sections/exception.cpp
  *      exits + epilogue            sections/exits.cpp
  */
+#ifdef SHARP_DEBUG_VM
+/**
+ * THE DEBUG VM, FOR MEASURING: every bytecode instruction counts itself.
+ *
+ *      SHARP_JIT_COUNT=<file> sharp --debug program
+ *
+ * puts, in front of the machine code of each instruction,
+ *
+ *      counts[this instruction's number]++;        // (the flags and rax are kept: the instruction may rely on either)
+ *
+ * and writes `<number> <times>` for every instruction that ran to the file when the program ends. Together with the
+ * samples the code map gives (SHARP_JIT_MAP, x64_compiler.cpp) that is what ONE instruction of a kind costs. The
+ * program runs slower with it - it is for counting, not for timing - and not at all slower without the variable.
+ * (Threads count into the same numbers without a lock: with several running, a few counts are lost.)
+ */
+void X64Generator::count_instruction() {
+    static uint64_t counts[256];
+    static const char *path = getenv("SHARP_JIT_COUNT");
+    static const bool counting = path != nullptr && (atexit([] {
+        if(FILE *out = fopen(getenv("SHARP_JIT_COUNT"), "w")) {
+            for(int i = 0; i < 256; i++) if(counts[i] != 0) fprintf(out, "%d %llu\n", i, (unsigned long long) counts[i]);
+            fclose(out);
+        }
+    }), true);
+    if(!counting) return;
+    a.pushfq();
+    a.push(rax);
+    a.mov(rax, (uint64_t) &counts[op & 255]);
+    a.inc(x86::qword_ptr(rax));
+    a.pop(rax);
+    a.popfq();
+}
+#endif // SHARP_DEBUG_VM
+
 bool X64Generator::generate() {
     // where the instructions start (a two word instruction's second word is not one)
     starts.assign(count, false);
@@ -82,13 +116,15 @@ bool X64Generator::generate() {
     resumeFromRegisters = a.newLabel();
     declineFromRegisters = a.newLabel();
     callNotFinished = a.newLabel();
+    fillFrames = a.newLabel();
 
     // FOR MEASURING: SHARP_X64_SHIFT=n puts n nops in front of everything, so every loop of the function lands n bytes further on
     // (where a loop lies in the fetch lines changes its speed by up to 20 %, whatever the code is: compare the average of several shifts)
-    static const int shift = getenv("SHARP_X64_SHIFT") ? atoi(getenv("SHARP_X64_SHIFT")) : 0;
+    // (the debug VM: sharp --debug)
+    static const int shift = DEBUG_VM_SETTING("SHARP_X64_SHIFT") ? atoi(DEBUG_VM_SETTING("SHARP_X64_SHIFT")) : 0;
     for(int i = 0; i < shift; i++) a.nop();
     pick_slot_homes();
-    decide_tracking();                          // [REG-TRACK] register_tracking.cpp
+    decide_tracking();                         // [REG-TRACK] register_tracking.cpp
     factWasWrong = a.newLabel();
     if(tracking != 0) {
         find_entry_points();
@@ -96,6 +132,7 @@ bool X64Generator::generate() {
     }
     emit_entry();
 
+    inInstructions = true;
     for(pc = 0; pc < count; pc = next) {
         decode();
         if(tracking != 0) {
@@ -107,10 +144,16 @@ bool X64Generator::generate() {
         // same machine code, 0.37 and 0.73 ns an element); the few nops in front are run once, on the way in
         if(loopHead[(size_t)pc] && loop_alignment() > 0) a.align(asmjit::AlignMode::kCode, (uint32_t)loop_alignment());
         a.bind(labels[pc]);
+#ifdef SHARP_DEBUG_VM
+        count_instruction();
+#endif
         if(!emit_instruction())
             return false;
         if(tracking != 0) after_instruction();
     }
+
+    inInstructions = false;
+    record->leavesRegisterMode = leavesRegisterMode;     // [LAZY-RECORD] what callers compiled after this go by (direct_call)
 
     // running off the end of the bytecode cannot happen in a well formed
     // function (it ends in RET); if it does, hand back to the interpreter
@@ -124,6 +167,7 @@ bool X64Generator::generate() {
     emit_dispatch();
     emit_exception();
     emit_exits();
+    emit_fill_frames();
     return true;
 }
 
@@ -151,7 +195,7 @@ void X64Generator::find_proven_elements() {
 
 int X64Generator::loop_alignment() {
     static const int bytes = [] {
-        const char *text = getenv("SHARP_X64_LOOP_ALIGN");
+        const char *text = DEBUG_VM_SETTING("SHARP_X64_LOOP_ALIGN");
         return text == nullptr ? 0 : atoi(text);
     }();
     return bytes;
@@ -159,7 +203,7 @@ int X64Generator::loop_alignment() {
 
 int X64Generator::unchecked_mode() {
     static const int mode = [] {
-        const char *text = getenv("SHARP_X64_UNCHECKED");
+        const char *text = DEBUG_VM_SETTING("SHARP_X64_UNCHECKED");
         if(text == nullptr) return 1;
         if(text[0] == '0') return 0;
         if(text[0] == 'c') return 2;
@@ -305,6 +349,7 @@ void X64Generator::save_vm_registers() {
  * written back), the register array and the fiber's idea of what runs made right for C++
  */
 void X64Generator::enter_memory_mode() {
+    if(inInstructions) leavesRegisterMode = true;   // [LAZY-RECORD] (a slow path does not count: it is the rare way)
     flush_slot_homes();
     save_vm_registers();
     save_frame_state();
@@ -331,9 +376,25 @@ void X64Generator::enter_memory_mode() {
 // rcx at a direct call (its own + 1), the C++ door takes it from the fiber. task->calls is always
 // callFramePtr + 2 while a function runs (the first function of a fiber has no record: -1 and 1).
 //
-// What stays right at every moment is the list of callers itself: the frame record a call writes
-// (task->frames) - so C++ that pops a frame, a stack trace, an exception going up and a fiber
-// continued later find every caller as before.
+// THE LIST OF CALLERS IS BEHIND TOO (tag [LAZY-RECORD]). A direct call used to write the frame
+// record of its caller (task->frames: five fields, about fifteen instructions) - for a list that
+// is only read when C++ pops a frame, for a stack trace, by an exception going up and when a
+// fiber is continued. A direct call writes nothing now. What the record would say is still there:
+//
+//      which call it was       the machine call left the address it returns to in the callee's
+//                              machine frame, and the seven bytes there are the call site's mark
+//                              (call_site_mark, opcode/direct_calls.cpp): a number that names the
+//                              calling function and the instruction
+//      the caller's fp and sp  the callee's fp, the callee's fpOffset and spOffset, and the distance
+//                              the caller keeps in its machine frame (FRAME_FP_BELOW_SP)
+//
+// Every machine frame says whether the record of its caller is written (FRAME_RECORDED): a function
+// that C++ entered starts with 1 (prepare_method wrote it), one that a direct call entered with 0.
+// save_frame_state - the one way out of register mode - looks at its own: at 0 it has the records
+// written, from its own frame up to the first frame that says 1 (fillFrames, opcode/direct_calls.cpp).
+// So whenever anything but machine code in register mode can look, the list is complete, as it
+// always was; and a frame's record is written at most once, however often its function leaves
+// register mode. (A call whose record is sure to be read still writes it itself: direct_call.)
 //
 // (Keeps every register: rax and rcx carry values into some slow paths and into the computed jump.
 //  withCallDepth = false: where there is no machine frame of the body - the C++ door.)
@@ -345,7 +406,7 @@ void X64Generator::save_frame_state(bool withCallDepth) {
     a.mov(rax, (uint64_t)code);
     a.mov(fiber_field(offsetof(fiber, rom)), rax);
     if(withCallDepth) {
-        a.mov(rax, x86::qword_ptr(x86::rsp, FRAME_INDEX + 8));     // (+ 8: the push above)
+        a.movsxd(rax, x86::dword_ptr(x86::rsp, FRAME_INDEX + 8));  // (+ 8: the push above; the place is the low half)
         a.mov(fiber_field(offsetof(fiber, callFramePtr)), rax);
         a.add(rax, 2);
         a.mov(fiber_field(offsetof(fiber, calls)), rax);
@@ -353,7 +414,17 @@ void X64Generator::save_frame_state(bool withCallDepth) {
     a.pop(rax);
     a.mov(fiber_field(offsetof(fiber, fp)), FP);
     a.mov(fiber_field(offsetof(fiber, sp)), SP);
+    if(withCallDepth) {
+        // [LAZY-RECORD] our caller's record, and those above it that are not written yet
+        Label recorded = a.newLabel();
+        a.cmp(x86::dword_ptr(x86::rsp, FRAME_RECORDED), 0);
+        a.jne(recorded);
+        a.call(fillFrames);
+        a.bind(recorded);
+    }
 }
+
+// (fillFrames itself: emit_fill_frames, opcode/direct_calls.cpp)
 
 void X64Generator::load_vm_registers() {
     load_vm_registers_only();
@@ -539,7 +610,7 @@ void X64Generator::sync_slot_home(Int slot) {
  */
 bool X64Generator::homes_may_own_slots() {
     static const bool writeThrough = [] {
-        const char *text = getenv("SHARP_X64_WRITE_THROUGH");
+        const char *text = DEBUG_VM_SETTING("SHARP_X64_WRITE_THROUGH");
         return text != nullptr && text[0] == '1';
     }();
     return !writeThrough;
@@ -664,7 +735,7 @@ void X64Generator::pick_slot_homes() {
     wholeHomeCount = decimalHomeCount = refHomeCount = 0;
     vmRegistersAtHome = true;
     static const bool wanted = [] {
-        const char *text = getenv("SHARP_X64_SLOT_HOMES");
+        const char *text = DEBUG_VM_SETTING("SHARP_X64_SLOT_HOMES");
         return text == nullptr || text[0] != '0';
     }();
     homesOwnSlots = homes_may_own_slots();
@@ -812,7 +883,7 @@ void X64Generator::pick_slot_homes() {
     // border with other compiled code is four loads or stores more. Only a clear gain counts.
     int wholeLimit = SLOT_HOME_COUNT;
     static const bool sixWanted = [] {
-        const char *text = getenv("SHARP_X64_SIX_HOMES");
+        const char *text = DEBUG_VM_SETTING("SHARP_X64_SIX_HOMES");
         return text == nullptr || text[0] != '0';
     }();
     if(sixWanted) {

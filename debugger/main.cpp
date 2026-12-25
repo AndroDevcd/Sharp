@@ -49,7 +49,8 @@ static void sdb_help() {
     cout << "    -machine <port>        be driven by an editor's debugger: JSON lines over this port of this computer" << endl;
     cout << "    -V                     print the version number and exit" << endl;
     cout << "    -h -?                  display this help message" << endl;
-    cout << "\nThe VM's own options (-mem, -stack, -istack, -gclog, -gcstress) may be given too." << endl;
+    cout << "\nThe VM's own options (-mem, -youngmem, -stack, -istack) may be given too." << endl;
+    cout << "(The collector's log and stress are the debug VM's: sharp --debug -gclog, -gcstress <n>.)" << endl;
     cout << "\nsdb.json keeps what need not be typed every time - the program, its arguments, breakpoints:" << endl;
     cout << "    { \"program\": \"build/app\", \"arguments\": [], \"run\": false, \"map_file\": \"\"," << endl;
     cout << "      \"view\": \"full\", \"list_lines\": 5, \"save_breakpoints\": false, \"breakpoints\": [\"app#main\"] }" << endl;

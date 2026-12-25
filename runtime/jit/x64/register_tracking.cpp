@@ -112,7 +112,7 @@ static bool is_local_number_write(int op) {
 
 void X64Generator::decide_tracking() {
     static const int wanted = [] {
-        const char *text = getenv("SHARP_X64_REG_TRACK");
+        const char *text = DEBUG_VM_SETTING("SHARP_X64_REG_TRACK");
         if(text == nullptr) return 1;
         if(text[0] == '0') return 0;
         if(strcmp(text, "check") == 0) return 2;

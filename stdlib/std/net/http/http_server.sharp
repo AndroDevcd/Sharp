@@ -446,6 +446,8 @@ class http_guest {
     static const BUSY : long = 0 - 1;
     /** (a server whose connections the system watches, http_server.event_loop) it waits for its next request: no worker has it */
     static const WATCHED : long = 0 - 2;
+    /** ... it is being handed from one worker's watch to another's (http_server.hand_over): nobody may take it just now */
+    static const MOVING : long = 0 - 3;
 
     socket : tcp_socket;
     line : http_line;
@@ -453,6 +455,8 @@ class http_guest {
     owner : atomic_int = new atomic_int(0);
     /** (a watched connection) the number the system answers with when it has spoken: its handle, and a number no other connection ever had */
     number : long = 0;
+    /** (event loops) the worker whose watch it is in */
+    home : long = 0;
 
     http_guest(socket: tcp_socket) {
         self->socket = socket;
@@ -488,6 +492,25 @@ class http_server {
      * with fast requests and gives a handler that waits that much longer before the others are looked after.
      */
     slow_after : long = 2;
+    private model : http_threading = http_threading.worker_pool;
+
+    /**
+     * HOW THE SERVER SHARES ITS WORK AMONG ITS THREADS (http_threading.sharp says what each way is, and what it costs):
+     *
+     *      web.threading(http_threading.worker_pool);      // the default: handlers that ask a database, another server, a file
+     *      web.threading(http_threading.event_loops);      // handlers that answer at once, from memory
+     *
+     * Said before start() / serve(). Where the system cannot watch connections for the server (Windows) there is one way
+     * only, and this changes nothing.
+     */
+    def threading(model: http_threading) : http_server {
+        self->model = model;
+        return self;
+    }
+
+    /** the way that was said (http_threading.worker_pool unless one was) */
+    def threading() : http_threading { return model; }
+
     /** how many connections may be open at the same time; one more is answered 503 and closed */
     most_connections : long = 10000;
     /** milliseconds a connection may stay silent between requests before it is closed */
@@ -524,8 +547,17 @@ class http_server {
     private handed : long[] = new long[1];                      // 1 for a worker that has something in its inbox (it looks only then)
     private wake_in : object[] = new object[1];                     // the end of a worker's wake-up connection it listens to (tcp_socket)
     private wake_out : object[] = new object[1];                    // ... and the end others write a byte to (open_socket)
-    // ---- Linux: the system watches the connections (event_loop); null where it cannot, and the workers ask it themselves (accept_loop)
+    // ---- Linux: the system watches the connections. A pool of workers: in ONE watch, `events`, that every worker waits
+    // on (event_loop). Event loops: in a watch for each worker, `watches` (own_loop). Where the system cannot, neither:
+    // the workers ask it themselves (accept_loop)
+    private by_system : bool = false;                               // one of the two
+    private own : bool = false;                                     // ... the second: each worker has a watch of its own
     private events : socket_watch?;
+    private watches : object[] = new object[1];                     // (own) the watch of each worker (a socket_watch): its connections, and the listener
+    private next_home : atomic_int = new atomic_int(0);             // (own) new connections go to the workers in turn
+    private handed_over : long[] = new long[1];                 // (own) the request (its busy_since) a worker's other connections were handed on for
+    /** (own) how long after its last request a worker keeps looking for the next before it sleeps: 1 millisecond */
+    private static const STAYS_AWAKE : long = 1000000;
     private watched : object[] = new object[1];                     // (written under watched_guard) the connection of each system handle (http_guest)
     private watched_guard : object = new _object_();
     private open_now : atomic_int = new atomic_int(0);              // how many connections are open
@@ -694,15 +726,23 @@ class http_server {
         capacity : long = most_workers > 0 ? most_workers : (workers * 16 < 64 ? 64 : workers * 16);
         if(capacity < workers) { capacity = workers; }
         slots_made = 0;
-        // where the system can watch the connections itself (Linux), it does: event_loop
+        // where the system can watch the connections itself (Linux), it does: in one watch for all the workers
+        // (event_loop), or - event loops - in one for each (own_loop, which start_worker makes)
         events = null;
-        if(listener != null && socket_watch.available()) {
-            events = new socket_watch();
+        by_system = listener != null && socket_watch.available();
+        own = by_system && model == http_threading.event_loops;
+        if(by_system) {
             watched = new object[4096];
             open_now.write(0);
             waiting_workers.write(0);
+            next_home.write(0);
+        }
+        if(by_system && !own) {
+            events = new socket_watch();
             events!!.add(listener!!.system_handle(), 0);
         }
+        watches = new object[capacity];
+        handed_over = new long[capacity];
         loads = new long[capacity];
         busy_since = new long[capacity];
         published = new object[capacity];
@@ -718,7 +758,7 @@ class http_server {
 
     /** what the watching thread runs: the watch of the kind of server this is */
     def watch_loop() {
-        if(events != null) { watch_events(); } else { watch(); }
+        if(by_system) { watch_events(); } else { watch(); }
     }
 
     /** serve and wait: returns when stop() is called (by a handler, or another thread) */
@@ -781,7 +821,7 @@ class http_server {
         // asked for in a copy: the main program stops all of them
         if(ask_all_to_stop != null) { ask_all_to_stop!!(); }
         if(listener != null) { listener!!.close(); }
-        if(events != null) {
+        if(by_system) {
             // (the workers come back from their wait within its 200 ms and see that the server has stopped)
             lock(watched_guard) {
                 for(i : long = 0; i < sizeof(watched); i++) {
@@ -791,7 +831,11 @@ class http_server {
                 }
             }
             open_now.write(0);
-            events!!.close();
+            if(events != null) { events!!.close(); }
+            for(i : long = 0; i < sizeof(watches); i++) {
+                one := watches[i] as socket_watch?;
+                if(one != null) { one!!.close(); }
+            }
             lock(guests) { threads.clear(); }
             return;
         }
@@ -809,7 +853,7 @@ class http_server {
 
     /** how many connections are open now */
     private def open_connections() : long {
-        if(events != null) { return open_now.read(); }
+        if(by_system) { return open_now.read(); }
         count : long = 0;
         lock(guests) { count = guests.size(); }
         return count;
@@ -836,11 +880,25 @@ class http_server {
     /** a worker more: its number, or -1 when there are as many as most_workers allows */
     private def start_worker() : long {
         slot : long = 0 - 1;
-        lock(guests) {
-            if(slots_made < sizeof(loads)) { slot = slots_made; slots_made++; }
+        // (event loops) its watch: the connections that will be its own, and the door - which every worker watches,
+        // one of those that wait being woken. There before the worker has a number, so nobody ever sees one without
+        mine : socket_watch? = null;
+        if(own) {
+            mine = new socket_watch();
+            mine!!.keep_shared(listener!!.system_handle(), 0);
         }
-        if(slot < 0) { return slot; }
-        if(events == null) {
+        lock(guests) {
+            if(slots_made < sizeof(loads)) {
+                slot = slots_made;
+                watches[slot] = mine;
+                slots_made++;
+            }
+        }
+        if(slot < 0) {
+            if(mine != null) { mine!!.close(); }
+            return slot;
+        }
+        if(!by_system) {
             // the wake-up connection: a connection of the server with itself (not through the program's network, which a test replaces)
             knocked := new tcp_server(0, true);
             wake_out[slot] = socket_hal.connect("127.0.0.1", knocked.port());
@@ -856,7 +914,147 @@ class http_server {
 
     /** what a worker's thread runs: the loop of the kind of server this is */
     def work_loop(me: long) {
-        if(events != null) { event_loop(me); } else { accept_loop(me); }
+        if(own) { own_loop(me); } else if(by_system) { event_loop(me); } else { accept_loop(me); }
+    }
+
+    /**
+     * One of the server's threads, when each has AN EVENT LOOP (http_threading.event_loops; Linux, socket_watch). EACH WORKER HAS A
+     * WATCH OF ITS OWN: its connections are told to the system once and stay there; the worker asks which of them have
+     * spoken - all that have, in one question - answers them one after the other, and asks again. Nothing is handed
+     * back after a request and no two workers wait on the same thing.
+     *
+     * A LOOK BEFORE A SLEEP. A thread that sleeps until the system has something for it is woken for every request,
+     * and being woken costs more than a quick answer does (measured: workers asleep two thirds of the time while the
+     * clients waited 12 ms for an answer that takes 30 microseconds). So for STAYS_AWAKE after its last request the
+     * worker only looks - asks without waiting - and sleeps when nothing came: on a busy server the next request is
+     * there within that time.
+     *
+     * A HANDLER THAT WAITS holds its worker, and with it the worker's other connections - until watch_events, after
+     * `slow_after`, hands those to the workers that are free (hand_over). The worker itself, back from a request that
+     * took that long, forgets what the system had told it and asks again: what it was told of may be another worker's
+     * by now. (This is the price of this way, and why it is not the default: event_loop has no such wait.)
+     *
+     * The door (the listening socket) is in every worker's watch; welcome_in() lets the connections in, one worker at
+     * a time, and shares them out among the workers in turn.
+     */
+    def own_loop(me: long) {
+        watch := watches[me] as socket_watch;
+        heard := watch.new_answers(64);
+        turn := new http_turn();
+        last_heard : long = 0;
+        while(running) {
+            count : long = watch.wait(heard, 0);
+            if(count < 1) {
+                if(ticks() - last_heard < STAYS_AWAKE) { continue; }
+                waiting_workers.increment();
+                count = watch.wait(heard, 200);
+                waiting_workers.decrement();
+            }
+            if(!running) { return; }
+            for(at : long = 0; at < count && running; at++) {
+                number : long = watch.number_at(heard, at);
+                if(number == 0) {
+                    try { welcome_in(); } catch(problem: throwable) { }
+                    continue;
+                }
+                found : http_guest? = watched_by(number);
+                // (a number of a connection that is gone, or one that was handed to another worker: nothing to do)
+                if(found == null || found!!.home != me || !found!!.owner.compare_and_set(http_guest.WATCHED, http_guest.BUSY)) { continue; }
+                guest := found!!;
+                kept : bool = false;
+                turn.parked = false;
+                began : long = ticks();
+                try {
+                    kept = serve(guest, me, turn);
+                } catch(problem: throwable) {
+                    // (a connection that broke is its own business: the thread serves the next)
+                    kept = false;
+                    turn.parked = false;
+                }
+                busy_since[me] = 0;
+                // its answer comes later (answer_later): nobody has the connection until send(), which has it watched again
+                if(!(kept && turn.parked)) {
+                    if(kept && !draining) {
+                        // (it stays in the watch: when more has arrived meanwhile the system says so at the next question)
+                        guest.quiet_since = now();
+                        guest.owner.write(http_guest.WATCHED);
+                    } else {
+                        part_with(guest);
+                    }
+                }
+                // (that took long: the connections the system named may have been handed on - ask again)
+                if(ticks() - began > slow_after * 1000000) { break; }
+            }
+            // (from the end of the last answer, not from when it was heard of)
+            if(count > 0) { last_heard = ticks(); }
+        }
+    }
+
+    /**
+     * (event loops) Someone is connecting: the connections that wait at the door are accepted and put into the
+     * workers' watches, in turn. ONE WORKER AT A TIME (the lock `door`): several may have been told of the door, and
+     * "is someone there" and "let them in" have to be one step - a worker that lets in someone another worker has just
+     * taken would wait at the door for good.
+     */
+    private def welcome_in() {
+        lock(door) { welcome(null); }
+    }
+
+    /** (event loops) the worker a new connection goes to: the next in turn that is not held by a handler */
+    private def next_worker() : long {
+        made : long = 0;
+        lock(guests) { made = slots_made; }
+        limit : long = ticks() - slow_after * 1000000;
+        chosen : long = 0;
+        for(tried : long = 0; tried < made; tried++) {
+            chosen = next_home.increment() % made;
+            since : long = busy_since[chosen];
+            if(since == 0 || since >= limit) { return chosen; }
+        }
+        // (every worker is held: the next in turn - hand_over moves the connection on when a worker is free)
+        return chosen;
+    }
+
+    /**
+     * (event loops) Worker `stuck` is held by a handler: its other connections - the ones that wait for a request -
+     * go into the watches of workers that are not held, in turn. Under the lock of the table, and each connection
+     * marked MOVING while it changes watches, so that no worker takes it in between. Returns false when no worker is
+     * free to take them (the caller starts one and comes back).
+     */
+    private def hand_over(stuck: long) : bool {
+        made : long = 0;
+        lock(guests) { made = slots_made; }
+        limit : long = ticks() - slow_after * 1000000;
+        free := new long[made + 1];
+        free_count : long = 0;
+        for(s : long = 0; s < made; s++) {
+            since : long = busy_since[s];
+            if(s != stuck && (since == 0 || since >= limit)) { free[free_count] = s; free_count++; }
+        }
+        if(free_count == 0) { return false; }
+        from := watches[stuck] as socket_watch;
+        turn : long = 0;
+        lock(watched_guard) {
+            for(i : long = 0; i < sizeof(watched); i++) {
+                guest := watched[i] as http_guest?;
+                if(guest == null || guest!!.home != stuck) { continue; }
+                if(!guest!!.owner.compare_and_set(http_guest.WATCHED, http_guest.MOVING)) { continue; }
+                to : long = free[turn % free_count];
+                turn++;
+                handle : long = guest!!.socket.system_handle();
+                from.remove(handle);
+                guest!!.home = to;
+                (watches[to] as socket_watch).keep(handle, guest!!.number);
+                guest!!.owner.write(http_guest.WATCHED);
+            }
+        }
+        return true;
+    }
+
+    /** the watch a watched connection is in: its worker's (event loops), or the one of all workers */
+    private def watch_of(guest: http_guest) : socket_watch {
+        if(own) { return watches[guest.home] as socket_watch; }
+        return events!!;
     }
 
     /**
@@ -935,10 +1133,13 @@ class http_server {
             turn.parked = false;
         }
         if(kept && turn.parked) { return; }
-        if(kept && running && events != null) {
+        if(kept && running && by_system) {
             guest.quiet_since = now();
             guest.owner.write(http_guest.WATCHED);
-            if(!events!!.again(guest.socket.system_handle(), guest.number)) {
+            // (watched again; event loops: back among its worker's answers, which answer_one took it out of)
+            rewatched : bool = own ? watch_of(guest).resume(guest.socket.system_handle(), guest.number)
+                                   : events!!.again(guest.socket.system_handle(), guest.number);
+            if(!rewatched) {
                 if(guest.owner.compare_and_set(http_guest.WATCHED, http_guest.BUSY)) { part_with(guest); }
             }
         } else {
@@ -958,9 +1159,11 @@ class http_server {
 
     /**
      * Someone is connecting (the worker the system told is the only one here: the listener is watched again when it
-     * leaves): the connections that wait at the door are accepted and handed to the system to watch.
+     * leaves - or, event loops, the worker that holds the lock `door`): the connections that wait at the door are
+     * accepted and handed to the system to watch - in `watch`, or (null: event loops) in the watch of the worker
+     * whose turn it is.
      */
-    private def welcome(watch: socket_watch) {
+    private def welcome(watch: socket_watch?) {
         for(taken : long = 0; taken < 64 && running && !draining; taken++) {
             if(!at_door.one(listener!!.system_handle(), 0)) { break; }
             came : tcp_socket? = null;
@@ -989,6 +1192,7 @@ class http_server {
             handle : long = came!!.system_handle();
             guest!!.number = (numbers_given.increment() << HANDLE_BITS) | handle;
             guest!!.quiet_since = now();
+            if(watch == null) { guest!!.home = next_worker(); }
             guest!!.owner.write(http_guest.WATCHED);
             lock(watched_guard) {
                 if(handle >= sizeof(watched)) {
@@ -999,7 +1203,8 @@ class http_server {
                 watched[handle] = guest;
             }
             open_now.increment();
-            if(!watch.add(handle, guest!!.number)) {
+            told : bool = watch == null ? watch_of(guest!!).keep(handle, guest!!.number) : watch!!.add(handle, guest!!.number);
+            if(!told) {
                 if(guest!!.owner.compare_and_set(http_guest.WATCHED, http_guest.BUSY)) { part_with(guest!!); }
             }
         }
@@ -1012,7 +1217,7 @@ class http_server {
         lock(watched_guard) {
             if(handle < sizeof(watched) && watched[handle] == guest) { watched[handle] = null; }
         }
-        if(events != null) { events!!.remove(handle); }
+        if(by_system) { watch_of(guest).remove(handle); }
         try { guest.line.close(); } catch(gone: throwable) { }
         guest.socket.close();
         open_now.decrement();
@@ -1024,13 +1229,26 @@ class http_server {
      * `slow_after` - a handler that waits or computes - a worker is started (up to most_workers), so that as many
      * handlers may wait as there are workers to hold them, and the others are still answered. Once a second it closes
      * the connections that have been silent for longer than idle_wait.
+     *
+     * Event loops (each worker has connections of its own): the other connections of a worker that is held are
+     * handed to the workers that are not (hand_over), once for each request that holds one; when none is free a worker
+     * is started for them.
      */
     def watch_events() {
         swept : double = now();
         while(running) {
             std.io.fiber#waiter.sleep_os_thread(1);
             if(!running) { return; }
-            if(waiting_workers.read() == 0) {
+            if(own) {
+                limit : long = ticks() - slow_after * 1000000;
+                made : long = 0;
+                lock(guests) { made = slots_made; }
+                for(s : long = 0; s < made; s++) {
+                    since : long = busy_since[s];
+                    if(since == 0 || since >= limit || handed_over[s] == since) { continue; }
+                    if(hand_over(s)) { handed_over[s] = since; } else { start_worker(); }
+                }
+            } else if(waiting_workers.read() == 0) {
                 limit : long = ticks() - slow_after * 1000000;
                 made : long = 0;
                 lock(guests) { made = slots_made; }
@@ -1429,13 +1647,17 @@ class http_server {
         dispatch(exchange);
         if(exchange.is_later()) {
             exchange.keep_reply(stays, method == "HEAD");
-            if(events != null) {
+            if(by_system) {
                 // THE ANSWER COMES LATER: this worker lets the connection be - unless send() was faster than the
-                // handler's return, and the answer is there already
+                // handler's return, and the answer is there already. (Event loops: the connection stays in its
+                // worker's watch, so until send() it is taken out of the worker's answers - before send() is let
+                // through, so that its putting back cannot come first - and put back at once when send() was faster.)
+                if(own) { watch_of(visitor).pause(visitor.socket.system_handle(), visitor.number); }
                 if(exchange.later_phase().compare_and_set(0, 1)) {
                     turn.parked = true;
                     return true;
                 }
+                if(own) { watch_of(visitor).resume(visitor.socket.system_handle(), visitor.number); }
             } else {
                 // (no watch of the system's: the worker waits for send())
                 while(running && exchange.later_phase().read() == 0) { std.io.fiber#waiter.sleep_os_thread(1); }

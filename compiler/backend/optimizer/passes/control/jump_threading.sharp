@@ -21,6 +21,9 @@ import (
  *      jump L5
  *    L7:
  *
+ *      not %3, %2                  jump_unless %2, L5   a `not` in front of a test: the test turned round (`x != null`)
+ *      jump_if %3, L5
+ *
  *      jump L9                     return_value %1      a jump to a return: the return itself (one jump less)
  *      ...
  *    L9:
@@ -37,6 +40,18 @@ import (
  *
  *      C++ comparison: passes/pass_jump_cleanup.cpp.
  */
+/** is there a `not` whose answer the very next instruction tests? (so the analyses are only asked for where they are needed) */
+def has_not_before_a_test(code: ir_function) : bool {
+    count : long = code.instructions.size();
+    for(i : long = 1; i < count; i++) {
+        made := code.instructions.at(i);
+        if(made.kind != IR_JUMP_IF && made.kind != IR_JUMP_UNLESS) { continue; }
+        before := code.instructions.at(i - 1);
+        if(before.kind == IR_NOT && before.detail == 0 && before.target == made.first) { return true; }
+    }
+    return false;
+}
+
 def clean_up_jumps(analyses: function_analyses) : long {
     code := analyses.code;
     if(!has_jumps_or_labels(code)) { return 0; }
@@ -44,6 +59,14 @@ def clean_up_jumps(analyses: function_analyses) : long {
     places := places_of_labels(code);
     facts := label_facts_of(code);
     count : long = code.instructions.size();
+    // (for "a `not` in front of a test", below: which slots are still read where a block ends - worked out now, of the
+    //  code as it came; not for a function with a `try`, whose handlers are entered from the middle of blocks)
+    graph : flow_graph? = null;
+    alive : liveness? = null;
+    if(code.tries.size() == 0 && has_not_before_a_test(code)) {
+        graph = analyses.graph();
+        alive = analyses.live();
+    }
 
     // ---- 1. a jump to a jump goes to where the last one goes; a jump to a return returns
     for(i : long = 0; i < count; i++) {
@@ -91,6 +114,19 @@ def clean_up_jumps(analyses: function_analyses) : long {
                 changes++;
             }
             continue;
+        }
+        // a `not` in front of a test: the test is turned round and reads what the `not` read, and the `not` goes
+        // (`while(x != null)`: is_null, not, jump_if - one instruction too many in every round). Only when nothing
+        // after the jump reads the `not`'s answer (what is live where the block ends, taken before anything here changed).
+        if((made.kind == IR_JUMP_IF || made.kind == IR_JUMP_UNLESS) && i > 0 && alive != null && remove.at(i - 1) == 0) {
+            before := code.instructions.at(i - 1);
+            if(before.kind == IR_NOT && before.detail == 0 && before.target == made.first && before.first >= 0
+               && made.first < alive!!.slots && alive!!.out_of(graph!!.block_of[i]).has(made.first) == 0) {
+                if(made.kind == IR_JUMP_IF) { made.kind = IR_JUMP_UNLESS; } else { made.kind = IR_JUMP_IF; }
+                made.first = before.first;
+                remove.replace(i - 1, 1);
+                changes++;
+            }
         }
         if((made.kind == IR_JUMP_IF || made.kind == IR_JUMP_UNLESS) && i + 1 < count) {
             over := code.instructions.at(i + 1);

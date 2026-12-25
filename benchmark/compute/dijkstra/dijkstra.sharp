@@ -1,0 +1,151 @@
+mod main;
+
+import ( std.io )
+
+// dijkstra: shortest paths from one node to all others on a grid of 300 x 300 nodes with 8 neighbours each and
+// weights of 1-100, kept as adjacency arrays; the queue is a binary heap of (distance, node) pairs written out
+// here, and entries that became stale are skipped when they come out. A round builds the graph and runs from 8
+// sources. The result is the sum of all shortest distances mod 1000000007, plus the number of entries taken out.
+
+WIDTH : long = 300;
+HEIGHT : long = 300;
+SOURCES : long = 8;
+MODULUS : long = 1000000007;
+FAR : long = 1000000000000;
+
+seed : long = 74755;
+
+def next_random() : long {
+    seed = ((seed * 1309) + 13849) & 65535;
+    return seed;
+}
+
+STEP_X : int[] = { 1, 1, 0, -1, -1, -1, 0, 1 };
+STEP_Y : int[] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+
+// the edges of node n are first[n] .. first[n + 1] - 1 of target and weight
+class graph {
+    nodes : long;
+    first : long[];
+    target : long[];
+    weight : long[];
+
+    graph() {
+        nodes = WIDTH * HEIGHT;
+        first = new long[nodes + 1];
+        target = new long[nodes * 8];
+        weight = new long[nodes * 8];
+        edges : long = 0;
+        for(y : long = 0; y < HEIGHT; y++) {
+            for(x : long = 0; x < WIDTH; x++) {
+                first[y * WIDTH + x] = edges;
+                for(d : long = 0; d < 8; d++) {
+                    nx : long = x + STEP_X[d];
+                    ny : long = y + STEP_Y[d];
+                    if(nx >= 0 && nx < WIDTH && ny >= 0 && ny < HEIGHT) {
+                        target[edges] = ny * WIDTH + nx;
+                        weight[edges] = next_random() % 100 + 1;
+                        edges++;
+                    }
+                }
+            }
+        }
+        first[nodes] = edges;
+    }
+}
+
+// a binary heap: the smallest distance is at position 0
+class heap {
+    distances : long[];
+    nodes : long[];
+    count : long;
+
+    heap(capacity: long) {
+        distances = new long[capacity];
+        nodes = new long[capacity];
+        count = 0;
+    }
+
+    def push(distance: long, node: long) {
+        at : long = count;
+        count++;
+        while(at > 0) {
+            parent : long = (at - 1) / 2;
+            if(distances[parent] <= distance) { break; }
+            distances[at] = distances[parent];
+            nodes[at] = nodes[parent];
+            at = parent;
+        }
+        distances[at] = distance;
+        nodes[at] = node;
+    }
+
+    def remove_first() {
+        count--;
+        distance : long = distances[count];
+        node : long = nodes[count];
+        at : long = 0;
+        while(2 * at + 1 < count) {
+            child : long = 2 * at + 1;
+            if(child + 1 < count && distances[child + 1] < distances[child]) { child++; }
+            if(distance <= distances[child]) { break; }
+            distances[at] = distances[child];
+            nodes[at] = nodes[child];
+            at = child;
+        }
+        distances[at] = distance;
+        nodes[at] = node;
+    }
+}
+
+taken : long = 0;
+
+// the shortest distance from source to every node, in found
+def shortest_paths(g: graph, source: long, found: long[]) {
+    for(i : long = 0; i < g.nodes; i++) { found[i] = FAR; }
+    queue := new heap(g.first[g.nodes] + 1);
+    found[source] = 0;
+    queue.push(0, source);
+    while(queue.count > 0) {
+        distance : long = queue.distances[0];
+        node : long = queue.nodes[0];
+        queue.remove_first();
+        taken++;
+        if(distance > found[node]) { continue; }
+        end : long = g.first[node + 1];
+        for(e : long = g.first[node]; e < end; e++) {
+            next : long = g.target[e];
+            reached : long = distance + g.weight[e];
+            if(reached < found[next]) {
+                found[next] = reached;
+                queue.push(reached, next);
+            }
+        }
+    }
+}
+
+def one_round() : long {
+    seed = 74755;
+    taken = 0;
+    g := new graph();
+    found := new long[g.nodes];
+    sum : long = 0;
+    for(s : long = 0; s < SOURCES; s++) {
+        shortest_paths(g, (s * 11251 + 7) % g.nodes, found);
+        for(i : long = 0; i < g.nodes; i++) { sum = (sum + found[i]) % MODULUS; }
+    }
+    return sum + taken;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

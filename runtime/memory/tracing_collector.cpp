@@ -42,9 +42,17 @@ extern recursive_mutex gc_lock;
 // 1. Configuration
 // ---------------------------------------------------------------------------------
 
+// THE DEBUG VM ONLY (SHARP_DEBUG_VM): stress, the log and the census. In the VM people run the three are the constants
+// "off", and everything below that asks one of them is not there: the compiler leaves out what a constant rules out.
+#ifdef SHARP_DEBUG_VM
 Int stressEvery = 0;                // > 0: ask for a collection every N allocated objects (tgc_note_object, tracing_collector.h)
 static bool logging = false;        // one line per collection on stderr
 static int census = 0;              // SHARP_GC=census[=n]: after every full collection, the n largest kinds of live object (heap_census)
+#else
+static const Int stressEvery = 0;
+static const bool logging = false;
+static const int census = 0;
+#endif
 
 // The two numbers that decide WHEN (tracing_collector.h, GENERATIONS). Bytes, not objects:
 // a count would treat a 32 byte object and a 10 MB array as the same thing.
@@ -53,7 +61,9 @@ static bool forceParallelMarking = false;   // SHARP_GC=parallel: every full col
 static uInt fullPercent = 300;              // full collection: old bytes >= this much of what the last full one left
 static const uInt FULL_MIN_GROWTH = MB_TO_BYTES(16);    // ... and at least this much more than it left
 
+#ifdef SHARP_DEBUG_VM
 void tgc_set_logging(bool on) { logging = on; }
+#endif
 
 // THE YOUNG BUDGET IS THE PROGRAM'S TO SET (sharp -youngmem 32mb). 8 MB is right for a program that allocates at an
 // ordinary rate. A server with a few hundred threads makes that much in a few thousandths of a second, and a
@@ -62,18 +72,23 @@ void tgc_set_logging(bool on) { logging = on; }
 // pauses, each of them longer, and that much more memory in use: so it is said, never guessed.
 void tgc_set_young_budget(uInt bytes) { if(bytes >= MB_TO_BYTES(1)) youngBudget = bytes; }
 uInt tgc_young_budget() { return youngBudget; }
+#ifdef SHARP_DEBUG_VM
 bool tgc_stress_is_on() { return stressEvery > 0; }
 
 void tgc_set_stress(Int everyNAllocations) {
     stressEvery = everyNAllocations > 0 ? everyNAllocations : 1;
 }
+#endif
 
 /**
- * SHARP_GC is a comma separated list:  stress=<n>   log   young=<mb>   full=<percent>   parallel   census[=<n>]
+ * SHARP_GC is a comma separated list:  young=<mb>   full=<percent>   parallel   - and, in the debug VM only
+ * (`sharp --debug`),   stress=<n>   log   census[=<n>]
  * (parallel: every full collection marks with several threads, however small the heap - so that
  * the tests, collector stress above all, go through that path; PARALLEL MARKING below)
  * It exists so a whole test run can be switched over without touching the
  * command line of every test:   SHARP_GC=stress=1 bash suite.sh
+ * A word of the debug VM's given to the other VM is said so, once, and nothing else happens: a run that asked
+ * for stress and silently got none would pass for the wrong reason.
  */
 void tgc_configure_from_environment() {
     const char *value = getenv("SHARP_GC");
@@ -82,9 +97,20 @@ void tgc_configure_from_environment() {
     string text(value), word;
     stringstream words(text);
     while(std::getline(words, word, ',')) {
+#ifdef SHARP_DEBUG_VM
         if(word == "log") tgc_set_logging(true);
         else if(word == "census") census = 30;
         else if(word.rfind("census=", 0) == 0) census = atoi(word.c_str() + 7);
+        else if(word.rfind("stress", 0) == 0) {
+            Int n = 1;
+            if(word.size() > 7 && word[6] == '=') n = (Int)atoll(word.c_str() + 7);
+            tgc_set_stress(n);
+        }
+#else
+        if(word == "log" || word.rfind("census", 0) == 0 || word.rfind("stress", 0) == 0) {
+            fprintf(stderr, "sharp: SHARP_GC=%s is the debug VM's: run the program with  sharp --debug\n", word.c_str());
+        }
+#endif
         else if(word == "parallel") forceParallelMarking = true;
         else if(word.rfind("young=", 0) == 0) {
             Int mb = (Int)atoll(word.c_str() + 6);
@@ -93,11 +119,6 @@ void tgc_configure_from_environment() {
         else if(word.rfind("full=", 0) == 0) {
             Int percent = (Int)atoll(word.c_str() + 5);
             if(percent > 100) fullPercent = (uInt)percent;
-        }
-        else if(word.rfind("stress", 0) == 0) {
-            Int n = 1;
-            if(word.size() > 7 && word[6] == '=') n = (Int)atoll(word.c_str() + 7);
-            tgc_set_stress(n);
         }
     }
 }
@@ -312,11 +333,13 @@ void tgc_nudge() {
     }
 }
 
+#ifdef SHARP_DEBUG_VM
 void tgc_count_object_for_stress() {
     uInt count = ++objectsSinceCollection;
     if(stressEvery > 0 && (count % (uInt)stressEvery) == 0)
         tgc_request();
 }
+#endif
 
 // ---- out of memory (tracing_collector.h, OUT OF MEMORY)
 static std::atomic<bool> reserveOpen(false);    // an out of memory is being handled: allocations may use the reserve

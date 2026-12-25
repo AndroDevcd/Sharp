@@ -4,10 +4,18 @@
 # It is on the PATH; EACH VERSION CARRIES ITS OWN COPY (versions/<v>/starters; `hone sharp use` puts it in bin/). All it does is find the version of Sharp in use
 # and run that version's program with the same arguments:
 #
-#     <root>/bin/<name>   ->   <root>/versions/<version>/<name>
+#     <root>/bin/sharp           ->   <root>/versions/<version>/sharp-vm           the VM
+#     <root>/bin/sharp --debug   ->   <root>/versions/<version>/sharp-vm-debug     the debug VM: the collector's log and stress
+#                                                                                  (-gclog, -gcstress <n>), the VM's own counters,
+#                                                                                  what its compiled code does. `--debug` is this
+#                                                                                  starter's word and has to come first: the VM
+#                                                                                  does not get it.
+#     <root>/bin/sdb             ->   <root>/versions/<version>/sdb                the debugger
 #
 #   <root>      the folder above this one (~/.sharp); SHARP_INSTALL_ROOT names another (tests)
 #   <version>   the text of <root>/current, or the environment variable SHARP_VERSION for one run
+#
+# A version from before the VM had two programs has one, `sharp`: that one is run, and `--debug` says that such a version has none.
 NAME=$(basename "$0")
 SELF=$0
 if [ -L "$SELF" ]; then SELF=$(readlink -f "$SELF" 2>/dev/null || echo "$SELF"); fi
@@ -26,7 +34,20 @@ if [ ! -d "$ROOT/versions/$VER" ]; then
     echo "$NAME: version $VER is not installed: run  hone sharp install $VER  or  hone sharp use <another version>" >&2
     exit 1
 fi
-if [ ! -x "$ROOT/versions/$VER/$NAME" ]; then
+PROGRAM=$NAME
+if [ "$NAME" = "sharp" ]; then
+    if [ "${1:-}" = "--debug" ]; then
+        shift
+        PROGRAM=sharp-vm-debug
+        if [ ! -x "$ROOT/versions/$VER/$PROGRAM" ]; then
+            echo "sharp: Sharp $VER has no debug VM (versions/$VER/sharp-vm-debug): run the program without --debug" >&2
+            exit 1
+        fi
+    elif [ -x "$ROOT/versions/$VER/sharp-vm" ]; then
+        PROGRAM=sharp-vm
+    fi
+fi
+if [ ! -x "$ROOT/versions/$VER/$PROGRAM" ]; then
     echo "$NAME: Sharp $VER has no program of that name" >&2
     exit 1
 fi
@@ -44,6 +65,6 @@ if [ "$NAME" = "sdb" ]; then
     [ -z "$MEM" ] && MEM=1gb
     SHARP_TOOL_MEMORY=$MEM
     export SHARP_TOOL_MEMORY
-    exec "$ROOT/versions/$VER/$NAME" -mem "$MEM" "$@"
+    exec "$ROOT/versions/$VER/$PROGRAM" -mem "$MEM" "$@"
 fi
-exec "$ROOT/versions/$VER/$NAME" "$@"
+exec "$ROOT/versions/$VER/$PROGRAM" "$@"

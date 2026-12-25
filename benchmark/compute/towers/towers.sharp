@@ -1,0 +1,86 @@
+mod main;
+
+import ( std.io )
+
+// towers (Are We Fast Yet): the Towers of Hanoi with 13 disks. The disks are objects linked into three piles;
+// a tower is built on the first pile and moved to the second, 8000 times a round.
+// The result is the number of moves made, added up over the runs (8191 a run).
+
+RUNS : long = 8000;
+DISKS : long = 13;
+
+class towers_disk {
+    size : long = 0;
+    next : towers_disk? = null;
+
+    towers_disk(size: long) { self->size = size; }
+}
+
+class towers {
+    piles : towers_disk?[] = new towers_disk?[3];
+    moves_done : long = 0;
+
+    def push_disk(disk: towers_disk, pile: long) {
+        top : towers_disk? = piles[pile];
+        if(top != null && disk.size >= top!!.size) {
+            throw new illegal_state_exception("Cannot put a big disk on a smaller one");
+        }
+        disk.next = top;
+        piles[pile] = disk;
+    }
+
+    def pop_disk_from(pile: long) : towers_disk {
+        top : towers_disk? = piles[pile];
+        if(top == null) {
+            throw new illegal_state_exception("Attempting to remove a disk from an empty pile");
+        }
+        piles[pile] = top!!.next;
+        top!!.next = null;
+        return top!!;
+    }
+
+    def move_top_disk(from_pile: long, to_pile: long) {
+        push_disk(pop_disk_from(from_pile), to_pile);
+        moves_done++;
+    }
+
+    def build_tower_at(pile: long, disks: long) {
+        for(i : long = disks; i >= 0; i--) { push_disk(new towers_disk(i), pile); }
+    }
+
+    def move_disks(disks: long, from_pile: long, to_pile: long) {
+        if(disks == 1) {
+            move_top_disk(from_pile, to_pile);
+        } else {
+            other_pile : long = (3 - from_pile) - to_pile;
+            move_disks(disks - 1, from_pile, other_pile);
+            move_top_disk(from_pile, to_pile);
+            move_disks(disks - 1, other_pile, to_pile);
+        }
+    }
+}
+
+def one_round() : long {
+    total : long = 0;
+    for(n : long = 0; n < RUNS; n++) {
+        t := new towers();
+        t.build_tower_at(0, DISKS);
+        t.moves_done = 0;
+        t.move_disks(DISKS, 0, 1);
+        total += t.moves_done;
+    }
+    return total;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

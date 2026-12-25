@@ -14,7 +14,12 @@
 // WHAT IS LEFT TO THE READER IN SHARP (the answer here is then "not read"): a text yyjson
 // refuses - the reader in Sharp says what is wrong with it, and where; a document nested
 // deeper than the caller allows; an object in which a name comes twice (the later one takes
-// the place of the first: put() does that).
+// the place of the first: put() does that). The last two are found WHILE the values are made
+// (the document is gone through once, not twice): what was made until then is let go.
+//
+// YYJSON'S MEMORY IS THE THREAD'S OWN, kept from one text to the next (reading_room): a text
+// read costs no memory asked of the system and none given back. A text too large for it is
+// read with memory of its own.
 //
 // THE COLLECTOR MAY RUN whenever memory is asked for. Nothing made here is lost to it: an object
 // never moves, and every new one is stored into its place - the caller's slot for the first,
@@ -27,7 +32,6 @@
 #include "yyjson/yyjson.h"
 #include <cstring>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -48,68 +52,118 @@ struct open_one {
     bool object;
 };
 
-/** may this document be made here: not nested deeper than `max_depth`, no name twice in an object */
-bool makeable(yyjson_val *root, Int max_depth) {
-    static thread_local std::vector<open_one> open;
+/** has this object (more members than are compared one by one) a name twice? */
+bool a_name_twice(yyjson_val *object) {
     static thread_local std::unordered_set<std::string_view> met;
-    open.clear();
-    yyjson_val *current = root;
-    for(;;) {
-        if(current != nullptr) {
-            yyjson_val *v = current;
-            current = nullptr;
-            const bool array = yyjson_is_arr(v), object = yyjson_is_obj(v);
-            if(array || object) {
-                if((Int) open.size() >= max_depth) return false;
-                open_one one{};
-                one.object = object;
-                if(array) {
-                    yyjson_arr_iter_init(v, &one.elements);
-                } else {
-                    yyjson_obj_iter_init(v, &one.members);
-                    // a name twice?
-                    const size_t count = yyjson_obj_size(v);
-                    if(count > 1) {
-                        yyjson_obj_iter names;
-                        yyjson_obj_iter_init(v, &names);
-                        if(count <= 8) {
-                            std::string_view seen[8];
-                            size_t have = 0;
-                            while(yyjson_val *key = yyjson_obj_iter_next(&names)) {
-                                const std::string_view name(yyjson_get_str(key), yyjson_get_len(key));
-                                for(size_t i = 0; i < have; i++) { if(seen[i] == name) return false; }
-                                seen[have++] = name;
-                            }
-                        } else {
-                            met.clear();
-                            while(yyjson_val *key = yyjson_obj_iter_next(&names)) {
-                                if(!met.insert(std::string_view(yyjson_get_str(key), yyjson_get_len(key))).second) return false;
-                            }
-                        }
-                    }
-                }
-                open.push_back(one);
-            }
-            continue;
-        }
-        if(open.empty()) return true;
-        open_one &top = open.back();
-        if(top.object) {
-            yyjson_val *key = yyjson_obj_iter_next(&top.members);
-            if(key == nullptr) { open.pop_back(); continue; }
-            current = yyjson_obj_iter_get_val(key);
+    met.clear();
+    yyjson_obj_iter names;
+    yyjson_obj_iter_init(object, &names);
+    while(yyjson_val *key = yyjson_obj_iter_next(&names)) {
+        if(!met.insert(std::string_view(yyjson_get_str(key), yyjson_get_len(key))).second) return true;
+    }
+    return false;
+}
+
+/**
+ * The memory yyjson reads a text into: one block a thread, used again for every text. It grows to what the
+ * texts need (up to ROOM_MOST) and is made small again when a long row of texts needed far less than it holds.
+ */
+struct reading_room {
+    static constexpr size_t ROOM_LEAST = 16 * 1024, ROOM_MOST = 8 * 1024 * 1024, ROOM_KEPT = 512 * 1024;
+    char *block = nullptr;
+    size_t size = 0;
+    int small_in_a_row = 0;
+
+    ~reading_room() { free(block); }
+
+    /** what a text of `length` bytes is read with: its copy, its values (seldom more than a byte of them for a byte of text), yyjson's own */
+    static size_t wanted_for(size_t length) { return length * 3 + ROOM_LEAST; }
+
+    bool resize(size_t to) {
+        free(block);
+        block = (char*) malloc(to);
+        size = block == nullptr ? 0 : to;
+        small_in_a_row = 0;
+        return block != nullptr;
+    }
+
+    /** the room for a text of `length` bytes; false: it is too large (or there is no memory), and is read without */
+    bool open(size_t length, yyjson_alc *allocator) {
+        const size_t wanted = wanted_for(length);
+        if(wanted > ROOM_MOST) return false;
+        if(wanted > size) {
+            if(!resize(wanted)) return false;
+        } else if(size > ROOM_KEPT && wanted < size / 8) {
+            // a large room that small texts are read in: after enough of them it is made small again
+            if(++small_in_a_row >= 256 && !resize(ROOM_KEPT)) return false;
         } else {
-            current = yyjson_arr_iter_next(&top.elements);
-            if(current == nullptr) open.pop_back();
+            small_in_a_row = 0;
+        }
+        return yyjson_alc_pool_init(allocator, block, size);
+    }
+};
+
+/**
+ * The names of a document, each made once: found by its characters. The table is emptied by counting
+ * (`round`), so a small text pays nothing for the names of the one before it.
+ */
+struct name_table {
+    struct slot { const char *text; uint32_t length, hash, round; sharp_object *made; };
+    std::vector<slot> slots = std::vector<slot>(64);
+    uint32_t round = 0;
+    size_t used = 0;
+
+    void start() {
+        used = 0;
+        if(++round == 0) {
+            for(slot &one : slots) one.round = 0;
+            round = 1;
         }
     }
-}
+
+    static uint32_t hash_of(const char *text, size_t length) {
+        uint32_t h = 2166136261u;
+        for(size_t i = 0; i < length; i++) { h = (h ^ (uint8_t) text[i]) * 16777619u; }
+        return h;
+    }
+
+    /** the slot of this name: `made` is null when it was not met in this document yet */
+    slot& of(const char *text, size_t length) {
+        if(used * 2 >= slots.size()) grow();
+        const uint32_t hash = hash_of(text, length);
+        size_t at = hash & (slots.size() - 1);
+        for(;;) {
+            slot &one = slots[at];
+            if(one.round != round) {
+                one = slot{ text, (uint32_t) length, hash, round, nullptr };
+                used++;
+                return one;
+            }
+            if(one.hash == hash && one.length == length && memcmp(one.text, text, length) == 0) return one;
+            at = (at + 1) & (slots.size() - 1);
+        }
+    }
+
+    void grow() {
+        std::vector<slot> old = std::move(slots);
+        slots = std::vector<slot>(old.size() * 2);
+        for(const slot &one : old) {
+            if(one.round != round) continue;
+            size_t at = one.hash & (slots.size() - 1);
+            while(slots[at].round == round) at = (at + 1) & (slots.size() - 1);
+            slots[at] = one;
+        }
+    }
+};
 
 struct maker {
     sharp_class *value_class;
     sharp_class *text_class = nullptr;
+    Int max_depth = 0;
     std::vector<open_one> open;
-    std::unordered_map<std::string_view, sharp_object*> names;      // a name is made once for the whole document
+    name_table names;                                               // a name is made once for the whole document
+    /** objects of at most this many members have their names compared one by one, as they are made */
+    static constexpr size_t COMPARED_ONE_BY_ONE = 32;
 
     /** `value` into the slot `to` of `owner` (null: the caller's slot, where the first one goes) */
     static inline void put_into(object *to, sharp_object *owner, sharp_object *value) {
@@ -122,20 +176,24 @@ struct maker {
     }
 
     sharp_object* name_of(yyjson_val *key) {
-        const std::string_view name(yyjson_get_str(key), yyjson_get_len(key));
-        auto known = names.find(name);
-        if(known != names.end()) return known->second;
-        // (not stored anywhere yet: the caller stores it before anything else is made)
-        sharp_object *made = create_string(name);
-        names.emplace(name, made);
-        return made;
+        name_table::slot &known = names.of(yyjson_get_str(key), yyjson_get_len(key));
+        // (a new one is not stored anywhere yet: the caller stores it before anything else is made)
+        if(known.made == nullptr) known.made = create_string(std::string_view(known.text, known.length));
+        return known.made;
     }
 
     void set_kind(sharp_object *made, Int kind) { made->set_whole_field_at(jv.at[JV_KIND].offset, jv.at[JV_KIND].kind, kind); }
     object* ref(sharp_object *made, int which) { return made->field_ref(jv.at[which].offset); }
 
-    /** the json_value of `v`, stored into `to`; an array or object with members is left open for make_all */
-    void make(yyjson_val *v, object *to, sharp_object *owner) {
+    /**
+     * The json_value of `v`, stored into `to`; an array or object with members is left open for make_all.
+     * False: the document is not one that is made here (nested too deep, a name twice).
+     */
+    bool make(yyjson_val *v, object *to, sharp_object *owner) {
+        if(yyjson_is_ctn(v)) {
+            if((Int) open.size() >= max_depth) return false;
+            if(yyjson_is_obj(v) && yyjson_obj_size(v) > COMPARED_ONE_BY_ONE && a_name_twice(v)) return false;
+        }
         sharp_object *made = create_object(value_class);
         put_into(to, owner, made);
         switch(yyjson_get_type(v)) {
@@ -194,12 +252,13 @@ struct maker {
             default:
                 throw vm_exception(vm.ill_state_except, "a JSON value of a kind that is none");
         }
+        return true;
     }
 
-    void make_all(yyjson_val *root, object *first) {
+    bool make_all(yyjson_val *root, object *first) {
         open.clear();
-        names.clear();
-        make(root, first, nullptr);
+        names.start();
+        if(!make(root, first, nullptr)) return false;
         while(!open.empty()) {
             const size_t innermost = open.size() - 1;       // (by its number: make() may add to `open`)
             yyjson_val *value;
@@ -207,7 +266,13 @@ struct maker {
                 yyjson_val *key = yyjson_obj_iter_next(&open[innermost].members);
                 if(key == nullptr) { open.pop_back(); continue; }
                 sharp_object *names_of_it = open[innermost].names;
-                put_into(names_of_it->slot_at(open[innermost].at), names_of_it, name_of(key));
+                sharp_object *name = name_of(key);
+                // a name twice in this object? (a name is one string for the whole document: the same one, then)
+                const Int before = open[innermost].at;
+                if((size_t) names_of_it->length() <= COMPARED_ONE_BY_ONE) {
+                    for(Int i = 0; i < before; i++) { if(names_of_it->slot_at(i)->o == name) return false; }
+                }
+                put_into(names_of_it->slot_at(before), names_of_it, name);
                 value = yyjson_obj_iter_get_val(key);
             } else {
                 value = yyjson_arr_iter_next(&open[innermost].elements);
@@ -215,8 +280,9 @@ struct maker {
             }
             sharp_object *items = open[innermost].items;
             const Int at = open[innermost].at++;
-            make(value, items->slot_at(at), items);
+            if(!make(value, items->slot_at(at), items)) return false;
         }
+        return true;
     }
 };
 
@@ -227,22 +293,33 @@ bool json_read_into_values(sharp_object *text, sharp_object *sample, Int max_dep
     if(sample == nullptr || !sample->is_instance() || !jv.of_class(vm.classes + sample->class_id(), JSON_VALUE_NAMES)) return false;
     sharp_class *value_class = vm.classes + sample->class_id();
 
-    yyjson_doc *document = yyjson_read((const char*) text->elements<uint8_t>(), text->length(), YYJSON_READ_NOFLAG);
+    const char *characters = (const char*) text->elements<uint8_t>();
+    const size_t length = (size_t) text->length();
+    static thread_local reading_room room;
+    yyjson_alc in_the_room;
+    yyjson_doc *document = nullptr;
+    if(room.open(length, &in_the_room)) {
+        yyjson_read_err problem;
+        document = yyjson_read_opts((char*) characters, length, YYJSON_READ_NOFLAG, &in_the_room, &problem);
+        // (not JSON: the reader in Sharp says so. The room too small - very many very short values: read without it)
+        if(document == nullptr && problem.code != YYJSON_READ_ERROR_MEMORY_ALLOCATION) return false;
+    }
+    if(document == nullptr) document = yyjson_read(characters, length, YYJSON_READ_NOFLAG);
     if(document == nullptr) return false;
     // (from here on the program's text is not looked at again: yyjson has its own copy)
     static thread_local maker making;
     making.value_class = value_class;
+    making.max_depth = max_depth;
+    bool made = false;
     try {
         yyjson_val *root = yyjson_doc_get_root(document);
-        if(root == nullptr || !makeable(root, max_depth)) {
-            yyjson_doc_free(document);
-            return false;
-        }
-        making.make_all(root, first);
+        made = root != nullptr && making.make_all(root, first);
     } catch(...) {
         yyjson_doc_free(document);
         throw;
     }
     yyjson_doc_free(document);
-    return true;
+    // (not one that is made here: what was made of it until then is let go, and the reader in Sharp reads it)
+    if(!made) copy_object(first, (sharp_object*) nullptr);
+    return made;
 }

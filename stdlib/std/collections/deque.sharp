@@ -20,10 +20,15 @@ mod std.collections;
  *
  * Unlike a linked_list, reading by index (at) is O(1) as well.
  *
+ * `foreach` walks the deque itself from front to back, by position (it is
+ * `indexed`): no copy of the elements is made. The number of elements is read
+ * once, when the loop starts, so the loop must not add or remove elements; a
+ * loop that does walks a copy: `foreach(x in d.to_array())`.
+ *
  * Limitation: the element type has to be an object type; native types such
  * as `double` cannot be used as T.
  */
-class deque<T> : loopable<T>, iterable<T> {
+class deque<T> : loopable<T>, iterable<T>, indexed<T> {
     /** the ring buffer */
     private items : T[]?;
     /** array index of the first element */
@@ -41,7 +46,7 @@ class deque<T> : loopable<T>, iterable<T> {
     }
 
     /** Number of elements. O(1). */
-    def size() : long {
+    override def size() : long {
         return item_count;
     }
 
@@ -155,6 +160,17 @@ class deque<T> : loopable<T>, iterable<T> {
     def at(index: long) : T {
         if(index < 0 || index >= item_count) throw bounds_error(index);
         return items[slot(index)];
+    }
+
+    /**
+     * The element at a position counted from the front: my_deque[2], as at(2)
+     * gives it. This is what `foreach` reads with. O(1).
+     *
+     * @throws out_of_bounds_exception when position < 0 or position >= size()
+     */
+    override def operator[](position: long) : T {
+        if(position < 0 || position >= item_count) throw bounds_error(position);
+        return items[slot(position)];
     }
 
     /**

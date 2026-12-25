@@ -9,8 +9,17 @@
 #include "x64_generator.h"
 #include "../../telemetry/telemetry.h"
 
+#ifdef __linux__
+#include <unistd.h>
+#endif
+
 using namespace asmjit;
 using namespace x64jit;
+
+#ifdef SHARP_DEBUG_VM
+static void write_code_map(sharp_function *function, const uint8_t *base, size_t size, const std::vector<size_t> &codeAt,
+                           const std::vector<bool> &starts, size_t rareCode);
+#endif
 
 bool X64Compiler::compileFunction(sharp_function* function, jit_compiled_function* output) {
     if(!should_compile_function(function))
@@ -55,25 +64,64 @@ bool X64Compiler::compileFunction(sharp_function* function, jit_compiled_functio
                 ? (void*)(base + holder.labelOffsetFromBase(generator.tableEntries[pc]))
                 : declineAddress;
     }
-    std::vector<size_t> codeAt((size_t)generator.count, 0);
-    for(Int pc = 0; pc < generator.count; pc++) {
-        if(generator.starts[pc]) codeAt[(size_t)pc] = holder.labelOffsetFromBase(generator.labels[pc]);
-    }
-
     output->jumpTableSize = (size_t)generator.count;
     output->compiledCode = entry;
     output->directEntry = (void*)(base + holder.labelOffsetFromBase(generator.directEntry));
     output->codeSize = holder.codeSize();
     output->originalFunction = function;
     output->isCompiled = true;
+#ifdef SHARP_DEBUG_VM
+    // (the debug VM: where each instruction's own code begins - not its jump table entry, which may be a rebuild stub)
+    std::vector<size_t> codeAt((size_t)generator.count, 0);
+    for(Int pc = 0; pc < generator.count; pc++) {
+        if(generator.starts[pc]) codeAt[(size_t)pc] = holder.labelOffsetFromBase(generator.labels[pc]);
+    }
     dump_machine_code(function, base, holder.codeSize(), codeAt);
+    write_code_map(function, base, holder.codeSize(), codeAt, generator.starts,
+                   (size_t) holder.labelOffsetFromBase(generator.rare_code_label()));
+#endif
     return true;
 }
 
+#ifdef SHARP_DEBUG_VM
 /**
- * FOR WORKING ON THE JIT: the machine code of one function, written to files.
+ * THE DEBUG VM, FOR MEASURING: a map of all the machine code, so that a sample of the processor's time
+ * (`perf record`) can be given to a Sharp function and to the bytecode instruction it belongs to.
  *
- *      SHARP_JIT_DUMP=advance sharp program        every compiled function whose full name has "advance" in it
+ *      SHARP_JIT_MAP=<file> sharp --debug program
+ *
+ * writes, for every function as it is compiled,
+ *      F <address of its code> <bytes> <offset of its first instruction> <offset of the rare code behind the last> <name>
+ *      P <offset> <pc> <the instruction's number (opcode.h)>          one for every instruction
+ * and, on Linux, /tmp/perf-<pid>.map - the same functions as `perf report` reads them, so its lists show names.
+ * Nothing is written without the variable.
+ */
+static void write_code_map(sharp_function *function, const uint8_t *base, size_t size, const std::vector<size_t> &codeAt,
+                           const std::vector<bool> &starts, size_t rareCode) {
+    static const char *path = getenv("SHARP_JIT_MAP");
+    if(path == nullptr) return;
+    static FILE *map = fopen(path, "w");
+    if(map != nullptr) {
+        fprintf(map, "F %llx %zu %zx %zx %s\n", (unsigned long long)(uintptr_t) base, size, codeAt.empty() ? (size_t) 0 : codeAt[0],
+                rareCode, function->fullName.c_str());
+        for(size_t pc = 0; pc < codeAt.size(); pc++) {
+            if(starts[pc]) fprintf(map, "P %zx %zu %d\n", codeAt[pc], pc, (int) GET_OP(function->bytecode[pc]));
+        }
+        fflush(map);
+    }
+#ifdef __linux__
+    static FILE *forPerf = fopen(("/tmp/perf-" + to_string((long) getpid()) + ".map").c_str(), "w");
+    if(forPerf != nullptr) {
+        fprintf(forPerf, "%llx %zx %s\n", (unsigned long long)(uintptr_t) base, size, function->fullName.c_str());
+        fflush(forPerf);
+    }
+#endif
+}
+
+/**
+ * THE DEBUG VM, FOR WORKING ON THE JIT: the machine code of one function, written to files.
+ *
+ *      SHARP_JIT_DUMP=advance sharp --debug program        every compiled function whose full name has "advance" in it
  *
  * writes, into the current folder, `jit_<n>.bin` (the code, as it is in memory) and `jit_<n>.txt`
  * (the function's name, and for every bytecode instruction where its machine code begins).
@@ -97,6 +145,7 @@ void X64Compiler::dump_machine_code(sharp_function *function, const uint8_t *bas
         fclose(map);
     }
 }
+#endif // SHARP_DEBUG_VM
 
 void X64Compiler::releaseCompiledFunction(jit_compiled_function* compiledFunc) {
     if(compiledFunc == nullptr) return;

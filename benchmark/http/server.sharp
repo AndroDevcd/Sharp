@@ -5,11 +5,15 @@ import ( std.io, std.net, std.data )
 /**
  * The server of benchmark/http: three routes, started as
  *
- *      sharp server <port> <workers>
+ *      sharp server <port> <workers> [pool]
  *
  *      /hello          plain text
  *      /json           a document that is always the same
  *      /items/{id}     a document made for each request
+ *
+ * Every handler answers from memory, so the server runs an event loop for each worker (http_threading.event_loops);
+ * `pool` as the third word leaves it as a server is unless told (http_threading.worker_pool), to measure the one
+ * against the other.
  */
 def main(args: string[]) {
     port : long = 8080;
@@ -19,6 +23,8 @@ def main(args: string[]) {
 
     server := new http_server();
     if(workers > 0) { server.workers = workers; }
+    pooled : bool = sizeof(args) > 2 && args[2] == "pool";
+    server.threading(pooled ? http_threading.worker_pool : http_threading.event_loops);
     server.show_errors = false;
     server.most_connections = 100000;       // (Node has no limit: none here that a test could meet)
     server.GET("/hello") { it.text("hello"); };

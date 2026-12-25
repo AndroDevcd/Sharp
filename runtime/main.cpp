@@ -20,18 +20,18 @@ string executable;
 std::list<string> exeArgs;
 
 void help() {
-#ifndef SHARP_PROF_
     std::cerr << "Usage: " << progname << " {OPTIONS} EXECUTABLE" << std::endl;
-#endif
-#ifdef SHARP_PROF_
-    std::cerr << "Usage: " << PROFILER_NAME << "  {OPTIONS} EXECUTABLE" << std::endl;
-#endif
     cout << "Executable must be built with sharpc to be executed\n" << endl;
     cout << "[-options]\n\n    -V                     print the version number and exit" << endl;
     cout <<               "    -showversion           print the version number and continue." << endl;
     cout <<               "    -nojit                 disable jit compilation." << endl;
+#ifdef SHARP_DEBUG_VM
     cout <<               "    -gcstress <n>          collect after every n allocations (finds missing roots)." << endl;
     cout <<               "    -gclog                 print one line per garbage collection." << endl;
+#else
+    cout <<               "    --debug                run the program on the debug VM: -gclog, -gcstress <n>, the VM's own" << endl;
+    cout <<               "                           counters and what its compiled code does (sharp --debug -?)." << endl;
+#endif
     cout <<               "    -mem<size:type>        set the maximum memory allowed to the virtual machine." << endl;
     cout <<               "    -youngmem<size:type>   set how much new memory the program makes between two garbage collections (8M)." << endl;
     cout <<               "                           More is fewer collections, each a little longer: for a program of many threads." << endl;
@@ -41,7 +41,11 @@ void help() {
 }
 
 void print_version() {
+#ifdef SHARP_DEBUG_VM
+    cout << progname << " " << progvers << " build-" << BUILD_VERS << " (debug)" << endl;
+#else
     cout << progname << " " << progvers << " build-" << BUILD_VERS << endl;
+#endif
 }
 
 void error(string message) {
@@ -149,6 +153,7 @@ int  str_start(int argc, const char* argv[]) {
         else if(opt("-nojit")) {
             c_options.jit = false;
         }
+#ifdef SHARP_DEBUG_VM
         else if(opt("-gclog")) {
             tgc_set_logging(true);
         }
@@ -157,23 +162,10 @@ int  str_start(int argc, const char* argv[]) {
                 error("number of allocations required after option `-gcstress`");
             tgc_set_stress((Int)atoll(argv[++i]));
         }
-#ifdef SHARP_PROF_
-            else if(opt("-sort") || opt("-sortby")) {
-            if((i+1) >= argc)
-                error("expected argument after option `-sort`");
-
-            i++;
-            if(opt("tm")) {
-                c_options.sortBy = profilerSort::tm;
-            } else if(opt("avgt") || opt("avgtm")) {
-                c_options.sortBy = avgt;
-            } else if(opt("calls")) {
-                c_options.sortBy = calls;
-            } else if(opt("ir")) {
-                c_options.sortBy = ir;
-            } else {
-                error("invalid argument after option `-sort`");
-            }
+#else
+        // (said, not passed over: a run that asked for stress and silently got none would pass for the wrong reason)
+        else if(opt("-gclog") || opt("-gcstress")) {
+            error("option `" + string(argv[i]) + "` is the debug VM's: run the program with  sharp --debug " + string(argv[i]) + " ...");
         }
 #endif
         else if(opt("-maxlmt") || opt("-mem")){

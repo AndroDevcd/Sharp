@@ -5,7 +5,7 @@
 
 #include "telemetry.h"
 
-#ifdef SHARP_TELEMETRY
+#ifdef SHARP_DEBUG_VM
 
 #include "../virtual_machine.h"
 #include "../multitasking/thread/sharp_thread.h"
@@ -174,8 +174,10 @@ void telemetry_write_report() {
     if(tm_report_written) return;
     tm_report_written = true;
 
+    // Only when asked for: the debug VM is also what `sharp --debug -gclog program` runs, and that run wants
+    // one line a collection - not a file in the folder it was started in and a line about it after the program's last.
     const char* path = getenv("SHARP_TELEMETRY_FILE");
-    if(path == nullptr || *path == 0) path = "sharp_telemetry.txt";
+    if(path == nullptr || *path == 0) return;
     FILE* f = fopen(path, "w");
     if(f == nullptr) {
         fprintf(stderr, "telemetry: could not write %s\n", path);
@@ -354,4 +356,4 @@ void telemetry_init() {
     atexit(telemetry_write_report);
 }
 
-#endif // SHARP_TELEMETRY
+#endif // SHARP_DEBUG_VM

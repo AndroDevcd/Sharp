@@ -629,6 +629,8 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- a loop that reads and writes arrays at positions made from its counter looks at the arrays once, in
     // front of it: a guard, and a copy of the loop whose elements need no test (before rotation: it wants the
     // test at the top; after the passes that remove or fold loops, which would only make it copy for nothing)
+    with_guards := new number_list();       // per function: 1 when a loop of it got a guard
+    for(i : long = 0; i < chosen.size(); i++) { with_guards.add(0); }
     if(settings.runs("array-guards")) {
         for(i : long = 0; i < chosen.size(); i++) {
             for(round : long = 0; round < MOST_GUARDED_LOOPS; round++) {
@@ -636,6 +638,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 versioned : long = guard_array_loops(kept.at(i));
                 report.took("array-guards", started);
                 if(versioned == 0) { break; }
+                with_guards.replace(i, 1);
                 report.count("array-guards", versioned, 0);
                 show_trace(passes, chosen.at(i).ir!!, "array-guards");
                 // (no local passes now: the copy's exit label stays right behind its jump back, which loop rotation
@@ -693,6 +696,12 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 changed.replace(i, 1);
             }
         }
+    }
+
+    // ---- the fast loops of the guards hold copies of what the guard took or read once (array_guards.sharp): the
+    // value passes take them away (now: the guards wanted the loops as they made them until rotation was done)
+    for(i : long = 0; i < chosen.size(); i++) {
+        if(with_guards.at(i) == 1) { run_local_passes(kept.at(i), passes, report); }
     }
 
     // ---- a decimal constant a loop uses is made once in front of the loop, not in every round (after the
@@ -757,7 +766,7 @@ def note_function_facts(layout: program_layout, report: optimizer_report) {
     found := find_function_facts(layout);
     report.took("pure-functions", started);
     report.pure_functions = "" + found.write_nothing + " of " + found.functions + " functions change nothing (" + found.read_nothing
-                            + " of them read nothing either); a call of " + found.removable + " is removed when its result is unused";
+                            + " of them read nothing either); a call of " + found.removable + " is removed when its result is unused; " + found.never_return + " never come back";
 }
 
 /** the local passes, in the order they run (run_local_passes) */

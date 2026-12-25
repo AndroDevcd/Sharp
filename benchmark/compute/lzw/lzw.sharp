@@ -1,0 +1,170 @@
+mod main;
+
+import ( std.io )
+
+// lzw: 500,000 bytes of made-up words are compressed with LZW (codes up to 16 bits, the dictionary thrown away
+// and started again when it is full), decompressed and compared with the original, 20 times a round.
+// The compressor's dictionary is a hand-written hash table (open addressing over number arrays) from
+// prefix code * 256 + next byte to a code; the decompressor's is two arrays (prefix code, last byte) and a stack.
+// The result adds up, per pass, the number of codes * 1000003 + a checksum of the decompressed bytes.
+
+SIZE : long = 500000;
+WORDS : long = 2000;
+PASSES : long = 20;
+MAX_CODES : long = 65536;
+SLOTS : long = 131072;          // a power of two, twice the number of codes
+
+seed : long = 74755;
+
+def next_random() : long {
+    seed = ((seed * 1309) + 13849) & 65535;
+    return seed;
+}
+
+def make_data() : byte[] {
+    letters := new byte[WORDS * 10];
+    lengths := new long[WORDS];
+    for(k : long = 0; k < WORDS; k++) {
+        lengths[k] = 2 + (next_random() >> 8) % 4;
+        for(j : long = 0; j < lengths[k]; j++) { letters[k * 10 + j] = (97 + next_random() % 26) as byte; }
+    }
+    data := new byte[SIZE];
+    n : long = 0;
+    pick : long = 0;
+    while(n < SIZE) {
+        r : long = next_random();
+        pick = (pick + (r * r) / 65536) % WORDS;
+        k : long = pick;
+        for(j : long = 0; j < lengths[k] && n < SIZE; j++) {
+            data[n] = letters[k * 10 + j];
+            n++;
+        }
+        if(n < SIZE) {
+            data[n] = 32 as byte;
+            n++;
+        }
+    }
+    return data;
+}
+
+// compresses data[0 .. size) into codes; says how many codes there are
+def compress(data: byte[], size: long, codes: long[]) : long {
+    keys := new long[SLOTS];
+    values := new long[SLOTS];
+    for(i : long = 0; i < SLOTS; i++) { keys[i] = -1; }
+    next : long = 256;
+    count : long = 0;
+    w : long = data[0];
+    for(i : long = 1; i < size; i++) {
+        c : long = data[i];
+        key : long = w * 256 + c;
+        at : long = (w * 1031 + c * 40503) & (SLOTS - 1);
+        while(keys[at] != -1 && keys[at] != key) { at = (at + 1) & (SLOTS - 1); }
+        if(keys[at] == key) {
+            w = values[at];
+        } else {
+            codes[count] = w;
+            count++;
+            if(next < MAX_CODES) {
+                keys[at] = key;
+                values[at] = next;
+                next++;
+            } else {
+                for(k : long = 0; k < SLOTS; k++) { keys[k] = -1; }
+                next = 256;
+            }
+            w = c;
+        }
+    }
+    codes[count] = w;
+    count++;
+    return count;
+}
+
+// rebuilds the bytes from the codes into out; says how many bytes there are
+def decompress(codes: long[], count: long, out: byte[]) : long {
+    prefix := new long[MAX_CODES];
+    last := new byte[MAX_CODES];
+    stack := new byte[MAX_CODES];
+    next : long = 256;
+    previous : long = codes[0];
+    first : long = previous;
+    n : long = 0;
+    out[n] = previous as byte;
+    n++;
+    for(j : long = 1; j < count; j++) {
+        code : long = codes[j];
+        if(next == MAX_CODES) {
+            // the compressor threw its dictionary away here: this code is a byte
+            next = 256;
+            first = code;
+            out[n] = code as byte;
+            n++;
+        } else {
+            depth : long = 0;
+            c : long = code;
+            if(code == next) {
+                // the code that is only being made: the previous text and its first byte again
+                stack[depth] = first as byte;
+                depth++;
+                c = previous;
+            }
+            while(c >= 256) {
+                stack[depth] = last[c];
+                depth++;
+                c = prefix[c];
+            }
+            first = c;
+            out[n] = c as byte;
+            n++;
+            while(depth > 0) {
+                depth--;
+                out[n] = stack[depth];
+                n++;
+            }
+            prefix[next] = previous;
+            last[next] = first as byte;
+            next++;
+        }
+        previous = code;
+    }
+    return n;
+}
+
+def one_pass(data: byte[], size: long) : long {
+    codes := new long[size];
+    out := new byte[size];
+    count : long = compress(data, size, codes);
+    length : long = decompress(codes, count, out);
+    result : long = -1;
+    if(length == size) {
+        sum : long = 0;
+        same : bool = true;
+        for(i : long = 0; i < size; i++) {
+            if(out[i] != data[i]) { same = false; }
+            sum = (sum + out[i] * (i % 251 + 1)) % 1000000007;
+        }
+        if(same) { result = count * 1000003 + sum; }
+    }
+    return result;
+}
+
+def one_round(data: byte[], size: long) : long {
+    total : long = 0;
+    for(n : long = 0; n < PASSES; n++) { total += one_pass(data, size); }
+    return total;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    data := make_data();
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round(data, SIZE);
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

@@ -2,8 +2,14 @@
 BUILDS THE VM (`sharp`) AND THE DEBUGGER (`sdb`) from their C++, on the machine this runs on:
 a Linux PC, WSL, a Raspberry Pi - or Windows, with a MinGW g++ (mingw.py).
 
-    build_vm(...)     runtime/            ->  sharp   (sharp.exe)
-    build_sdb(...)    the same sources with debugger/ compiled in  ->  sdb   (sdb.exe)
+    build_vm(...)         runtime/            ->  sharp   (sharp.exe)
+    build_vm_debug(...)   the same, with -DSHARP_DEBUG_VM  ->  sharp   (sharp.exe) in a folder of its own: THE DEBUG VM
+    build_sdb(...)        the same sources with debugger/ compiled in  ->  sdb   (sdb.exe)
+
+WHAT THEY ARE CALLED WHERE THEY ARE INSTALLED: sharp-vm and sharp-vm-debug (places.VM_PROGRAM, VM_DEBUG_PROGRAM). The command
+`sharp` there is the starter, which runs the first - or the second when its first word is `--debug`. THE DEBUG VM is the VM
+with everything that watches it at work compiled in (runtime/stdimports.h, SHARP_DEBUG_VM): the collector's log and stress,
+the VM's own counters, the map of the machine code and the count of every instruction. The VM people run carries none of it.
 
 Both take
     sources   the folder to compile: the repository, or a COPY of it (from WSL, a copy on Linux's
@@ -85,13 +91,25 @@ def build_vm(sources=None, out=None, flags=(), jobs=None):
     return built
 
 
+def build_vm_debug(sources=None, out=None, flags=(), jobs=None):
+    """
+    Builds the debug VM: the VM's sources with -DSHARP_DEBUG_VM, into a folder of its own (its objects are not the VM's).
+    Default: straight from the repository into build/linux-vm-debug (Windows: cmake-build-windows-vm-debug).
+    """
+    if out is None:
+        out = places.WINDOWS_VM_DEBUG.parent if places.ON_WINDOWS else places.REPO / "build" / "linux-vm-debug"
+    return _build("sharp", "runtime/entry/main.cpp", [], bool(os.environ.get("SHARP_NO_JIT")),
+                  Path(sources or places.REPO), Path(out), ["-DSHARP_DEBUG_VM", *flags], jobs)
+
+
 SHIM_SOURCE = places.ZIP_CONTENTS / "windows" / "shim" / "sharp_shim.c"
 
 
 def build_shim(target=None):
     """
     Windows: the starter, build-scripts/zip-contents/windows/shim/sharp_shim.c, as cmake-build-windows-vm/starter.exe
-    (a few KB, no C library: it only reads `current` and starts versions\\<version>\\sharp.exe). Installed as
+    (a few KB, no C library: it only reads `current` and starts versions\\<version>\\sharp-vm.exe - sharp-vm-debug.exe when its
+    first word is --debug). Installed as
     bin\\sharp.exe and as bin\\sdb.exe. Returns its path, or None after saying what went wrong.
     """
     crt = mingw.use()
@@ -182,7 +200,9 @@ def _build(program, main, more_sources, without_jit, sources, out, flags, jobs):
 
     target = out / (program + machine.program_ending)
     target.unlink(missing_ok=True)
-    more_to_link = machine.before_linking(sources, out)
+    # (which of the three programs this is: Windows is told its name - "Sharp Runtime", "... (debug)", "Sharp Debugger")
+    which = ["-DSHARP_RC_SDB"] if program == "sdb" else ["-DSHARP_RC_DEBUG_VM"] if "-DSHARP_DEBUG_VM" in flags else []
+    more_to_link = machine.before_linking(sources, out, which)
     if more_to_link is None:
         return None
     # the objects go in a response file: with some hundreds of them the command line is longer than Windows allows
@@ -293,16 +313,25 @@ class _Machine:
         if with_library:
             self.jit_sources += ASSEMBLER_LIBRARY
 
-    def before_linking(self, sources, out):
-        """What is linked in besides the objects. Windows: the program's manifest. None = it failed (said)."""
+    def before_linking(self, sources, out, which=()):
+        """
+        What is linked in besides the objects. Windows: the program's resources - its manifest, and what Windows calls
+        it ("Sharp Runtime"; `which`: the word that says it is the debug VM or sdb). None = it failed (said).
+        """
         if not places.ON_WINDOWS:
             return []
-        # the manifest (runtime/entry/windows: file names, arguments and the environment are UTF-8).
+        # the manifest (runtime/entry/windows: file names, arguments and the environment are UTF-8) and the description.
         # windres is run inside that folder with plain names: it cannot be given a path with a blank in it
         folder = sources / "runtime" / "entry" / "windows"
-        made = output_of(["windres", "sharp.rc", "-O", "coff", "-o", "manifest.res"], cwd=folder)
+        # the VM's version, for the resource: a file beside it for as long as windres runs (4.1.15r21 -> 4,1,15,21)
+        version = places.vm_version()
+        numbers = ([int(part) for part in "".join(c if c.isdigit() else " " for c in version).split()] + [0, 0, 0, 0])[:4]
+        (folder / "sharp_version.h").write_text('#define SHARP_RC_VERSION %s\n#define SHARP_RC_VERSION_TEXT "%s\\0"\n'
+                                                % (",".join(str(n) for n in numbers), version))
+        made = output_of(["windres", *which, "sharp.rc", "-O", "coff", "-o", "manifest.res"], cwd=folder)
+        (folder / "sharp_version.h").unlink(missing_ok=True)
         if not made.ok or not (folder / "manifest.res").exists():
-            say("the manifest was not compiled (windres, runtime/entry/windows/sharp.rc)", *made.text.splitlines()[:5])
+            say("the resources were not compiled (windres, runtime/entry/windows/sharp.rc)", *made.text.splitlines()[:5])
             return None
         shutil.move(str(folder / "manifest.res"), str(out / "manifest.res"))
         return [out / "manifest.res"]

@@ -17,7 +17,8 @@ mod std.collections;
  *
  * The elements are COPIED when the immutable_list is created (O(n)), so
  * later changes to the original collection do not show through, and the
- * arrays it hands out (to_array, foreach) are copies too. Note that only
+ * arrays it hands out (to_array) are copies too. `foreach` reads the
+ * elements by their position, with no copy (it is `indexed`). Note that only
  * the list is frozen: if the elements themselves are mutable objects, they
  * can still be changed through their own functions.
  *
@@ -27,7 +28,7 @@ mod std.collections;
  * Limitation: the element type has to be an object type; native types such
  * as `double` cannot be used as T.
  */
-class immutable_list<T> : loopable<T>, iterable<T> {
+class immutable_list<T> : loopable<T>, iterable<T>, indexed<T> {
     /** the elements; this array is never handed out and never written after construction */
     private items : T[];
 
@@ -61,8 +62,17 @@ class immutable_list<T> : loopable<T>, iterable<T> {
     }
 
     /** Number of elements. O(1). */
-    def size() : long {
+    override def size() : long {
         return sizeof(items);
+    }
+
+    /**
+     * The element at a position: my_list[2]. This is what `foreach` reads with. O(1).
+     *
+     * @throws out_of_bounds_exception when position < 0 or position >= size()
+     */
+    override def operator[](position: long) : T {
+        return items[position];
     }
 
     /** true when the list has no elements. O(1). */

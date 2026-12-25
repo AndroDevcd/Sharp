@@ -1,0 +1,431 @@
+mod main;
+
+import ( std.io, std.collections )
+
+// havlak (Are We Fast Yet; Hundt, "Loop Recognition in C++/Java/Go/Scala"): the loops of a control flow graph,
+// found with Havlak's algorithm (numbering by a depth-first walk, back edges told from the others, union-find).
+// A round builds the usual synthetic graph (a small one whose loops are found DUMMY_LOOPS times, then PAR_LOOPS
+// branches of PPAR_LOOPS loops that each hold PPPAR_LOOPS base loops) and finds its loops 1 + FIND_ITERATIONS times.
+// The result is the number of loops found * 1000000 + the number of basic blocks.
+
+DUMMY_LOOPS : long = 100;
+FIND_ITERATIONS : long = 150;
+PAR_LOOPS : long = 10;
+PPAR_LOOPS : long = 10;
+PPPAR_LOOPS : long = 5;
+
+UNVISITED : long = -1;
+MAX_NON_BACK_PREDS : long = 32 * 1024;
+
+BB_NONHEADER : long = 0;
+BB_REDUCIBLE : long = 1;
+BB_SELF : long = 2;
+BB_IRREDUCIBLE : long = 3;
+BB_DEAD : long = 4;
+
+// ---------------------------------------------------------------- the control flow graph
+class basic_block {
+    in_edges : list<basic_block> = new list<basic_block>();
+    out_edges : list<basic_block> = new list<basic_block>();
+    name : long = 0;
+
+    basic_block(name: long) { self->name = name; }
+
+    def get_num_pred() : long { return in_edges.size(); }
+
+    def add_out_edge(to: basic_block) { out_edges.add(to); }
+
+    def add_in_edge(from: basic_block) { in_edges.add(from); }
+
+    override def hash_code() : long { return name; }
+}
+
+class basic_block_edge {
+    from : basic_block;
+    to : basic_block;
+
+    basic_block_edge(cfg: control_flow_graph, from_name: long, to_name: long) {
+        from = cfg.create_node(from_name);
+        to = cfg.create_node(to_name);
+        from.add_out_edge(to);
+        to.add_in_edge(from);
+        cfg.add_edge(self);
+    }
+}
+
+class control_flow_graph {
+    basic_block_map : hash_map<long, basic_block> = new hash_map<long, basic_block>();
+    start_node : basic_block? = null;
+    edge_list : list<basic_block_edge> = new list<basic_block_edge>();
+
+    def create_node(name: long) : basic_block {
+        found : basic_block? = basic_block_map.at(name);
+        if(found != null) { return found!!; }
+        node := new basic_block(name);
+        basic_block_map.put(name, node);
+        if(get_num_nodes() == 1) { start_node = node; }
+        return node;
+    }
+
+    def add_edge(edge: basic_block_edge) { edge_list.add(edge); }
+
+    def get_num_nodes() : long { return basic_block_map.size(); }
+}
+
+// ---------------------------------------------------------------- loops
+class simple_loop {
+    basic_blocks : hash_set<basic_block> = new hash_set<basic_block>();
+    children : hash_set<simple_loop> = new hash_set<simple_loop>();
+    parent : simple_loop? = null;
+    header : basic_block? = null;
+    is_root : bool = false;
+    is_reducible : bool = false;
+    counter : long = 0;
+    nesting_level : long = 0;
+    depth_level : long = 0;
+
+    simple_loop(bb: basic_block?, is_reducible: bool) {
+        self->is_reducible = is_reducible;
+        if(bb != null) { basic_blocks.add(bb!!); }
+        header = bb;
+    }
+
+    def add_node(bb: basic_block) { basic_blocks.add(bb); }
+
+    def add_child_loop(loop: simple_loop) { children.add(loop); }
+
+    def set_parent(parent: simple_loop) {
+        self->parent = parent;
+        parent.add_child_loop(self);
+    }
+
+    def set_nesting_level(level: long) {
+        nesting_level = level;
+        if(level == 0) { is_root = true; }
+    }
+
+    override def hash_code() : long { return counter; }
+}
+
+class loop_structure_graph {
+    root : simple_loop;
+    loops : list<simple_loop> = new list<simple_loop>();
+    loop_counter : long = 0;
+
+    loop_structure_graph() {
+        root = new simple_loop(null, true);
+        root.set_nesting_level(0);
+        root.counter = loop_counter;
+        loop_counter++;
+        loops.add(root);
+    }
+
+    def create_new_loop(bb: basic_block, is_reducible: bool) : simple_loop {
+        loop := new simple_loop(bb, is_reducible);
+        loop.counter = loop_counter;
+        loop_counter++;
+        loops.add(loop);
+        return loop;
+    }
+
+    def get_num_loops() : long { return loops.size(); }
+}
+
+// ---------------------------------------------------------------- union-find
+class union_find_node {
+    parent : union_find_node? = null;
+    bb : basic_block? = null;
+    loop : simple_loop? = null;
+    dfs_number : long = 0;
+
+    def init_node(bb: basic_block, dfs_number: long) {
+        self->parent = self;
+        self->bb = bb;
+        self->dfs_number = dfs_number;
+        self->loop = null;
+    }
+
+    // the head of the set, with the path to it made short
+    def find_set() : union_find_node {
+        node_list := new list<union_find_node>();
+        node : union_find_node = self;
+        while(node != node.parent) {
+            if(node.parent != node.parent!!.parent) { node_list.add(node); }
+            node = node.parent!!;
+        }
+        foreach(iter in node_list) { iter.union(parent!!); }
+        return node;
+    }
+
+    def union(other: union_find_node) { parent = other; }
+}
+
+// ---------------------------------------------------------------- Havlak's loop finder
+class havlak_loop_finder {
+    cfg : control_flow_graph;
+    lsg : loop_structure_graph;
+    non_back_preds : list<hash_set<long>> = new list<hash_set<long>>();
+    back_preds : list<list<long>> = new list<list<long>>();
+    number : hash_map<basic_block, long> = new hash_map<basic_block, long>();
+    excuse header : long[];
+    excuse type : long[];
+    excuse last : long[];
+    excuse nodes : union_find_node?[];
+
+    havlak_loop_finder(cfg: control_flow_graph, lsg: loop_structure_graph) {
+        self->cfg = cfg;
+        self->lsg = lsg;
+    }
+
+    // is w an ancestor of v in the tree of the depth-first walk?
+    def is_ancestor(w: long, v: long) : bool {
+        return w <= v && v <= last[w];
+    }
+
+    def do_dfs(current_node: basic_block, current: long) : long {
+        nodes[current]!!.init_node(current_node, current);
+        number.put(current_node, current);
+
+        last_id : long = current;
+        outer_blocks := current_node.out_edges;
+        for(i : long = 0; i < outer_blocks.size(); i++) {
+            target := outer_blocks.at(i);
+            if(number[target] == UNVISITED) {
+                last_id = do_dfs(target, last_id + 1);
+            }
+        }
+        last[current] = last_id;
+        return last_id;
+    }
+
+    def init_all_nodes() {
+        foreach(bb in cfg.basic_block_map.values()) { number.put(bb, UNVISITED); }
+        do_dfs(cfg.start_node!!, 0);
+    }
+
+    def process_edges(node_w: basic_block, w: long) {
+        if(node_w.get_num_pred() > 0) {
+            foreach(node_v in node_w.in_edges) {
+                v : long = number[node_v];
+                if(v != UNVISITED) {
+                    if(is_ancestor(w, v)) {
+                        back_preds.at(w).add(v);
+                    } else {
+                        non_back_preds.at(w).add(v);
+                    }
+                }
+            }
+        }
+    }
+
+    def identify_edges(size: long) {
+        for(w : long = 0; w < size; w++) {
+            header[w] = 0;
+            type[w] = BB_NONHEADER;
+
+            node_w : basic_block? = nodes[w]!!.bb;
+            if(node_w == null) {
+                type[w] = BB_DEAD;
+            } else {
+                process_edges(node_w!!, w);
+            }
+        }
+    }
+
+    def step_d(w: long, node_pool: list<union_find_node>) {
+        foreach(v in back_preds.at(w)) {
+            if(v != w) {
+                node_pool.add(nodes[v]!!.find_set());
+            } else {
+                type[w] = BB_SELF;
+            }
+        }
+    }
+
+    def step_e_process_non_back_preds(w: long, node_pool: list<union_find_node>, work_list: list<union_find_node>,
+                                      x: union_find_node) {
+        foreach(iter in non_back_preds.at(x.dfs_number)) {
+            y := nodes[iter]!!;
+            ydash := y.find_set();
+
+            if(!is_ancestor(w, ydash.dfs_number)) {
+                type[w] = BB_IRREDUCIBLE;
+                non_back_preds.at(w).add(ydash.dfs_number);
+            } else if(ydash.dfs_number != w) {
+                if(!node_pool.contains(ydash)) {
+                    work_list.add(ydash);
+                    node_pool.add(ydash);
+                }
+            }
+        }
+    }
+
+    def set_loop_attributes(w: long, node_pool: list<union_find_node>, loop: simple_loop) {
+        nodes[w]!!.loop = loop;
+        foreach(node in node_pool) {
+            header[node.dfs_number] = w;
+            node.union(nodes[w]!!);
+
+            if(node.loop != null) {
+                node.loop!!.set_parent(loop);
+            } else {
+                loop.add_node(node.bb!!);
+            }
+        }
+    }
+
+    def find_loops() {
+        if(cfg.start_node == null) { return; }
+
+        size : long = cfg.get_num_nodes();
+        header = new long[size];
+        type = new long[size];
+        last = new long[size];
+        nodes = new union_find_node?[size];
+
+        for(i : long = 0; i < size; i++) {
+            non_back_preds.add(new hash_set<long>());
+            back_preds.add(new list<long>());
+            nodes[i] = new union_find_node();
+        }
+
+        init_all_nodes();
+        identify_edges(size);
+
+        // the start node is the root of every loop
+        header[0] = 0;
+
+        for(w : long = size - 1; w >= 0; w--) {
+            // the pool of nodes for this loop header
+            node_pool := new list<union_find_node>();
+            node_w : basic_block? = nodes[w]!!.bb;
+
+            if(node_w != null) {
+                step_d(w, node_pool);
+
+                // the work list starts as a copy of the pool
+                work_list := new list<union_find_node>();
+                foreach(niter in node_pool) { work_list.add(niter); }
+
+                if(node_pool.size() != 0) { type[w] = BB_REDUCIBLE; }
+
+                // walk the work list
+                while(!work_list.is_empty()) {
+                    x := work_list.pop_first();
+
+                    // a node with a very large number of non-back predecessors: give up
+                    non_back_size : long = non_back_preds.at(x.dfs_number).size();
+                    if(non_back_size > MAX_NON_BACK_PREDS) { return; }
+                    step_e_process_non_back_preds(w, node_pool, work_list, x);
+                }
+
+                // collapse/unionize the nodes of the loop into its header
+                if(node_pool.size() > 0 || type[w] == BB_SELF) {
+                    loop := lsg.create_new_loop(node_w!!, type[w] != BB_IRREDUCIBLE);
+                    set_loop_attributes(w, node_pool, loop);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the graph that is searched
+class loop_tester_app {
+    cfg : control_flow_graph = new control_flow_graph();
+    lsg : loop_structure_graph = new loop_structure_graph();
+
+    def build_connect(start: long, end: long) : long {
+        new basic_block_edge(cfg, start, end);
+        return end;
+    }
+
+    def build_straight(start: long, n: long) : long {
+        for(i : long = 0; i < n; i++) { build_connect(start + i, start + i + 1); }
+        return start + n;
+    }
+
+    def build_diamond(start: long) : long {
+        bb0 : long = start;
+        build_connect(bb0, bb0 + 1);
+        build_connect(bb0, bb0 + 2);
+        build_connect(bb0 + 1, bb0 + 3);
+        build_connect(bb0 + 2, bb0 + 3);
+        return bb0 + 3;
+    }
+
+    def build_base_loop(from: long) : long {
+        header : long = build_straight(from, 1);
+        diamond1 : long = build_diamond(header);
+        d11 : long = build_straight(diamond1, 1);
+        diamond2 : long = build_diamond(d11);
+        footer : long = build_straight(diamond2, 1);
+        build_connect(diamond2, d11);
+        build_connect(diamond1, header);
+        build_connect(footer, from);
+        footer = build_straight(footer, 1);
+        return footer;
+    }
+
+    def find_loops(loop_structure: loop_structure_graph) {
+        finder := new havlak_loop_finder(cfg, loop_structure);
+        finder.find_loops();
+    }
+
+    def construct_simple_cfg() {
+        cfg.create_node(0);
+        build_base_loop(0);
+        cfg.create_node(1);
+        build_connect(0, 2);
+    }
+
+    def add_dummy_loops(num_dummy_loops: long) {
+        for(i : long = 0; i < num_dummy_loops; i++) { find_loops(lsg); }
+    }
+
+    def construct_cfg(par_loops: long, ppar_loops: long, pppar_loops: long) {
+        n : long = 2;
+        for(par_loop : long = 0; par_loop < par_loops; par_loop++) {
+            cfg.create_node(n + 1);
+            build_connect(2, n + 1);
+            n += 1;
+
+            for(i : long = 0; i < ppar_loops; i++) {
+                top : long = n;
+                n = build_straight(n, 1);
+                for(j : long = 0; j < pppar_loops; j++) { n = build_base_loop(n); }
+                bottom : long = build_straight(n, 1);
+                build_connect(n, top);
+                n = bottom;
+            }
+            build_connect(n, 1);
+        }
+    }
+}
+
+def one_round() : long {
+    app := new loop_tester_app();
+
+    app.construct_simple_cfg();
+    app.add_dummy_loops(DUMMY_LOOPS);
+    app.construct_cfg(PAR_LOOPS, PPAR_LOOPS, PPPAR_LOOPS);
+
+    app.find_loops(app.lsg);
+    for(i : long = 0; i < FIND_ITERATIONS; i++) {
+        app.find_loops(new loop_structure_graph());
+    }
+
+    return app.lsg.get_num_loops() * 1000000 + app.cfg.get_num_nodes();
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

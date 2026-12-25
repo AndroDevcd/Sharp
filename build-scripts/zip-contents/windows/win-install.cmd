@@ -9,7 +9,8 @@ rem What it does: Sharp lives in %LOCALAPPDATA%\Sharp, every version SIDE BY SID
 rem
 rem     bin\                the starters on your PATH: sharp.exe  sdb.exe  sharpc.cmd  hone.cmd (each version carries its own: `hone sharp use` puts them here;
 rem                         they run the version named in `current`)
-rem     versions\<version>\ one whole version: sharp.exe, sdb.exe, sharpgui.dll, compiler, lib, examples, hone, VERSION.txt
+rem     versions\<version>\ one whole version: sharp-vm.exe (the VM), sharp-vm-debug.exe (the debug VM: `sharp --debug`), sdb.exe,
+rem                         sharpgui.dll, compiler, lib, examples, hone, VERSION.txt
 rem     current             a text file: the version in use
 rem     packages\           what hone downloaded (shared by every version; no install or uninstall removes it)
 rem
@@ -51,7 +52,7 @@ if defined FIRST for /f "tokens=2" %%V in ("%FIRST%") do set "VERSION=%%V"
 echo %VERSION%| findstr /r /c:"^[0-9A-Za-z][0-9A-Za-z._+-]*$" >nul
 if errorlevel 1 goto broken
 
-if not exist "%HERE%sharp.exe" goto broken
+if not exist "%HERE%sharp-vm.exe" goto broken
 if not exist "%SHARED%\lib" goto broken
 if not exist "%SHARED%\compiler" goto broken
 if not exist "%HERE%starter.exe" goto broken
@@ -59,11 +60,14 @@ if not exist "%HERE%starter.exe" goto broken
 set "VERSIONS=%DEST%\versions"
 set "TARGET=%VERSIONS%\%VERSION%"
 
-rem A Sharp program that is still running keeps its sharp.exe locked, and Windows then refuses to
+rem A Sharp program that is still running keeps its VM locked, and Windows then refuses to
 rem replace the folder it is in. So this is checked first, before anything is changed (opening the file
-rem to add nothing to it fails exactly when a program is using it).
-if exist "%TARGET%\sharp.exe" (
-    2>nul ( >>"%TARGET%\sharp.exe" call ) || goto running
+rem to add nothing to it fails exactly when a program is using it). Each program of the version: the VM,
+rem the debug VM, the debugger - and sharp.exe, the VM of a version of this number from before it had two.
+for %%P in (sharp-vm.exe sharp-vm-debug.exe sdb.exe sharp.exe) do (
+    if exist "%TARGET%\%%P" (
+        2>nul ( >>"%TARGET%\%%P" call ) || goto running
+    )
 )
 if exist "%DEST%\compiler" if exist "%DEST%\bin\sharp.exe" (
     2>nul ( >>"%DEST%\bin\sharp.exe" call ) || goto running
@@ -80,10 +84,12 @@ if exist "%DEST%\compiler" ( call :migrate || goto nocopy )
 rem ---- the new version is written to <version>.part and renamed when it is whole
 if exist "%TARGET%.part" rmdir /s /q "%TARGET%.part"
 mkdir "%TARGET%.part"
-copy /y "%HERE%sharp.exe" "%TARGET%.part\" >nul
+copy /y "%HERE%sharp-vm.exe" "%TARGET%.part\" >nul
+rem the debug VM: what `sharp --debug` runs
+if exist "%HERE%sharp-vm-debug.exe" copy /y "%HERE%sharp-vm-debug.exe" "%TARGET%.part\" >nul
 rem sdb, the debugger
 if exist "%HERE%sdb.exe" copy /y "%HERE%sdb.exe" "%TARGET%.part\" >nul
-rem the GUI's native library goes beside sharp.exe: std.guikit loads it from the VM's own folder
+rem the GUI's native library goes beside the VM: std.guikit loads it from the VM's own folder
 if exist "%HERE%sharpgui.dll" copy /y "%HERE%sharpgui.dll" "%TARGET%.part\" >nul
 copy /y "%HERE%..\VERSION.txt" "%TARGET%.part\" >nul 2>nul
 xcopy /e /i /q /y "%SHARED%\compiler" "%TARGET%.part\compiler" >nul
@@ -96,7 +102,7 @@ mkdir "%TARGET%.part\starters" 2>nul
 copy /y "%HERE%starter.exe" "%TARGET%.part\starters\" >nul
 copy /y "%HERE%sharpc.cmd" "%TARGET%.part\starters\" >nul
 if exist "%HERE%hone.cmd" copy /y "%HERE%hone.cmd" "%TARGET%.part\starters\" >nul
-if not exist "%TARGET%.part\sharp.exe" goto nocopy
+if not exist "%TARGET%.part\sharp-vm.exe" goto nocopy
 if not exist "%TARGET%.part\lib" goto nocopy
 
 rem ---- an installed version of this same number is replaced now that the new one is whole
@@ -104,7 +110,7 @@ if exist "%TARGET%.old" rmdir /s /q "%TARGET%.old"
 if exist "%TARGET%" move "%TARGET%" "%TARGET%.old" >nul
 if exist "%TARGET%" goto running_part
 move "%TARGET%.part" "%TARGET%" >nul
-if not exist "%TARGET%\sharp.exe" goto nocopy
+if not exist "%TARGET%\sharp-vm.exe" goto nocopy
 if exist "%TARGET%.old" rmdir /s /q "%TARGET%.old"
 
 rem ---- the starters, in bin\ (a file that is the same is left alone; a running one is renamed out of the way)

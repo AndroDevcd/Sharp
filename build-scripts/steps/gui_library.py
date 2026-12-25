@@ -162,7 +162,7 @@ def build_for_windows():
         if installed_compiler is None:
             say("no bridge in %s: build the Linux GUI library first, inside WSL (python3 build-scripts/build.py gui)" % places.GUI_BRIDGE)
             return None
-        if not _write_bridge([installed / "sharp.exe", installed_compiler, "-L", places.LIBRARY_SOURCE], out):
+        if not _write_bridge([places.installed_vm(installed), installed_compiler, "-L", places.LIBRARY_SOURCE], out):
             return None
     else:
         _say_bridge()

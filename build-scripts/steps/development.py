@@ -55,6 +55,12 @@ def build_sdb():
     return vm.build_sdb(sources=places.WORK / "src", out=places.SDB.parent, jobs=vm.jobs_for_a_small_machine())
 
 
+def build_vm_debug():
+    """The Linux debug VM (`sharp --debug`) from the work folder's copy of the sources, built as build() builds the VM (-O3)."""
+    sources.copy_sources()
+    return vm.build_vm_debug(sources=places.WORK / "src", out=places.VM_DEBUG.parent, flags=["-O3"], jobs=vm.jobs_for_a_small_machine())
+
+
 # ---------------------------------------------------------------------------------------------
 # install: a development build
 # ---------------------------------------------------------------------------------------------
@@ -107,12 +113,12 @@ def _need_windows_tools():
 
 
 def _build_windows_vm_into(folder):
-    """sharp.exe, built here and copied into the laid-out folder. Stops when it does not build."""
+    """The Windows VM, built here and copied into the laid-out folder as sharp-vm.exe. Stops when it does not build."""
     if not (folder / "shared" / "compiler").is_dir():
         fail("nothing was made ready in build/install-dev")
     if not vm.build_vm():
         fail("the Windows VM did not build")
-    shutil.copy(places.WINDOWS_VM, folder / "windows" / "sharp.exe")
+    shutil.copy(places.WINDOWS_VM, folder / "windows" / (places.VM_PROGRAM + ".exe"))
     # (the starter is built with the VM, vm.build_vm: it becomes bin\sharp.exe and bin\sdb.exe of the install)
     if not places.WINDOWS_SHIM.exists():
         fail("the Windows starter was not built (%s)" % places.WINDOWS_SHIM)
@@ -129,7 +135,11 @@ def _install_on_windows(new_version):
         raise SystemExit(1)
     folder = package.development_folder()
     _build_windows_vm_into(folder)
-    # the debugger and the GUI library: everything else works without them, so a failure is said and not fatal
+    # the debug VM, the debugger and the GUI library: everything else works without them, so a failure is said and not fatal
+    if vm.build_vm_debug():
+        shutil.copy(places.WINDOWS_VM_DEBUG, folder / "windows" / (places.VM_DEBUG_PROGRAM + ".exe"))
+    else:
+        say("NOTE: the debug VM did not build - everything but `sharp --debug` works")
     if vm.build_sdb():
         shutil.copy(places.WINDOWS_SDB, folder / "windows" / "sdb.exe")
     else:
@@ -180,10 +190,12 @@ def install_release():
         fail("NOT INSTALLED: the installer stopped (its message is above)")
     installed = places.installed_folder()
     here = places.installed_version_folder()
-    if not (installed / "bin" / "sharp.exe").exists() or not (here / "sharp.exe").exists():
-        fail("the installer did not leave a version with a sharp.exe in %s" % (installed / "versions"))
+    if not (installed / "bin" / "sharp.exe").exists() or not places.installed_vm(here).exists():
+        fail("the installer did not leave a version with a VM (sharp-vm.exe) in %s" % (installed / "versions"))
     say("", "installed: %s, %s" % (version_line(installed / "bin" / "sharp.exe"), (read(here / "VERSION.txt").splitlines() + [""])[0]),
         "(in %s, side by side with the other versions; it is the one in use)" % here,
+        "the debug VM is installed: sharp --debug" if (here / (places.VM_DEBUG_PROGRAM + ".exe")).exists()
+        else "NOTE: no debug VM was installed - `sharp --debug` will not work",
         "the GUI library is installed" if (here / "sharpgui.dll").exists()
         else "NOTE: no sharpgui.dll was installed - GUI programs will not run",
         "the debugger is installed: %s" % version_line(here / "sdb.exe") if (here / "sdb.exe").exists()

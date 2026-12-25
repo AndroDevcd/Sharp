@@ -65,7 +65,9 @@ import (
  *
  * and again, until no loop or `throw` is left on the hot side. When there is
  * no such block, or the hot part is still too large for the inliner, the
- * function is left whole.
+ * function is left whole. (Too large: more than the inliner takes at any
+ * call - or, when every rare part begins at a `throw`, more than it takes at
+ * a call in a loop: inline_calls.sharp, "a hot part in a loop".)
  *
  * WHICH FUNCTIONS: those the inliner does not take whole, made from a body
  * (not a lambda, no `try`, no asm block, no `lock` on the hot side), that
@@ -155,6 +157,7 @@ def split_function(layout: program_layout, function: function_layout, analyses: 
 
     // ---- where the rare parts begin: cut above each loop and throw until the hot side has none
     hot := hot_blocks(graph, cut);
+    cut_for_a_loop : long = 0;                    // 1: a rare part begins at a loop, not only at a `throw`
     for(round : long = 0; round <= blocks; round++) {
         found := what_must_be_rare(graph, hot);
         if(found.locks == 1) { return; }
@@ -165,6 +168,7 @@ def split_function(layout: program_layout, function: function_layout, analyses: 
             if(needs_more_than_parameters(dominator, entries, found.block)) { result.needs_locals++; }
             return;
         }
+        if(found.jumps_from >= 0) { cut_for_a_loop = 1; }
         cut[above] = 1;
         hot = hot_blocks(graph, cut);
     }
@@ -183,7 +187,11 @@ def split_function(layout: program_layout, function: function_layout, analyses: 
     // ---- the hot part; it must be one the inliner takes, or nothing is made
     calls := new list<ir_instruction>();            // per rare part: the call of it in the hot part
     part := hot_part_code(function, graph, hot, rare_of, rare_count, analyses.parameters, calls);
-    if(part == null || can_be_taken_in(part!!) == 0) { return; }
+    // (... or one it takes at a call in a loop, when every rare part is a way that raises. A `throw` is seldom reached;
+    //  a loop may be where the function spends its time, and a large hot part in front of it gains nothing: a task
+    //  scheduler cut at its loop ran a tenth slower with its hot part copied into the callers)
+    if(part == null) { return; }
+    if(can_be_taken_in(part!!) == 0 && (cut_for_a_loop == 1 || can_be_taken_in_a_loop(part!!) == 0)) { return; }
 
     // ---- the rare parts: functions of the program
     for(b : long = 0; b < blocks; b++) {

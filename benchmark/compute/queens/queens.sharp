@@ -1,0 +1,75 @@
+mod main;
+
+import ( std.io )
+
+// queens (Are We Fast Yet): the eight queens problem solved by trying row after row for each column and going
+// back when a column has no free row, 200000 times a round. Each run starts from new, empty arrays.
+// The result is, added up over the runs that found a solution, the rows the queens stand on (row r counts
+// (r + 1) * column).
+
+RUNS : long = 200000;
+
+class board {
+    free_rows : bool[] = new bool[8];
+    free_maxs : bool[] = new bool[16];
+    free_mins : bool[] = new bool[16];
+    queen_rows : long[] = new long[8];
+
+    board() {
+        for(i : long = 0; i < 8; i++) { free_rows[i] = true; }
+        for(i : long = 0; i < 16; i++) { free_maxs[i] = true; }
+        for(i : long = 0; i < 16; i++) { free_mins[i] = true; }
+        for(i : long = 0; i < 8; i++) { queen_rows[i] = -1; }
+    }
+
+    def get_row_column(r: long, c: long) : bool {
+        return free_rows[r] && free_maxs[c + r] && free_mins[c - r + 7];
+    }
+
+    def set_row_column(r: long, c: long, v: bool) {
+        free_rows[r] = v;
+        free_maxs[c + r] = v;
+        free_mins[c - r + 7] = v;
+    }
+
+    def place_queen(c: long) : bool {
+        for(r : long = 0; r < 8; r++) {
+            if(get_row_column(r, c)) {
+                queen_rows[r] = c;
+                set_row_column(r, c, false);
+                if(c == 7) { return true; }
+                if(place_queen(c + 1)) { return true; }
+                set_row_column(r, c, true);
+            }
+        }
+        return false;
+    }
+
+    def checksum() : long {
+        sum : long = 0;
+        for(r : long = 0; r < 8; r++) { sum += (r + 1) * queen_rows[r]; }
+        return sum;
+    }
+}
+
+def one_round() : long {
+    total : long = 0;
+    for(n : long = 0; n < RUNS; n++) {
+        b := new board();
+        if(b.place_queen(0)) { total += b.checksum(); }
+    }
+    return total;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

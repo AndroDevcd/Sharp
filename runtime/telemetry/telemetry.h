@@ -10,18 +10,24 @@
 // the garbage collector did, and so on.
 //
 // HOW TO USE
-//   1. Uncomment `#define SHARP_TELEMETRY` in stdimports.h (or build with
-//      -DSHARP_TELEMETRY) and rebuild the runtime.
-//   2. Run any program. When the VM exits it writes `sharp_telemetry.txt` into
-//      the current working directory (override the path with the environment
-//      variable SHARP_TELEMETRY_FILE).
+//   It is part of THE DEBUG VM (SHARP_DEBUG_VM, stdimports.h): `sharp --debug program`.
+//   When the VM exits it writes the report to the file the environment variable
+//   SHARP_TELEMETRY_FILE names (no variable: nothing is written).
+//       SHARP_TELEMETRY_FILE=report.txt sharp --debug program
 //
 // COST
-//   When SHARP_TELEMETRY is NOT defined every macro below expands to nothing:
+//   In the VM people run (no SHARP_DEBUG_VM) every macro below expands to nothing:
 //   there is zero runtime cost and no extra code in the binary.
-//   When it IS defined the interpreter gets a little slower (one counter
+//   In the debug VM the interpreter gets a little slower (one counter
 //   increment per instruction, two clock reads per mode change), so compare
-//   numbers inside one report rather than against a non-telemetry build.
+//   numbers inside one report rather than against the other VM.
+//
+// WHAT IT DOES NOT SEE
+//   A call that compiled code makes directly to compiled code, and an object it
+//   makes in machine code, never pass prepare_method() or the allocator's C++:
+//   they are not in the call and allocation counters here. (The debug VM keeps
+//   them direct so that what is measured is what the other VM runs; they are
+//   counted by SHARP_JIT_COUNT, instruction by instruction - runtime/jit/x64.)
 //
 // HOW TO ADD A NEW METRIC
 //   - a simple "how many times" counter: add a name to the TM_COUNTER list in
@@ -46,7 +52,7 @@
 
 #include "../stdimports.h"
 
-#ifdef SHARP_TELEMETRY
+#ifdef SHARP_DEBUG_VM
 
 #include <chrono>
 
@@ -225,6 +231,6 @@ void telemetry_write_report();
 #define TELEMETRY_CONTEXT_SWITCH
 #define TELEMETRY(code)
 
-#endif // SHARP_TELEMETRY
+#endif // SHARP_DEBUG_VM
 
 #endif //SHARP_TELEMETRY_H

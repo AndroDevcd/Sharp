@@ -58,8 +58,8 @@
 #define GET_Bb(i) (int32_t)(((i >> 9u) & POSITIVE) ? (i >> 18u & BA_MAX) : (-1 * (i >> 18u & BA_MAX)))
 #define GET_Bc(i) (int32_t)(((i >> 10u) & POSITIVE) ? (i >> 25u & BA_MAX) : (-1 * (i >> 25u & BA_MAX)))
 
-// TELEMETRY_OPCODE counts the instruction about to run when SHARP_TELEMETRY is
-// defined and expands to nothing otherwise (see runtime/telemetry/telemetry.h)
+// TELEMETRY_OPCODE counts the instruction about to run in the debug VM (SHARP_DEBUG_VM)
+// and expands to nothing otherwise (see runtime/telemetry/telemetry.h)
 // SDB_BEFORE_INSTRUCTION is the debugger hook: nothing in the plain VM (debugger/hooks.h)
 #define DISPATCH() TELEMETRY_OPCODE(GET_OP(*task->pc)) SDB_BEFORE_INSTRUCTION(thread, task) goto *opcode_table[GET_OP(*task->pc)];
 #ifdef VM_DEBUG

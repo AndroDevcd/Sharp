@@ -23,11 +23,14 @@ changed.
 THE PIN DOES NOT MOVE with a release. build-scripts/seed.txt names a SNAPSHOT (README.md, "The chain"): a snapshot holds both
 VMs and the compiler in one zip, which a release - one zip per platform - no longer does.
 
-A PLATFORM WHOSE PROGRAMS ARE MISSING IS SKIPPED, LOUDLY (step 11 lists what to build), and the last lines of the run say how
+A PLATFORM WHOSE PROGRAMS ARE MISSING IS SKIPPED, LOUDLY (step 13 lists what to build), and the last lines of the run say how
 many of the four required platforms have a zip. A release is the four archives; upload all four to the GitHub release.
-The ARM platforms are built here by cross compilers (step 6: g++-aarch64-linux-gnu, g++-arm-linux-gnueabihf) with their GUI
+The ARM platforms are built here by cross compilers (step 7: g++-aarch64-linux-gnu, g++-arm-linux-gnueabihf) with their GUI
 library when SDL2 for that CPU is installed (multiarch: doc/RELEASE_CHECKLIST.md; else VERSION.txt says `gui library: not
-included`). Step 6 builds linux-x86 too (`g++ -m32`, interpreter only, no GUI library): optional, a release never waits for it.
+included`). Step 7 builds linux-x86 too (`g++ -m32`, interpreter only, no GUI library): optional, a release never waits for it.
+
+EVERY PLATFORM HAS TWO VMs: sharp-vm, which `sharp` runs, and sharp-vm-debug, which `sharp --debug` runs (steps/vm.py). A
+platform whose debug VM did not build is packed without one, said loudly: everything but `sharp --debug` works there.
 
 IT NEVER REPLACES A RELEASE SILENTLY. When a releases/<version>/sharp-<version>-<platform>.zip already exists it asks
     Replace it? [Y/n]
@@ -40,15 +43,17 @@ Windows half here. THE STEPS, each of which also runs alone (the command is besi
      1  WSL      build.py                         the Linux VM and the compiler
      2  WSL      test.py short                    the short tests - must end TESTS: PASS
      3  WSL      build.py release-compilers       the three compilers that ship
-     4  WSL      build.py gui                     sharpgui.so, and the bridge for step 7
+     4  WSL      build.py gui                     sharpgui.so, and the bridge for step 10
      5  WSL      build.py sdb                     sdb, the debugger
-     6  WSL      build.py arm-vms                 the VM and sdb of linux-arm64 and linux-arm32, cross compiled (not fatal: a platform
-                                               that does not build is skipped by step 11, said loudly)
-     7  Windows  build.py vm                      sharp.exe
-     8  Windows  build.py gui                     sharpgui.dll
-     9  Windows  build.py sdb                     sdb.exe
-    10  Windows  build.py plugin                  the CLion / IntelliJ plugin (its own version: tools/clion-plugin/gradle.properties)
-    11  WSL      build.py pack-release            the archives (.zip Windows, .tar.gz Linux), one per platform whose programs are there
+     6  WSL      build.py vm-debug                the Linux debug VM (not fatal: packed without one, said loudly)
+     7  WSL      build.py arm-vms                 the VM, the debug VM and sdb of linux-arm64 and linux-arm32, cross compiled (not
+                                               fatal: a platform that does not build is skipped by step 13, said loudly)
+     8  Windows  build.py vm                      the Windows VM (sharp-vm.exe) and the starter
+     9  Windows  build.py vm-debug                the Windows debug VM (sharp-vm-debug.exe; not fatal)
+    10  Windows  build.py gui                     sharpgui.dll
+    11  Windows  build.py sdb                     sdb.exe
+    12  Windows  build.py plugin                  the CLion / IntelliJ plugin (its own version: tools/clion-plugin/gradle.properties)
+    13  WSL      build.py pack-release            the archives (.zip Windows, .tar.gz Linux), one per platform whose programs are there
 
 It stops at the first step that fails; fix the cause and run it again (every step only redoes what
 changed, so a second run is quick up to the point of failure).
@@ -75,7 +80,7 @@ from steps import chain, development, gui_library, places, plugin, sources, vm
 from steps.shell import fail, need_wsl, run, say, wsl_command
 
 BUILD_SCRIPT = places.SCRIPTS / "build.py"
-STEPS = 11
+STEPS = 13
 TEST_SCRIPT = places.REPO / "test.py"
 CHANGE_LIST = places.REPO / "doc" / "CHANGELIST.md"
 
@@ -118,12 +123,14 @@ def main(words):
     in_wsl(3, BUILD_SCRIPT, "release-compilers")
     in_wsl(4, BUILD_SCRIPT, "gui")
     in_wsl(5, BUILD_SCRIPT, "sdb")
-    in_wsl(6, BUILD_SCRIPT, "arm-vms", stop=False)
-    here(7, "build.py vm", vm.build_vm)
-    here(8, "build.py gui", gui_library.build_for_windows)
-    here(9, "build.py sdb", vm.build_sdb)
-    here(10, "build.py plugin", plugin.build)
-    in_wsl(11, BUILD_SCRIPT, "pack-release")
+    in_wsl(6, BUILD_SCRIPT, "vm-debug", stop=False)
+    in_wsl(7, BUILD_SCRIPT, "arm-vms", stop=False)
+    here(8, "build.py vm", vm.build_vm)
+    here(9, "build.py vm-debug", vm.build_vm_debug, stop=False)
+    here(10, "build.py gui", gui_library.build_for_windows)
+    here(11, "build.py sdb", vm.build_sdb)
+    here(12, "build.py plugin", plugin.build)
+    in_wsl(13, BUILD_SCRIPT, "pack-release")
 
     if install:
         say("", "======== installing on this PC")
@@ -135,7 +142,7 @@ def main(words):
         say("    releases/%s/%s" % (version, chain.zip_of("release", version, platform).name))
     if lacking:
         say("", "INCOMPLETE: %d of the %d required platforms have a zip. NO ZIP FOR: %s" % (len(have), len(places.REQUIRED_PLATFORMS), ", ".join(lacking)),
-            "A release is the four archives: build what step 11 listed, and run  python3 build-scripts/build.py pack-release  in WSL again.")
+            "A release is the four archives: build what step %d listed, and run" % STEPS + "  python3 build-scripts/build.py pack-release  in WSL again.")
     return 0
 
 
@@ -298,14 +305,16 @@ def in_wsl(number, script, *words, stop=True):
     if run(wsl_command(script, *words)) != 0:
         if stop:
             _stop_at(number, what)
-        say("", "STEP %d (%s) DID NOT FINISH: the release goes on without what it builds, and step 11 says which platform has no zip" % (number, what))
+        say("", "STEP %d (%s) DID NOT FINISH: the release goes on without what it builds, and step %d says what is missing from which zip" % (number, what, STEPS))
 
 
-def here(number, what, build):
-    """A step of the Windows half: `build` returns what it built, or None when it failed."""
+def here(number, what, build, stop=True):
+    """A step of the Windows half: `build` returns what it built, or None when it failed. stop=False: it may fail without ending the release."""
     say("", "======== %d of %d: %s" % (number, STEPS, what))
     if not build():
-        _stop_at(number, what)
+        if stop:
+            _stop_at(number, what)
+        say("", "STEP %d (%s) DID NOT FINISH: the release goes on without what it builds, and step %d says what is missing from which zip" % (number, what, STEPS))
 
 
 if __name__ == "__main__":

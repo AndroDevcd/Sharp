@@ -1,0 +1,78 @@
+mod main;
+
+import ( std.io, std.math )
+
+// matmul: the product of two 600 x 600 matrices of doubles, each an array of rows. The second matrix is
+// transposed first, so that the inner loop walks two rows. Every element is a whole number of 1024ths, so
+// every sum is exact. The result is the middle element plus the diagonal of the product, in 1048576ths.
+
+N : long = 600;
+
+def new_matrix(n: long) : object[] {
+    m := new object[n];
+    for(i : long = 0; i < n; i++) { m[i] = new double[n]; }
+    return m;
+}
+
+def filled(n: long, by_row: long, by_column: long) : object[] {
+    m := new_matrix(n);
+    for(i : long = 0; i < n; i++) {
+        row := m[i] as double[];
+        for(j : long = 0; j < n; j++) { row[j] = ((i * by_row + j * by_column) % 1000 - 300) / 1024.0; }
+    }
+    return m;
+}
+
+def transposed(m: object[], n: long) : object[] {
+    t := new_matrix(n);
+    for(i : long = 0; i < n; i++) {
+        row := m[i] as double[];
+        for(j : long = 0; j < n; j++) {
+            column := t[j] as double[];
+            column[i] = row[j];
+        }
+    }
+    return t;
+}
+
+def multiplied(a: object[], b: object[], n: long) : object[] {
+    bt := transposed(b, n);
+    c := new_matrix(n);
+    for(i : long = 0; i < n; i++) {
+        ai := a[i] as double[];
+        ci := c[i] as double[];
+        for(j : long = 0; j < n; j++) {
+            bj := bt[j] as double[];
+            sum : double = 0.0;
+            for(k : long = 0; k < n; k++) { sum += ai[k] * bj[k]; }
+            ci[j] = sum;
+        }
+    }
+    return c;
+}
+
+def one_round() : long {
+    a := filled(N, 31, 17);
+    b := filled(N, 13, 29);
+    c := multiplied(a, b, N);
+    middle := c[N / 2] as double[];
+    total : double = middle[N / 2];
+    for(i : long = 0; i < N; i++) {
+        row := c[i] as double[];
+        total += row[i];
+    }
+    return floor(total * 1048576.0) as long;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

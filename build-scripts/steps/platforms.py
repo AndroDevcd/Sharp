@@ -145,6 +145,16 @@ def build_cross_vms(only=None):
         built_vm = _cross_build(platform, vm.build_vm, base / "vm", ["-O3", "-Wno-psabi"])
         say("---- %s: sdb, the debugger" % platform)
         built_sdb = _cross_build(platform, vm.build_sdb, base / "sdb", ["-O3", "-Wno-psabi"])
+        # the debug VM (`sharp --debug`); not fatal: the platform is then packed without one, and its zip says so
+        say("---- %s: the debug VM" % platform)
+        built_debug = _cross_build(platform, vm.build_vm_debug, base / "vm-debug", ["-O3", "-Wno-psabi"])
+        if not built_debug:
+            say("NOTE: %s will be packed without a debug VM (the errors are above)" % platform)
+        else:
+            problem = binary_problem(built_debug, platform)
+            if problem:
+                say("WRONG PROGRAM: " + problem)
+                built_debug.unlink(missing_ok=True)
         for built, what in ((built_vm, "the VM"), (built_sdb, "sdb")):
             if not built:
                 say("NOT BUILT: %s of %s (the errors are above): the release will have no zip for it" % (what, platform))

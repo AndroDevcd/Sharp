@@ -15,13 +15,19 @@ mod std.collections;
  * It is a thin layer over `deque` (an array used as a ring buffer), so
  * enqueue, dequeue and peek are all O(1) and no elements are ever shifted.
  *
+ * `foreach` walks the queue itself in dequeue order, by position (it is
+ * `indexed`): no copy of the elements is made, and nothing is removed. The
+ * number of elements is read once, when the loop starts, so the loop must not
+ * enqueue or dequeue; a loop that does walks a copy:
+ * `foreach(x in q.to_array())`.
+ *
  * This class is NOT thread safe. For passing work between threads use the
  * concurrent collections instead.
  *
  * Limitation: the element type has to be an object type; native types such
  * as `double` cannot be used as T.
  */
-class queue<T> : loopable<T>, iterable<T> {
+class queue<T> : loopable<T>, iterable<T>, indexed<T> {
     /** the ring buffer that holds the elements, front of the queue first */
     private items : deque<T>;
 
@@ -31,8 +37,18 @@ class queue<T> : loopable<T>, iterable<T> {
     }
 
     /** Number of waiting elements. O(1). */
-    def size() : long {
+    override def size() : long {
         return items.size();
+    }
+
+    /**
+     * The element at a position counted from the front (0 = the next one
+     * dequeue() would return): my_queue[2]. This is what `foreach` reads with. O(1).
+     *
+     * @throws out_of_bounds_exception when position < 0 or position >= size()
+     */
+    override def operator[](position: long) : T {
+        return items.at(position);
     }
 
     /** true when the queue has no elements. O(1). */
@@ -121,8 +137,8 @@ class queue<T> : loopable<T>, iterable<T> {
     }
 
     /**
-     * The elements in dequeue order, or null when the queue is empty. This
-     * is what `foreach` uses; looping does not remove anything. O(n).
+     * A copy of the elements in dequeue order, or null when the queue is
+     * empty (`foreach` does not use it: it reads by position). O(n).
      */
     override def get_elements() : T[]? {
         return items.get_elements();

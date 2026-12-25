@@ -713,9 +713,9 @@ def _hone_toolchain():
     if places.VM.exists() and places.COMPILER.exists():
         return places.VM, places.COMPILER, places.LIBRARY_SOURCE
     root = places.installed_version_folder()        # the version in use: <install root>/versions/<current>
-    vm = root / ("sharp.exe" if places.ON_WINDOWS else "sharp")
+    vm = places.installed_vm(root)                  # (sharp-vm; a version from before the VM had two programs: sharp)
     if not vm.exists():                             # (the flat layout of a machine not migrated yet keeps the VM in bin/)
-        vm = root / "bin" / vm.name
+        vm = root / "bin" / ("sharp.exe" if places.ON_WINDOWS else "sharp")
     compilers = sorted(path for path in (root / "compiler").glob("sharpc-v*")
                        if "unoptimized" not in path.name and "debug" not in path.name)
     if vm.exists() and compilers:

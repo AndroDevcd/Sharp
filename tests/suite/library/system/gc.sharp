@@ -1,6 +1,6 @@
 mod suite.library.system.gc;
 
-import ( std.testing, std.io, std.io.fiber, std.io.coroutines, std.system )
+import ( std.testing, std.io, std.io.fiber, std.io.coroutines, std.io.coroutines.sync, std.system )
 
 /**
  * std.system gc: the program decides when the garbage collector runs.
@@ -31,23 +31,34 @@ def megabytes(bytes: long) : long {
     return bytes / (1024 * 1024);
 }
 
-/** `count` coroutines that are all alive at once and then all end: each leaves its fiber behind */
+/**
+ * `count` coroutines that are all alive at once and then all end: each leaves its fiber behind. Every one waits at a
+ * gate that opens when the last is started - without it the first ones end while the later ones start, their fibers
+ * are used again, and how many fibers there ever were depends on how fast the machine starts a coroutine.
+ */
 def finish_coroutines(count: long) {
+    gate := new semaphore(0);
     run_blocking { ->
         for(i : long = 0; i < count; i++) {
-            launch { -> std.io.coroutines#yield(); };
+            launch(gate) { opened -> opened.acquire(); };
         }
+        for(i : long = 0; i < count; i++) { gate.release(); }
     };
 }
 
-/** the fibers of ended coroutines reach the pool a moment after the coroutines end: wait until it holds something */
-def pool_after_wait() : long {
+/**
+ * The fibers of ended coroutines reach the pool a moment after the coroutines end, one by one: wait until it holds at
+ * least `wanted` bytes (a reading taken at the first fiber's arrival says nothing of how many will be there). What it
+ * holds when that is reached, or after three seconds whatever it holds then.
+ */
+def pool_after_wait(wanted: long) : long {
+    held : long = 0;
     for(tries : long = 0; tries < 300; tries++) {
-        held : long = gc.fiber_pool_bytes();
-        if(held > 0) { return held; }
+        held = gc.fiber_pool_bytes();
+        if(held >= wanted) { return held; }
         std.io.fiber#delay(10);
     }
-    return 0;
+    return held;
 }
 
 /** a thread that asks for manual blocks, makes garbage in them and collects it */
@@ -287,26 +298,27 @@ tests "suite.library.system.gc" {
 
         test "coroutines that ended leave their fibers in the pool" {
             finish_coroutines(300);
-            expect(pool_after_wait()).named("bytes in the pool").should_be_at_least(100 * 1024);
+            expect(pool_after_wait(100 * 1024)).named("bytes in the pool").should_be_at_least(100 * 1024);
         }
 
         test "the pool holds at most 16 MB, however many coroutines ended" {
+            // (10000 fibers are more than 16 MB: the pool fills and the rest are freed)
             finish_coroutines(10000);
-            held : long = pool_after_wait();
-            expect(held).named("bytes in the pool").should_be_at_least(1024 * 1024);
+            held : long = pool_after_wait(15 * 1024 * 1024);
+            expect(held).named("bytes in the pool").should_be_at_least(15 * 1024 * 1024);
             expect(gc.fiber_pool_bytes()).named("bytes in the pool").should_be_at_most(16 * 1024 * 1024);
         }
 
         test "clearing it gives the fibers back: the next reading is far smaller" {
             finish_coroutines(2000);
-            filled : long = pool_after_wait();
+            filled : long = pool_after_wait(100 * 1024);
             gc.clear_fiber_pool();
             expect(gc.fiber_pool_bytes()).named("bytes left after clearing").should_be_at_most(filled / 4);
         }
 
         test "the pool is memory in use: clearing it takes its bytes away from memory_in_use" {
             finish_coroutines(2000);
-            filled : long = pool_after_wait();
+            filled : long = pool_after_wait(100 * 1024);
             gc.collect();
             before : long = gc.memory_in_use();
             gc.clear_fiber_pool();
@@ -318,7 +330,7 @@ tests "suite.library.system.gc" {
             finish_coroutines(500);
             gc.clear_fiber_pool();
             finish_coroutines(500);
-            expect(pool_after_wait()).named("bytes in the pool").should_be_at_least(100 * 1024);
+            expect(pool_after_wait(100 * 1024)).named("bytes in the pool").should_be_at_least(100 * 1024);
         }
     }
 

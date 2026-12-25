@@ -1,0 +1,416 @@
+mod main;
+
+import ( std.io )
+
+// richards (Are We Fast Yet): Martin Richards' simulation of an operating system's scheduler. Six tasks (an idler,
+// a worker, two handlers, two devices) pass packets to each other; what a task does when it runs is a function
+// chosen by the kind of the task. The simulation is run 200 times a round, each from new tasks and packets.
+// The result is, for the last simulation, packets queued * 100000 + tasks held (23246 and 9297).
+
+SIMULATIONS : long = 200;
+
+IDLER : long = 0;
+WORKER : long = 1;
+HANDLER_A : long = 2;
+HANDLER_B : long = 3;
+DEVICE_A : long = 4;
+DEVICE_B : long = 5;
+NUM_TYPES : long = 6;
+
+DEVICE_PACKET_KIND : long = 0;
+WORK_PACKET_KIND : long = 1;
+
+DATA_SIZE : long = 4;
+
+// ---------------------------------------------------------------- packets
+class packet {
+    link : packet? = null;
+    identity : long = 0;
+    kind : long = 0;
+    datum : long = 0;
+    data : long[] = new long[DATA_SIZE];
+
+    packet(link: packet?, identity: long, kind: long) {
+        self->link = link;
+        self->identity = identity;
+        self->kind = kind;
+    }
+}
+
+def append(added: packet, queue_head: packet?) : packet {
+    added.link = null;
+    if(queue_head == null) { return added; }
+    mouse : packet = queue_head!!;
+    link : packet? = mouse.link;
+    while(link != null) {
+        mouse = link!!;
+        link = mouse.link;
+    }
+    mouse.link = added;
+    return queue_head!!;
+}
+
+// ---------------------------------------------------------------- what a task remembers between runs
+class device_task_data_record {
+    pending : packet? = null;
+}
+
+class handler_task_data_record {
+    work_in : packet? = null;
+    device_in : packet? = null;
+
+    def device_in_add(added: packet) {
+        device_in = append(added, device_in);
+    }
+
+    def work_in_add(added: packet) {
+        work_in = append(added, work_in);
+    }
+}
+
+class idle_task_data_record {
+    control : long = 1;
+    count : long = 10000;
+}
+
+class worker_task_data_record {
+    destination : long = HANDLER_A;
+    count : long = 0;
+}
+
+// ---------------------------------------------------------------- the state of a task
+class task_state {
+    packet_pending : bool = false;
+    task_waiting : bool = false;
+    task_holding : bool = false;
+
+    def to_packet_pending() {
+        packet_pending = true;
+        task_waiting = false;
+        task_holding = false;
+    }
+
+    def to_running() {
+        packet_pending = false;
+        task_waiting = false;
+        task_holding = false;
+    }
+
+    def to_waiting() {
+        packet_pending = false;
+        task_holding = false;
+        task_waiting = true;
+    }
+
+    def to_waiting_with_packet() {
+        task_holding = false;
+        task_waiting = true;
+        packet_pending = true;
+    }
+
+    def is_task_holding_or_waiting() : bool {
+        return task_holding || (!packet_pending && task_waiting);
+    }
+
+    def is_waiting_with_packet() : bool {
+        return packet_pending && task_waiting && !task_holding;
+    }
+
+    static def create_running() : task_state {
+        s := new task_state();
+        s.to_running();
+        return s;
+    }
+
+    static def create_waiting() : task_state {
+        s := new task_state();
+        s.to_waiting();
+        return s;
+    }
+
+    static def create_waiting_with_packet() : task_state {
+        s := new task_state();
+        s.to_waiting_with_packet();
+        return s;
+    }
+}
+
+// ---------------------------------------------------------------- what a task does when it runs
+interface process_function {
+    def apply(work: packet?) : task_control_block?;
+}
+
+// ---------------------------------------------------------------- task control blocks
+class task_control_block base task_state {
+    link : task_control_block? = null;
+    identity : long = 0;
+    priority : long = 0;
+    input : packet? = null;
+    fn : process_function;
+
+    task_control_block(link: task_control_block?, identity: long, priority: long, initial_work_queue: packet?,
+                       initial_state: task_state, fn: process_function) {
+        self->link = link;
+        self->identity = identity;
+        self->priority = priority;
+        self->input = initial_work_queue;
+        self->packet_pending = initial_state.packet_pending;
+        self->task_waiting = initial_state.task_waiting;
+        self->task_holding = initial_state.task_holding;
+        self->fn = fn;
+    }
+
+    def add_input_and_check_priority(added: packet, old_task: task_control_block) : task_control_block {
+        if(input == null) {
+            input = added;
+            packet_pending = true;
+            if(priority > old_task.priority) { return self; }
+        } else {
+            input = append(added, input);
+        }
+        return old_task;
+    }
+
+    def run_task() : task_control_block? {
+        message : packet? = null;
+        if(is_waiting_with_packet()) {
+            message = input;
+            input = message!!.link;
+            if(input == null) {
+                to_running();
+            } else {
+                to_packet_pending();
+            }
+        } else {
+            message = null;
+        }
+        return fn.apply(message);
+    }
+}
+
+class device_function : process_function {
+    sched : scheduler;
+    data : device_task_data_record;
+
+    device_function(sched: scheduler, data: device_task_data_record) {
+        self->sched = sched;
+        self->data = data;
+    }
+
+    override def apply(work: packet?) : task_control_block? {
+        if(work == null) {
+            pending : packet? = data.pending;
+            if(pending == null) { return sched.mark_waiting(); }
+            data.pending = null;
+            return sched.queue_packet(pending!!);
+        }
+        data.pending = work;
+        return sched.hold_self();
+    }
+}
+
+class handler_function : process_function {
+    sched : scheduler;
+    data : handler_task_data_record;
+
+    handler_function(sched: scheduler, data: handler_task_data_record) {
+        self->sched = sched;
+        self->data = data;
+    }
+
+    override def apply(work: packet?) : task_control_block? {
+        if(work != null) {
+            if(work!!.kind == WORK_PACKET_KIND) {
+                data.work_in_add(work!!);
+            } else {
+                data.device_in_add(work!!);
+            }
+        }
+        work_packet : packet? = data.work_in;
+        if(work_packet == null) { return sched.mark_waiting(); }
+        count : long = work_packet!!.datum;
+        if(count >= DATA_SIZE) {
+            data.work_in = work_packet!!.link;
+            return sched.queue_packet(work_packet!!);
+        }
+        device_packet : packet? = data.device_in;
+        if(device_packet == null) { return sched.mark_waiting(); }
+        data.device_in = device_packet!!.link;
+        device_packet!!.datum = work_packet!!.data[count];
+        work_packet!!.datum = count + 1;
+        return sched.queue_packet(device_packet!!);
+    }
+}
+
+class idler_function : process_function {
+    sched : scheduler;
+    data : idle_task_data_record;
+
+    idler_function(sched: scheduler, data: idle_task_data_record) {
+        self->sched = sched;
+        self->data = data;
+    }
+
+    override def apply(work: packet?) : task_control_block? {
+        data.count = data.count - 1;
+        if(data.count == 0) { return sched.hold_self(); }
+        if((data.control & 1) == 0) {
+            data.control = data.control / 2;
+            return sched.release(DEVICE_A);
+        }
+        data.control = (data.control / 2) ^ 53256;
+        return sched.release(DEVICE_B);
+    }
+}
+
+class worker_function : process_function {
+    sched : scheduler;
+    data : worker_task_data_record;
+
+    worker_function(sched: scheduler, data: worker_task_data_record) {
+        self->sched = sched;
+        self->data = data;
+    }
+
+    override def apply(work: packet?) : task_control_block? {
+        if(work == null) { return sched.mark_waiting(); }
+        data.destination = data.destination == HANDLER_A ? HANDLER_B : HANDLER_A;
+        work!!.identity = data.destination;
+        work!!.datum = 0;
+        for(i : long = 0; i < DATA_SIZE; i++) {
+            data.count = data.count + 1;
+            if(data.count > 26) { data.count = 1; }
+            work!!.data[i] = 65 + data.count - 1;
+        }
+        return sched.queue_packet(work!!);
+    }
+}
+
+// ---------------------------------------------------------------- the scheduler
+class scheduler {
+    task_list : task_control_block? = null;
+    current_task : task_control_block? = null;
+    current_task_identity : long = 0;
+    task_table : task_control_block?[] = new task_control_block?[NUM_TYPES];
+    queue_packet_count : long = 0;
+    hold_count : long = 0;
+
+    def find_task(identity: long) : task_control_block {
+        t : task_control_block? = task_table[identity];
+        if(t == null) { throw new illegal_state_exception("findTask failed"); }
+        return t!!;
+    }
+
+    def hold_self() : task_control_block? {
+        hold_count++;
+        current_task!!.task_holding = true;
+        return current_task!!.link;
+    }
+
+    def queue_packet(queued: packet) : task_control_block? {
+        t : task_control_block = find_task(queued.identity);
+        queue_packet_count++;
+        queued.link = null;
+        queued.identity = current_task_identity;
+        return t.add_input_and_check_priority(queued, current_task!!);
+    }
+
+    def release(identity: long) : task_control_block? {
+        t : task_control_block = find_task(identity);
+        t.task_holding = false;
+        if(t.priority > current_task!!.priority) { return t; }
+        return current_task;
+    }
+
+    def mark_waiting() : task_control_block? {
+        current_task!!.task_waiting = true;
+        return current_task;
+    }
+
+    def create_task(identity: long, priority: long, work: packet?, state: task_state, fn: process_function) {
+        t := new task_control_block(task_list, identity, priority, work, state, fn);
+        task_list = t;
+        task_table[identity] = t;
+    }
+
+    def create_device(identity: long, priority: long, work: packet?, state: task_state) {
+        create_task(identity, priority, work, state, new device_function(self, new device_task_data_record()));
+    }
+
+    def create_handler(identity: long, priority: long, work: packet?, state: task_state) {
+        create_task(identity, priority, work, state, new handler_function(self, new handler_task_data_record()));
+    }
+
+    def create_idler(identity: long, priority: long, work: packet?, state: task_state) {
+        create_task(identity, priority, work, state, new idler_function(self, new idle_task_data_record()));
+    }
+
+    def create_worker(identity: long, priority: long, work: packet?, state: task_state) {
+        create_task(identity, priority, work, state, new worker_function(self, new worker_task_data_record()));
+    }
+
+    def create_packet(link: packet?, identity: long, kind: long) : packet {
+        return new packet(link, identity, kind);
+    }
+
+    def schedule() {
+        current_task = task_list;
+        while(current_task != null) {
+            if(current_task!!.is_task_holding_or_waiting()) {
+                current_task = current_task!!.link;
+            } else {
+                current_task_identity = current_task!!.identity;
+                current_task = current_task!!.run_task();
+            }
+        }
+    }
+
+    def start() : long {
+        work_q : packet? = null;
+
+        create_idler(IDLER, 0, null, task_state.create_running());
+
+        work_q = create_packet(null, WORKER, WORK_PACKET_KIND);
+        work_q = create_packet(work_q, WORKER, WORK_PACKET_KIND);
+        create_worker(WORKER, 1000, work_q, task_state.create_waiting_with_packet());
+
+        work_q = create_packet(null, DEVICE_A, DEVICE_PACKET_KIND);
+        work_q = create_packet(work_q, DEVICE_A, DEVICE_PACKET_KIND);
+        work_q = create_packet(work_q, DEVICE_A, DEVICE_PACKET_KIND);
+        create_handler(HANDLER_A, 2000, work_q, task_state.create_waiting_with_packet());
+
+        work_q = create_packet(null, DEVICE_B, DEVICE_PACKET_KIND);
+        work_q = create_packet(work_q, DEVICE_B, DEVICE_PACKET_KIND);
+        work_q = create_packet(work_q, DEVICE_B, DEVICE_PACKET_KIND);
+        create_handler(HANDLER_B, 3000, work_q, task_state.create_waiting_with_packet());
+
+        create_device(DEVICE_A, 4000, null, task_state.create_waiting());
+        create_device(DEVICE_B, 5000, null, task_state.create_waiting());
+
+        schedule();
+
+        return queue_packet_count * 100000 + hold_count;
+    }
+}
+
+def one_round() : long {
+    last : long = 0;
+    for(n : long = 0; n < SIMULATIONS; n++) {
+        s := new scheduler();
+        last = s.start();
+    }
+    return last;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

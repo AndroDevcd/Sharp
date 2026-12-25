@@ -46,6 +46,7 @@ const FACT_ALWAYS_ENDS      : long = 32;     // no loop, no recursion: it comes 
 const FACT_SAFE_WITH_SELF   : long = 64;     // no exception can leave it as long as its own object is not null
 const FACT_NO_STATIC_PART   : long = 128;    // it never runs the static part of a class (so it may be left out
                                                // without a class being set up later than the program says)
+const FACT_NEVER_RETURNS    : long = 256;    // it never comes back to its caller: it always raises (or runs for ever)
 /** a call of such a function whose result nobody reads does nothing at all */
 const FACTS_REMOVABLE       : long = 49;     // FACT_WRITES_NOTHING | FACT_NEVER_RAISES | FACT_ALWAYS_ENDS
 
@@ -201,9 +202,14 @@ def has_effect(made: ir_instruction) : long {
            || kind == IR_CAST || kind == IR_NOT_NULL;
 }
 
-/** does control never go on to the next instruction (it jumps, returns or raises)? */
+/**
+ * Does control never go on to the next instruction (it jumps, returns or raises)? A direct call of a function that
+ * NEVER RETURNS (pure_functions.sharp) is such an end too: what stands behind `raise_out_of_range(i)` is not reached,
+ * so it is no way into the code that follows - which then knows the test in front of the call came out the other way.
+ */
 def ends_the_way(made: ir_instruction) : long {
     kind : long = made.kind;
+    if(kind == IR_CALL && (facts_of_call(made) & FACT_NEVER_RETURNS) != 0) { return 1; }
     return kind == IR_JUMP || kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_THROW;
 }
 

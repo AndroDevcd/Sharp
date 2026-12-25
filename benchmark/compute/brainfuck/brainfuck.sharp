@@ -1,0 +1,128 @@
+mod main;
+
+import ( std.io )
+
+// brainfuck: an interpreter for Brainfuck. A round reads the program text into instructions (runs of + - and
+// of < > become one instruction with a count, every bracket knows where its partner is) and runs them on a tape
+// of 30000 byte cells. The program keeps a number x in a cell, makes it 3x + 1 (cells wrap at 256) by copying
+// loops 20 times, "prints" it, and does so 255 times for each of 12 outer turns. What it prints is not written
+// out but folded into a checksum. The result is the checksum together with the number of instructions run.
+
+TAPE : long = 30000;
+
+ADD : int = 1;       // add the argument to the cell
+MOVE : int = 2;      // move the pointer by the argument
+PRINT : int = 3;     // the cell goes into the checksum
+OPEN : int = 4;      // cell is 0: go on after the matching CLOSE (the argument says where it is)
+CLOSE : int = 5;     // cell is not 0: go back to after the matching OPEN
+
+PROGRAM : string =
+    ">>>>>+<<<<<"                       // cell 5: x = 1
+    + "++++++++++++"                    // cell 0: 12 outer turns
+    + "["
+    + ">-"                              // cell 1: 255 turns (0 minus 1 wraps)
+    + "["
+    + ">++++++++++++++++++++"           // cell 2: 20 turns
+    + "["
+    + ">>>[<+<++>>-]"                   // x is moved out: cell 4 gets x, cell 3 gets 2x
+    + "<[>+<-]"                         // cell 4 back into x
+    + "<[>>+<<-]"                       // cell 3 added to x: now 3x
+    + ">>+"                             // 3x + 1
+    + "<<<-"
+    + "]"
+    + ">>>.<<<"                         // print x
+    + "<-"
+    + "]"
+    + "<-"
+    + "]";
+
+// The text becomes instructions in ops and args; the result is how many there are.
+def parse(text: string, ops: int[], args: int[]) : long {
+    length : long = text.size();
+    open := new long[length];
+    depth : long = 0;
+    count : long = 0;
+    for(i : long = 0; i < length; i++) {
+        op : int = 0;
+        arg : int = 0;
+        when(text.at(i)) {
+            '+' -> { op = ADD; arg = 1; }
+            '-' -> { op = ADD; arg = -1; }
+            '>' -> { op = MOVE; arg = 1; }
+            '<' -> { op = MOVE; arg = -1; }
+            '.' -> { op = PRINT; }
+            '[' -> { op = OPEN; }
+            ']' -> { op = CLOSE; }
+            else -> { }
+        }
+        if(op == 0) { continue; }
+        if((op == ADD || op == MOVE) && count > 0 && ops[count - 1] == op) {
+            args[count - 1] += arg;
+            continue;
+        }
+        if(op == OPEN) {
+            open[depth] = count;
+            depth++;
+        } else if(op == CLOSE) {
+            depth--;
+            partner : long = open[depth];
+            args[partner] = count as int;
+            arg = partner as int;
+        }
+        ops[count] = op;
+        args[count] = arg;
+        count++;
+    }
+    return count;
+}
+
+def run(ops: int[], args: int[], count: long) : long {
+    tape := new uchar[TAPE];
+    pointer : long = 0;
+    pc : long = 0;
+    steps : long = 0;
+    checksum : long = 0;
+    while(pc < count) {
+        when(ops[pc]) {
+            ADD -> {
+                tape[pointer] = (tape[pointer] + args[pc]) as uchar;
+            }
+            MOVE -> {
+                pointer += args[pc];
+            }
+            PRINT -> {
+                checksum = (checksum * 31 + tape[pointer]) % 1000000007;
+            }
+            OPEN -> {
+                if(tape[pointer] == 0) { pc = args[pc]; }
+            }
+            CLOSE -> {
+                if(tape[pointer] != 0) { pc = args[pc]; }
+            }
+        }
+        pc++;
+        steps++;
+    }
+    return (steps % 1000000) * 1000000007 + checksum;
+}
+
+def one_round() : long {
+    length : long = PROGRAM.size();
+    ops := new int[length];
+    args := new int[length];
+    count : long = parse(PROGRAM, ops, args);
+    return run(ops, args, count);
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}
