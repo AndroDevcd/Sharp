@@ -22,6 +22,25 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.8.9 (December 26, 2026)
+    # Installing and updating
+        * FIXED: ON LINUX, 0.8.8 INSTALLED BY THE `hone` OF 0.8.5 OR OLDER DID NOT RUN (`hone sharp update`, `hone sharp install`):
+          `sharpc` and `hone` said "version 0.8.8 is not installed" and `sharp` said "has no program of that name". 0.8.8 named the
+          VM `sharp-vm`, and an older `hone` gives the execute permission only to `sharp` and `sdb`. The starters of a version
+          (`sharp`, `sdb`, `sharpc`, `hone`) now give `sharp-vm` and `sharp-vm-debug` that permission when it is missing, so a version
+          unpacked by any `hone` runs. "is not installed" is said only when the version's folder is not there; a version with no VM
+          that can be run says that instead.
+          A machine that already has such a 0.8.8 gets it running with
+          `chmod +x ~/.sharp/versions/0.8.8/sharp-vm ~/.sharp/versions/0.8.8/sharp-vm-debug`, and can then `hone sharp update`.
+        * FIXED: ON WINDOWS, `hone sharp update` ENDED WITH TWO ERROR LINES (`'"memory"' is not recognized ...`) after a good
+          install. The update puts the new `hone.cmd` in place of the one that is running it, and Windows went on in the middle
+          of a line of the new file. `hone.cmd` now runs hone and ends on one line, so nothing more is read from the file, and
+          it has lines that do nothing at the places the `hone.cmd` of every earlier release comes back to.
+
+    runtime version: 4.1.15r21
+    compiler version: 0.8.9
+    debugger (sdb) version: 0.3.5
+
 ##### Version 0.8.8 (December 25, 2026)
     # Language
         * THE NAME OF A `with` CANNOT BE GIVEN ANOTHER VALUE INSIDE ITS BLOCK (E0623). The value of `with(find_car()) as car { ... }`

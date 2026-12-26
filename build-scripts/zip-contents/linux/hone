@@ -25,10 +25,19 @@ case "$VER" in
 esac
 VDIR=$ROOT/versions/$VER
 # the VM of that version: sharp-vm (a version from before the VM had two programs: sharp)
+if [ ! -d "$VDIR" ]; then
+    echo "hone: version $VER is not installed (there is no $VDIR)" >&2
+    exit 1
+fi
 VM=$VDIR/sharp-vm
+# (the hone of a version from before sharp-vm unpacked it without saying that it is a program: that is put right here)
+if [ -f "$VM" ] && [ ! -x "$VM" ]; then
+    chmod +x "$VM" 2>/dev/null
+    [ -f "$VDIR/sharp-vm-debug" ] && chmod +x "$VDIR/sharp-vm-debug" 2>/dev/null
+fi
 [ -x "$VM" ] || VM=$VDIR/sharp
 if [ ! -x "$VM" ]; then
-    echo "hone: version $VER is not installed (there is no $VDIR)" >&2
+    echo "hone: Sharp $VER has no VM that can be run (sharp-vm in $VDIR)" >&2
     exit 1
 fi
 HONE=""
