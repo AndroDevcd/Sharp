@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.5</span>
+    <span class="version">0.8.8</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -60,6 +60,7 @@
         <li><a href="std.math.html">std.math</a></li>
         <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pack.html">std.pack</a></li>
         <li><a href="std.pki.html">std.pki</a></li>
         <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
@@ -304,6 +305,7 @@ log.flush_on_exit();</pre></div>
 <div class="fn" id="log_context.attrs"><div class="sig">static def <b>attrs</b>() : list&lt;attr&gt;?</div><p>the attributes the context adds to a record: the request id first (as <code>request_id</code>), then the others; null when there are none</p></div>
 <div class="fn" id="log_context.new_request_id"><div class="sig">static def <b>new_request_id</b>() : string</div><p>A new request id: 8 hex digits that are random for each process, &quot;-&quot;, and a counter in hex (&quot;3fa9c1d2-00001f&quot;). Unique in the process, cheap (no random call per id), and unguessable only in its prefix: do not use it as a secret.</p></div>
 <div class="fn" id="log_context.request_id"><div class="sig">static def <b>request_id</b>() : string?</div><p>the request id of this thread, or null</p></div>
+<div class="fn" id="log_context.reset_on_reuse"><div class="sig">static def <b>reset_on_reuse</b>()</div><p>The first time this module keeps per-fiber state: a fiber that the coroutine library reuses gets it cleared before its next coroutine (std.io.fiber fiber_reuse), as a new fiber would have it.</p></div>
 <div class="fn" id="log_context.set_attrs"><div class="sig">static def <b>set_attrs</b>(items: list&lt;attr&gt;?)</div><p>replace the context attributes of this thread (null: none) - what a hook does when it cannot wrap a block</p></div>
 <div class="fn" id="log_context.set_request_id"><div class="sig">static def <b>set_request_id</b>(id: string?)</div><p>set (or, with null, clear) the request id of this thread until it is set again. Prefer with_request_id, which puts it back.</p></div>
 <div class="fn" id="log_context.with_attrs"><div class="sig">static def <b>with_attrs</b>(items: attr[], work: ()())</div><p>run <code>work</code> with <code>items</code> added to the context attributes of this thread; the old ones are back afterwards</p></div>

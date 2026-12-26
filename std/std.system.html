@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.5</span>
+    <span class="version">0.8.8</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -60,6 +60,7 @@
         <li><a href="std.math.html">std.math</a></li>
         <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pack.html">std.pack</a></li>
         <li><a href="std.pki.html">std.pki</a></li>
         <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
@@ -177,10 +178,12 @@ cpus.allowed();                         // what the system lets the thread that 
 <div class="code"><pre class="sharp">Python comparison: os.sched_setaffinity(0, {0, 1}).   C++: pthread_setaffinity_np, SetThreadAffinityMask.
 Java and Kotlin have no way in the language: taskset, or the JNA library.</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="cpus.allowed"><div class="sig">static def <b>allowed</b>() : list&lt;long&gt;</div><p>the numbers of the CPUs the program may run on, in order</p></div>
+<div class="fn" id="cpus.allowed"><div class="sig">static def <b>allowed</b>() : list&lt;long&gt;</div><p>the numbers of the CPUs the calling thread may run on, in order (all of the program&#x27;s, unless the thread was pinned)</p></div>
 <div class="fn" id="cpus.check_numbers"><div class="sig">static def <b>check_numbers</b>(numbers: list&lt;long&gt;)</div><p>throws illegal_argument_exception for no number at all or a number that can never be a CPU (pin() and pin_thread() ask this first)</p></div>
 <div class="fn" id="cpus.check_thread_numbers"><div class="sig">static def <b>check_thread_numbers</b>(numbers: list&lt;long&gt;)</div><p>check_numbers(), and: while the whole program is pinned (pin()), a thread - or the pool - can only be pinned to CPUs inside that pin, because the system would not run it anywhere else. This says so loudly, with illegal_state_exception, instead of leaving a pin that does nothing. unpin() lifts the limit.</p></div>
 <div class="fn" id="cpus.count"><div class="sig">static def <b>count</b>() : long</div><p>how many CPUs the program may run on (what pin() left, or all of the machine&#x27;s)</p></div>
+<div class="fn" id="cpus.inherit"><div class="sig">static def <b>inherit</b>(numbers: list&lt;long&gt;)</div><p>the first thing a thread that was handed CPUs by inherited_by_new_thread() does: no check, and no mark that the thread was changed</p></div>
+<div class="fn" id="cpus.inherited_by_new_thread"><div class="sig">static def <b>inherited_by_new_thread</b>() : list&lt;long&gt;?</div><p>The CPUs a thread that the calling thread starts now has to be put on, or null when the system does that itself. Linux gives a new thread the CPUs of the thread that started it. Windows gives it the program&#x27;s, so a thread that was pinned with pin_thread has to hand its CPUs on: thread.start asks this in the thread that starts, and the new thread takes them with inherit() before it runs anything.</p></div>
 <div class="fn" id="cpus.pin"><div class="sig">static def <b>pin</b>(numbers: long...) : bool</div><p>only these CPUs, for the whole program (every thread now, and the threads they start). false: not taken.</p></div>
 <div class="fn" id="cpus.pin-2"><div class="sig">static def <b>pin</b>(numbers: int[]) : bool</div><p>pin({ 0, 1, 2, 3 }): a braced list of whole numbers is an int[]</p></div>
 <div class="fn" id="cpus.pin-3"><div class="sig">static def <b>pin</b>(numbers: list&lt;long&gt;) : bool</div></div>
@@ -188,6 +191,7 @@ Java and Kotlin have no way in the language: taskset, or the JNA library.</pre><
 <div class="fn" id="cpus.pin_thread-2"><div class="sig">static def <b>pin_thread</b>(numbers: int[]) : bool</div></div>
 <div class="fn" id="cpus.pin_thread-3"><div class="sig">static def <b>pin_thread</b>(numbers: list&lt;long&gt;) : bool</div></div>
 <div class="fn" id="cpus.pinned"><div class="sig">static def <b>pinned</b>() : list&lt;long&gt;?</div><p>The CPUs the whole program was pinned to by pin(), in order; null when it was not (never pinned, or unpin() was called). allowed() is what the system says the calling thread may use right now, which pin_thread() narrows.</p></div>
+<div class="fn" id="cpus.reset_thread"><div class="sig">static def <b>reset_thread</b>(numbers: list&lt;long&gt;?) : bool</div><p>The calling thread back to <code>numbers</code>, or, when that is null, to what the whole program may use (pin() if it was called, else what the program started with). The coroutine library calls this on a pooled thread after a coroutine changed it.</p></div>
 <div class="fn" id="cpus.unpin"><div class="sig">static def <b>unpin</b>() : bool</div><p>The whole program back on the CPUs it had when it first used <code>cpus</code> (before any pin), and pinned() is null again. Threads that were pinned on their own are set back as well.</p></div>
 </div>
 </section>
@@ -273,8 +277,10 @@ limit; here manual mode is out of memory instead. Java: an
 OutOfMemoryError can be caught too, but with no reserve to handle it in.</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="gc.allocated_since_collection"><div class="sig">static def <b>allocated_since_collection</b>() : long</div><p>bytes of new objects made since the last collection, of either kind</p></div>
+<div class="fn" id="gc.clear_fiber_pool"><div class="sig">static def <b>clear_fiber_pool</b>()</div><p>Give back every finished fiber the pool holds. It is a request: it costs a flag, and the pool is emptied the next time it is used - a coroutine ends or starts, or fiber_pool_bytes() is asked. The next coroutines then start from new fibers, and the pool fills again from the ones that end.</p></div>
 <div class="fn" id="gc.collections"><div class="sig">static def <b>collections</b>() : long</div><p>how many collections have run since the program started, young and full</p></div>
 <div class="fn" id="gc.during"><div class="sig">static def <b>during</b>(mode: gc_mode, block: ()())</div><p>Run <code>block</code> with the collector in <code>mode</code>, and put things back as they were when the block is done - also when it throws: the mode is put back first, then the exception goes on to whoever catches it.</p></div>
+<div class="fn" id="gc.fiber_pool_bytes"><div class="sig">static def <b>fiber_pool_bytes</b>() : long</div><p>Bytes the pool of finished fibers holds now. A coroutine that ends leaves its fiber there for the next one to take (up to 16 MB in all). memory_in_use() counts these bytes, as it counts every fiber, and the memory limit does too: clear_fiber_pool() gives them back.</p></div>
 <div class="fn" id="gc.forget_hooks"><div class="sig">static def <b>forget_hooks</b>()</div><p>take every hook away: out of memory throws at once again</p></div>
 <div class="fn" id="gc.full_collections"><div class="sig">static def <b>full_collections</b>() : long</div><p>how many of them looked at everything</p></div>
 <div class="fn" id="gc.last_pause"><div class="sig">static def <b>last_pause</b>() : double</div><p>how long the last collection stopped the program, in milliseconds</p></div>

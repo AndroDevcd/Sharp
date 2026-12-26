@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.5</span>
+    <span class="version">0.8.8</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -60,6 +60,7 @@
         <li><a href="std.math.html">std.math</a></li>
         <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pack.html">std.pack</a></li>
         <li><a href="std.pki.html">std.pki</a></li>
         <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
@@ -446,6 +447,7 @@ launch { continued(); };                                    // its spans are in 
 <div class="fn" id="tracer.in_span"><div class="sig">def <b>in_span</b>(name: string, work: (span)())</div><p>THE USUAL WAY: a span for the block (a child of the current one), current inside it, ended after it. <code>it</code> is the span. When the block throws, the exception is recorded on the span (status error), the span ends, and the exception goes on.</p></div>
 <div class="fn" id="tracer.in_span-2"><div class="sig">def <b>in_span</b>(name: string, kind: string, work: (span)())</div></div>
 <div class="fn" id="tracer.in_span_from"><div class="sig">def <b>in_span_from</b>(name: string, kind: string, parent: trace_context?, work: (span)())</div><p>like in_span, for a span of a known parent (a request that came with a traceparent)</p></div>
+<div class="fn" id="tracer.reset_on_reuse"><div class="sig">static def <b>reset_on_reuse</b>()</div><p>the first time a span is made current: a reused fiber gets active_span cleared (std.io.fiber fiber_reuse)</p></div>
 <div class="fn" id="tracer.run_in"><div class="sig">def <b>run_in</b>(one: span, work: ()())</div><p>the current span is <code>one</code> while <code>work</code> runs; what was current before is back after it - also when <code>work</code> throws</p></div>
 <div class="fn" id="tracer.service_name"><div class="sig">def <b>service_name</b>() : string</div></div>
 <div class="fn" id="tracer.shared"><div class="sig">static def <b>shared</b>() : tracer</div><p>the tracer of the whole program</p></div>

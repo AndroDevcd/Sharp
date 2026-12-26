@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.5</span>
+    <span class="version">0.8.8</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -65,6 +65,7 @@
         <li><a href="std.math.html">std.math</a></li>
         <li><a href="std.metrics.html">std.metrics</a></li>
         <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pack.html">std.pack</a></li>
         <li><a href="std.pki.html">std.pki</a></li>
         <li><a href="std.proto.html">std.proto</a></li>
         <li><a href="std.reflect.html">std.reflect</a></li>
@@ -85,7 +86,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.io.html">std.io</a> / std.io.fiber</p>
 <h1>std.io.fiber <small>module</small></h1>
-<p class="contents"><a href="#fiber">fiber</a> <a href="#fiber_state">fiber_state</a> <a href="#lock_stripes">lock_stripes</a> <a href="#wait_queue">wait_queue</a> <a href="#waiter">waiter</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#fiber">fiber</a> <a href="#fiber_reuse">fiber_reuse</a> <a href="#fiber_state">fiber_state</a> <a href="#lock_stripes">lock_stripes</a> <a href="#wait_queue">wait_queue</a> <a href="#waiter">waiter</a> <a href="#functions">functions</a></p>
 <section class="type" id="fiber">
 <h2><span class="kind">class</span> fiber</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/fiber/fiber.sharp">source</a></p>
@@ -104,6 +105,18 @@
 <div class="fn" id="fiber.suspend"><div class="sig">def <b>suspend</b>() : int_ref</div></div>
 <div class="fn" id="fiber.unbind"><div class="sig">def <b>unbind</b>() : int_ref</div></div>
 <div class="fn" id="fiber.unsuspend"><div class="sig">def <b>unsuspend</b>() : int_ref</div></div>
+</div>
+</section>
+<section class="type" id="fiber_reuse">
+<h2><span class="kind">class</span> fiber_reuse</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/fiber/fiber_reuse.sharp">source</a></p>
+<p>What has to be cleared on a fiber that is reused: hooks that set <code>localized</code> variables back to what a new fiber has. The coroutine library runs every hook on a pooled fiber after each coroutine (std.io.coroutines pooling); modules with per-fiber state add theirs the first time they set it (std.log, std.trace, std.metrics), programs add theirs with pooling.on_reuse().</p>
+<div class="code"><pre class="sharp">fiber_reuse.add({ -&gt; my_state = null; });</pre></div>
+<p>The list is copied when a hook is added, so running the hooks takes no lock.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="fiber_reuse.add"><div class="sig">static def <b>add</b>(hook: ()())</div></div>
+<div class="fn" id="fiber_reuse.count"><div class="sig">static def <b>count</b>() : long</div></div>
+<div class="fn" id="fiber_reuse.run_all"><div class="sig">static def <b>run_all</b>()</div><p>every hook, in the order they were added; a hook that throws stops the rest and the exception goes up</p></div>
 </div>
 </section>
 <section class="type" id="fiber_state">
