@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.8.8 (December 25, 2026)
     # Language
         * THE NAME OF A `with` CANNOT BE GIVEN ANOTHER VALUE INSIDE ITS BLOCK (E0623). The value of `with(find_car()) as car { ... }`
           is always the value in its parentheses, so `car = new car();` in the block looked as if it chose what the `with` gives and
@@ -42,13 +44,6 @@ not know the language: what can be done now, or what behaves differently.
           (1.1) and 1.0 to 1.1 on the other four. The version it showed before stays on the page as a release of its own. One number
           of the earlier measurements was wrong and is put right: C's spectralnorm time had been read from a clock that stepped back
           (half its processor time), which made two versions of Sharp look twice as slow there as they were.
-    # Virtual machine
-        * A PROGRAM MAKES 32 MB OF NEW OBJECTS BETWEEN TWO GARBAGE COLLECTIONS, NOT 8. A program that builds one large structure - a
-          big JSON document read into values, a large graph - did not fit in 8 MB: collections ran in the middle of the building, and
-          memory went back to the system only to be asked for again. Reading a 1.5 MB JSON document is 1.5 times faster, a program
-          that builds graphs 1.25 times. The price: a program that keeps making objects holds about 24 MB more memory than before (one
-          that makes few holds what it did), and two allocation-heavy test programs ran 5 to 9 % slower. `sharp -youngmem 8M` gives
-          the old behaviour; with `-mem` smaller than 40M and no `-youngmem`, the young memory is four fifths of the limit.
     # Compiler
         * A FUNCTION CALLED IN A LOOP IS COPIED INTO THE LOOP WHEN IT IS NOT LARGE (`-O`). Until now only very small functions were
           copied into their callers, and in a loop a somewhat larger one only when it did nothing but arithmetic. Now any function of
@@ -131,6 +126,12 @@ not know the language: what can be done now, or what behaves differently.
           still pick an argument by position. `format_one` is gone: one argument is just `"Hello {}!".format("Ada")`.
           A number is still not a string, so it is written `"" + n` (or `number_format`) where it goes in.
     # Virtual machine
+        * A PROGRAM MAKES 32 MB OF NEW OBJECTS BETWEEN TWO GARBAGE COLLECTIONS, NOT 8. A program that builds one large structure - a
+          big JSON document read into values, a large graph - did not fit in 8 MB: collections ran in the middle of the building, and
+          memory went back to the system only to be asked for again. Reading a 1.5 MB JSON document is 1.5 times faster, a program
+          that builds graphs 1.25 times. The price: a program that keeps making objects holds about 24 MB more memory than before (one
+          that makes few holds what it did), and two allocation-heavy test programs ran 5 to 9 % slower. `sharp -youngmem 8M` gives
+          the old behaviour; with `-mem` smaller than 40M and no `-youngmem`, the young memory is four fifths of the limit.
         * WITH MORE YOUNG MEMORY (`sharp -youngmem`) SMALL OBJECTS NO LONGER COST TWICE AS MUCH TO MAKE. After a collection the
           heap kept 16 MB of its empty pages ready and gave the rest back to the system, whatever the young memory was: with
           `-youngmem 128M` most of what a collection freed went back and was asked for again at once, every page of it filled in
@@ -168,9 +169,7 @@ not know the language: what can be done now, or what behaves differently.
           the CLion plugin run the VM as they did. A version installed before this has one program, `sharp`, which is run as
           before; `sharp --debug` says that such a version has no debug VM. On Windows the two programs say what they are
           where Windows shows a program's name: "Sharp Runtime" and "Sharp Runtime (debug)" (sdb: "Sharp Debugger").
-
-##### Version 0.8.6 (December 23, 2026)
-    # Language and compiler
+    # Language and compiler: collections walked by position, recursion
         * A NEW COLLECTION KIND, `indexed<t>`, WALKED BY POSITION. A class that is `indexed<t>` has `size()` and `[i]`, and
           `foreach` over it reads the size once and then `[i]` for each position, instead of asking for an array of all
           the items first (that is what `loopable<t>` does). A class that is both is always walked by position; the new
@@ -188,7 +187,7 @@ not know the language: what can be done now, or what behaves differently.
           function, the pasted levels have no frames of their own in a stack trace. `-Oreport` says, for every recursive function, what
           was done and why it stopped (the levels, the size, a loop of its own, a body that is large, a `try`). The pasting itself is
           `body_paster`, shared with the ordinary inliner.
-    # Standard library
+    # Standard library: packs, pooled coroutines, threads
         * `@packed` IS BACK, AS A COLLECTION THAT READS LIKE A LIST. A pack is `indexed` and `loopable`: `foreach(v in verts)`
           walks it with no array of items built, and the functions every collection has (`filter`, `map`, `sorted_by` ...)
           work on it. It has `add_all`, `first`, `first_or_null`, and `filter` (a new pack of copies); `remove(i)` keeps the
@@ -227,8 +226,8 @@ not know the language: what can be done now, or what behaves differently.
           gives them all back: a flag is set, and the pool is emptied the next time it is used (a coroutine ends or starts, or its size
           is asked). A new system interrupt, `fiber_pool` (0x83), does both.
 
-    runtime version: 4.1.14r21
-    compiler version: 0.8.6
+    runtime version: 4.1.15r21
+    compiler version: 0.8.8
     debugger (sdb) version: 0.3.5
 
 ##### Version 0.8.5 (December 23, 2026)
