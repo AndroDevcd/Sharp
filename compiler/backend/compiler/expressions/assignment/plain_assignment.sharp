@@ -95,6 +95,7 @@ def assign_into(context: analysis_context, node: long, storage: bound_expression
     }
     converted := convert(context, value, type, purpose);
     if(converted.type.kind == RT_ERROR) { return new bound_error(context.unit, node, context.session.types.error_type); }
+    check_with_name(context, storage, node);
     return new bound_assign(context.unit, node, storage, converted);
 }
 
@@ -113,6 +114,7 @@ def assign_operator_call(context: analysis_context, node: long, storage: bound_e
     if(may_hold_nothing == 1 || is_string == 1) {
         built := conversion_by_construction(context.session, value.type, storage.type);
         if(built != null && built!!.function != null) {
+            check_with_name(context, storage, node);
             return new bound_assign(context.unit, node, storage, apply_conversion(context, value, built!!));
         }
     }

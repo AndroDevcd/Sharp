@@ -95,6 +95,7 @@ def compound_assignment(context: analysis_context, node: long, target: assign_ta
     }
     operands : long = operands_of(operation, type, number!!.type);
     result_type := number_result_type(context.session.types, operation, type, number!!.type);
+    check_with_name(context, target.storage, node);
     made := new bound_assign(context.unit, node, target.storage!!, number!!);
     made.operation = operation;
     made.operands = operands;

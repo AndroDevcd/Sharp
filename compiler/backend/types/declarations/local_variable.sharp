@@ -43,6 +43,8 @@ class local_variable {
     is_hidden : int = 0;             // made by the compiler, not written by the programmer
     is_applied : int = 0;            // the value of an `apply(value) { }` inside its block: a name written there is
                                         // looked up in this variable's class before the class the code is in
+    is_with_name : int = 0;          // the name of a `with(value) as name { }` inside its block: the value of the
+                                        // `with` is the value it was given, so the name is never given another (E0623)
     is_captured : int = 0;           // a lambda inside the function uses it (set by the lambda stage)
     loop_home : closure_record?;        // declared in a loop: that loop's record (closure_record.is_loop), where it
                                         // lives when captured, one per pass; null: the function's own record

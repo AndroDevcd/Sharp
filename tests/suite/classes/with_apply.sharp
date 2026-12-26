@@ -249,6 +249,11 @@ tests "suite.classes.with_apply" {
         expect(n).named("the value").should_be(5);
         expect(total).named("its block").should_be(10);
     }
+    test "with on a number box: a number put into it through its name is the value's" {
+        // (`n = 7` on an `int_ref` puts the number INTO the box the name holds: the box is the value of the `with`)
+        kept := with(new int_ref(1)) as n { n = 7; };
+        expect(kept.value).should_be(7);
+    }
     test "with on a string" {
         total : double = 0;
         words := with("text") as t { total = t.size(); };

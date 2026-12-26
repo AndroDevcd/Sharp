@@ -249,6 +249,52 @@ def check_const(context: analysis_context, target: assign_target, node: long) {
 }
 
 /**
+ * E0623: the name of a `with` is given ANOTHER VALUE inside its block.
+ *
+ *      found := with(find_car("ABCD")) as car {
+ *          car.wheels = 8;                 fine: the object is changed, and `found` is that object
+ *          car = new car();                E0623: `found` would still be the car that was found
+ *      };
+ *      with(count_of(order)) as n { n = 7; }       fine when `n` is a number box (an `int_ref`): `=` puts
+ *                                                  the number INTO the box it holds (its operator=)
+ *      with(limit) as n { n = 7; n++; }            E0623, both, when `limit` is a `long?`: `n` is the number
+ *                                                  itself, a copy - the change would be lost
+ *
+ * The value of a `with` is the value in its parentheses, always
+ * (statements/scope_blocks.sharp): the name is a second variable that holds
+ * it, and a new value given to the name stays in that variable. So the
+ * assignment looks as if it chose what the `with` gives, and chooses
+ * nothing. Asked where a value is about to be STORED into a local - not for
+ * an `operator=` or `operator+=` called on the object the name holds, which
+ * is the object being changed.
+ *
+ * @param storage   the place the value is stored into
+ * @param node      the assignment or the `++`
+ */
+def check_with_name(context: analysis_context, storage: bound_expression?, node: long) {
+    if(storage == null || storage!!.kind != BX_LOCAL) { return; }
+    variable : local_variable = (storage as bound_local).variable;
+    if(variable.is_with_name == 0) { return; }
+    name : string = variable.name;
+    d := problem_over(context, "E0623", "`" + name + "` is the value of this `with`: it cannot be given another value", node);
+    d.with_label("the new value would be lost");
+    d.with_related_place(place_of_node(variable.unit, variable.node, "named here"));
+    // one line of what to write, by what the value is: a plain number is a copy (its box is not), a string is never
+    // written into, an object is changed through its fields
+    type : resolved_type = variable.type;
+    box : sharp_class? = context.session.known.box_of(type);
+    if(box != null) {
+        d.with_help("a `" + type.to_text() + "` is a copy: use a `" + box!!.name + "` to change it");
+    } else if(context.session.known.string_class != null && type.kind == RT_CLASS && type.is_array == 0
+              && type.class_of == context.session.known.string_class) {
+        d.with_help("use a variable of your own for the new text");
+    } else {
+        d.with_help("change its fields (`" + name + ".x = ...`), or use a variable of your own");
+    }
+    report(context, d);
+}
+
+/**
  * Is the field written as that of the object being set up - by its plain
  * name, or through `self` - and not as that of another object (`other.b`)?
  * A static field belongs to no object: always yes.
