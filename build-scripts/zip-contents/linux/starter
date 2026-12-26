@@ -35,6 +35,10 @@ if [ ! -d "$ROOT/versions/$VER" ]; then
     exit 1
 fi
 PROGRAM=$NAME
+# (the hone of a version from before sharp-vm unpacked it without saying that the two VMs are programs: that is put right here)
+for one in sharp-vm sharp-vm-debug; do
+    if [ -f "$ROOT/versions/$VER/$one" ] && [ ! -x "$ROOT/versions/$VER/$one" ]; then chmod +x "$ROOT/versions/$VER/$one" 2>/dev/null; fi
+done
 if [ "$NAME" = "sharp" ]; then
     if [ "${1:-}" = "--debug" ]; then
         shift

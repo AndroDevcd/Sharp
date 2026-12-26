@@ -10,6 +10,20 @@ rem runs that version's hone, <install folder>\versions\<version>\hone\hone-v<it
 rem It tells hone where it is:
 rem     SHARP_ROOT   the install folder (bin, versions, current, packages)
 rem     HONE_HOME    the folder of the version in use (its VERSION.txt says which Sharp this is)
+goto start
+
+rem WHERE AN OLDER hone.cmd COMES BACK TO. `hone sharp update` puts this file over the hone.cmd that is running it, and Windows
+rem goes on in the NEW file at the place it had reached in the old one (a count of bytes). The lines of colons below lie over
+rem those places for every hone.cmd released so far: a line of colons does nothing wherever it is entered, and the `exit /b`
+rem after them ends the run with the result hone gave (the number is written out: a bare `exit /b` gives 0 to `cmd /c hone`). KEEP THEM WHERE THEY ARE: what is above them must stay under 1600 bytes,
+rem and they must reach past byte 1900. (This file's own last line never comes back to the file: see there.)
+::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+exit /b %ERRORLEVEL%
+
+:start
 setlocal
 set "BIN=%~dp0"
 for %%I in ("%BIN%..") do set "ROOT=%%~fI"
@@ -34,8 +48,9 @@ if "%MEM%"=="" set "MEM=512mb"
 set "SHARP_ROOT=%ROOT%"
 set "HONE_HOME=%VDIR%"
 set "SHARP_TOOL_MEMORY=%MEM%"
-"%VM%" -mem %MEM% "%HONE%" %*
-exit /b %ERRORLEVEL%
+rem (one line, read whole before hone runs: when hone has put another hone.cmd in this one's place, nothing more is read from it.
+rem `call` with the doubled percent signs reads hone's result AFTER it ran; a bare `exit /b` gives 0 to whoever ran `cmd /c hone`)
+"%VM%" -mem %MEM% "%HONE%" %* & call exit /b %%ERRORLEVEL%%
 
 rem :option <variable> <key regex>: the last `key = value` line of <root>\options (a comment after the value is ignored)
 :option

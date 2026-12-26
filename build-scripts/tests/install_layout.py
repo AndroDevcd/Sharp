@@ -328,6 +328,27 @@ def test_everything(work, r1, r2, r3, probe, vm, argv):
     check("sdb of a version that has none says so", sdb_missing.returncode == 1 and "no program of that name" in sdb_missing.stderr, said(sdb_missing))
     (root / "current").write_text("9.9.10")
 
+    # ------------------------------------------------------------------ 4b. what an OLDER hone leaves behind
+    print("== a version an older hone installed")
+    if not WINDOWS:
+        # (the hone of 0.8.5 and before marked only `sharp` and `sdb` as programs: the VMs of a later version came without it)
+        for name, program in (("sharp", [sharp, "-V"]), ("sharpc", [sharpc, "-V"]), ("hone", [hone, "x"])):
+            for one in (vm_exe, debug_exe):
+                (v2 / one).chmod(0o644)
+            r = run(program)
+            check("VMs unpacked without the execute permission: %s runs and puts it right" % name,
+                  r.returncode == 0 and all(os.access(v2 / one, os.X_OK) for one in (vm_exe, debug_exe)), said(r))
+    # `hone sharp update` puts the new hone.cmd over the one that is running it, and Windows goes on in the new file at the byte
+    # the old one had reached: after the line that runs hone. For every hone.cmd released (0.7.1 to 0.8.5: byte 1708; 0.8.8: 1862)
+    # that byte must lie in the lines of colons, which do nothing
+    text = (ZIP_CONTENTS / "windows" / "hone.cmd").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    first = text.find(b"\r\n::::") + 2
+    last = text.find(b"\r\nexit /b %ERRORLEVEL%\r\n")
+    for was, at in (("0.7.1 to 0.8.5", 1708), ("0.8.8", 1862)):
+        check("hone.cmd: the hone.cmd of %s, replaced while it runs, comes back into the lines of colons" % was,
+              2 <= first <= at <= last and set(text[at:last].replace(b"\r\n", b"")) <= {ord(":")}, "colons %d..%d, back at %d" % (first, last, at))
+    check("hone.cmd: its own last line never comes back to the file", b'"%HONE%" %* & call exit /b %%ERRORLEVEL%%\r\n' in text)
+
     # ------------------------------------------------------------------ 5. same version again, a running program
     print("== the same version again; a program that is running")
     r = install(r2, root)
