@@ -479,6 +479,7 @@ Codes seen while writing this section (each was triggered and printed by the com
 | E0501 | `no 'f' takes (int, int)` | wrong number or types of arguments |
 | E0600 | `'x' is already a local variable of this function` | `:=` declares; use `x = 2;` to assign again |
 | E0605 | `not every path through 'f' returns a value` | add a `return` on every path |
+| E0623 | `'x' is the value of this 'with': it cannot be given another value` | change its fields (`x.n = ...`), use a number box (`long_ref`), or set a variable declared before the `with` |
 | E0700 | `the function 'unlock()' is private to 'car'` / `'key' is private` | declare `public`, or use a public function |
 | E0714 | `'wheels' is 'const': it cannot be given a new value` | remove `const` or use another variable |
 | E0720 | `'null' cannot be used for the value of 's': 'string' can never be null` | declare the type nullable: `s : string? = null;` |
@@ -2774,6 +2775,30 @@ def main() {
 5
 5
 ```
+
+The value of a `with` or an `apply` is ALWAYS the value in its parentheses: the blocks do not produce a value (this is not Kotlin's `let` or Rust's `if let`). The blocks are ordinary blocks of the function, so `return` leaves the function and `break` / `continue` act on the loop around. To change what a `with` gives, change the value itself through its name:
+
+```sharp
+mod app;
+
+class thing { n : long = 1; }
+
+def find() : thing? { return new thing(); }
+
+def main() {
+    kept := with(find()) as x { x.n = 9; };          // the object is changed: kept is that object
+    println(kept!!.n);
+    box := with(new long_ref(1)) as n { n = 7; };    // a number box: 7 goes into the box
+    println(box);
+}
+```
+
+```
+9
+7
+```
+
+Giving the name ANOTHER value is error E0623, because the new value would be lost: `x = new thing();`, and `n = 7;` / `n++` when the value is a plain number (a copy; use its box, `long` -> `long_ref`) or a string. For a different result, set a variable declared before the `with`.
 
 ### 3.4 Properties: `get` and `set`
 
