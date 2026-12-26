@@ -21,6 +21,21 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Language
+        * THE NAME OF A `with` CANNOT BE GIVEN ANOTHER VALUE INSIDE ITS BLOCK (E0623). The value of `with(find_car()) as car { ... }`
+          is always the value in its parentheses, so `car = new car();` in the block looked as if it chose what the `with` gives and
+          chose nothing: the new car was lost when the block ended. It is an error now, and the message says what to write.
+          Changing what is inside the value (`car.wheels = 8;`, a number put into a number box) is unchanged: that is how the value
+          of a `with` is changed. A program that used the name as a variable of its own (`node = node.next;`) gives that work a
+          variable of its own.
+    # Tools
+        * CLion plugin 0.5.25: A STATEMENT FROM ITS FIRST WORD. Typing `for` where a statement starts and choosing it from the list
+          (Enter) writes the whole loop, `for(i : long = 0; i < count; i++) { }`, with `i` and `count` as places to type over one
+          after the other (Tab or Enter for the next; the caret ends in the body). The same for `foreach`, `while`, `do`, `if`,
+          `when`, `try`, `lock`, `with` and `apply`; the list shows beside each word what it will write. A word that does not start
+          its line (`else if`, the `while` after a `do { }`) stays the plain word.
+        * CLion plugin: `with` AND `apply` HAVE THE COLOUR OF A KEYWORD in `with(value) as name { }` and `apply(value) { }`. They
+          are not reserved words, so anywhere else - `statement.with(7)`, a function of one's own named `apply` - they stay names.
     # Documentation
         * THE BENCHMARKS PAGE (doc/benchmarks.html) IS MEASURED WITH THIS VERSION: the six Benchmarks Game programs at the site's own
           sizes, with C in the same run. Against C it is 1.3 times on nbody (the version on the page before: 2.0), 0.7 on binarytrees

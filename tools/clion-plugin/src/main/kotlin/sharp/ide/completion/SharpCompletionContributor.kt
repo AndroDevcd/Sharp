@@ -79,7 +79,16 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
             val answer = CompletionEngine.complete(view, text, caret)
             if (answer.candidates.isEmpty()) return
             val matching = result.withPrefixMatcher(answer.prefix)
-            for (candidate in answer.candidates) matching.addElement(lookupElementFor(candidate))
+            // where a statement starts, a word that has a shape of its own writes the whole statement (StatementSnippets)
+            val statement = answer.site.kind == SiteKind.PLAIN && StatementSnippets.startsStatement(text, answer.site.prefixStart)
+            for (candidate in answer.candidates) {
+                val snippet = if (statement && candidate.kind == CandidateKind.KEYWORD) StatementSnippets.of(candidate.name) else null
+                matching.addElement(if (snippet != null) snippetElementFor(snippet, candidate.priority) else lookupElementFor(candidate))
+            }
+            if (statement && answer.candidates.any { it.kind == CandidateKind.KEYWORD }) {
+                // `with` and `apply` are no keywords: they are in the list only as their statements
+                for (snippet in StatementSnippets.ofPlainNames(sharp.ide.lexer.SharpKeywords.all)) matching.addElement(snippetElementFor(snippet, 40))
+            }
         } catch (e: ProcessCanceledException) {
             throw e
         } catch (e: Throwable) {
@@ -98,6 +107,34 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
             c.tailText?.let { builder = builder.withTailText(it, true) }
             if (c.insertion != Insertion.NONE || c.importModule != null) builder = builder.withInsertHandler(SharpInsertHandler(c))
             return PrioritizedLookupElement.withPriority(builder, c.priority.toDouble())
+        }
+
+        /**
+         * A word that writes its whole statement: `for` -> `for(i : long = 0; i < count; i++) { }` with the caret
+         * going from place to place (a template of the platform: Tab or Enter for the next place, Esc to leave).
+         * The statement is shown beside the word, so the list says what Enter will write.
+         */
+        fun snippetElementFor(snippet: StatementSnippets.Snippet, priority: Int): LookupElement {
+            val builder = LookupElementBuilder.create(snippet.word)
+                .withBoldness(true)
+                .withTailText("  " + snippet.shape, true)
+                .withInsertHandler { context, _ ->
+                    val document = context.document
+                    val indent = StatementSnippets.indentAt(document.charsSequence, context.startOffset)
+                    document.deleteString(context.startOffset, context.tailOffset)
+                    context.editor.caretModel.moveToOffset(context.startOffset)
+                    val manager = com.intellij.codeInsight.template.TemplateManager.getInstance(context.project)
+                    val template = manager.createTemplate("", "", StatementSnippets.indented(snippet, indent))
+                    // (the text is written as it stands: the lines are moved in above, nothing formats it again)
+                    template.isToReformat = false
+                    template.setToIndent(false)
+                    for (place in snippet.places) {
+                        val starts = com.intellij.codeInsight.template.impl.ConstantNode(place.starts)
+                        template.addVariable(place.name, starts, starts, true)
+                    }
+                    manager.startTemplate(context.editor, template)
+                }
+            return PrioritizedLookupElement.withPriority(builder, priority.toDouble())
         }
 
         fun iconFor(kind: CandidateKind): Icon? = when (kind) {

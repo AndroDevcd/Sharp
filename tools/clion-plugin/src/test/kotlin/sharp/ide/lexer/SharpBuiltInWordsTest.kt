@@ -142,6 +142,35 @@ class SharpBuiltInWordsTest {
     }
 
     @Test
+    fun withIsAKeywordOnlyInTheShapeOfAScopeBlock() {
+        assertEquals("CONTEXT_KEYWORD[with]", kinds("with(find_car(\"ABCD\")) as car { car.wheels = 8; }").first())
+        assertEquals("CONTEXT_KEYWORD[with]", kinds("with (a.b(c, (d))) as it { }").first())
+        // the compiler reads tokens: the `as` may stand on the next line, or after a comment
+        assertEquals("CONTEXT_KEYWORD[with]", kinds("with(car)\n    as c { }").first())
+        assertEquals("CONTEXT_KEYWORD[with]", kinds("with(car) /* the one found */ as c { }").first())
+        assertEquals("CONTEXT_KEYWORD[with]", kinds("found := with(car) as c { }")[2])
+        // an ordinary call, a member, a function of one's own, a variable: plain names
+        assertEquals("IDENTIFIER[with]", kinds("with(7)").first())
+        assertEquals("IDENTIFIER[with]", kinds("with(7) assert_done()").first())
+        assertEquals("IDENTIFIER[with]", kinds("statement.with(7) as long")[2])
+        assertEquals("IDENTIFIER[with]", kinds("def with(n: long) as")[1])
+        assertEquals(listOf("IDENTIFIER[with]", "OPERATOR[=]", "INTEGER[1]"), kinds("with = 1"))
+        assertEquals("IDENTIFIER[with]", kinds("with(never_closed as c {").first())
+    }
+
+    @Test
+    fun applyIsAKeywordOnlyInTheShapeOfAScopeBlock() {
+        assertEquals("CONTEXT_KEYWORD[apply]", kinds("apply(new car()) { wheels = 4; }").first())
+        assertEquals("CONTEXT_KEYWORD[apply]", kinds("apply(car)\n{ }").first())
+        assertEquals("CONTEXT_KEYWORD[apply]", kinds("made := apply(car) { } else { }")[2])
+        // a call without a block, a member, a function of one's own: plain names
+        assertEquals("IDENTIFIER[apply]", kinds("apply(car);").first())
+        assertEquals("IDENTIFIER[apply]", kinds("rules.apply(car) { }")[2])
+        assertEquals("IDENTIFIER[apply]", kinds("def apply(c: car) { }")[1])
+        assertEquals(listOf("IDENTIFIER[apply]", "OPERATOR[=]", "INTEGER[1]"), kinds("apply = 1"))
+    }
+
+    @Test
     fun theCheckAfterExpectIsAnOrdinaryMember() {
         assertEquals(
             listOf("TESTING_WORD[expect]", "LPAREN[(]", "IDENTIFIER[x]", "RPAREN[)]", "DOT[.]", "IDENTIFIER[should_be]", "LPAREN[(]", "INTEGER[1]", "RPAREN[)]"),
