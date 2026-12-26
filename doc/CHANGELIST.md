@@ -21,6 +21,12 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Documentation
+        * THE BENCHMARKS PAGE (doc/benchmarks.html) IS MEASURED WITH THIS VERSION: the six Benchmarks Game programs at the site's own
+          sizes, with C in the same run. Against C it is 1.3 times on nbody (the version on the page before: 2.0), 0.7 on binarytrees
+          (1.1) and 1.0 to 1.1 on the other four. The version it showed before stays on the page as a release of its own. One number
+          of the earlier measurements was wrong and is put right: C's spectralnorm time had been read from a clock that stepped back
+          (half its processor time), which made two versions of Sharp look twice as slow there as they were.
     # Virtual machine
         * A PROGRAM MAKES 32 MB OF NEW OBJECTS BETWEEN TWO GARBAGE COLLECTIONS, NOT 8. A program that builds one large structure - a
           big JSON document read into values, a large graph - did not fit in 8 MB: collections ran in the middle of the building, and
