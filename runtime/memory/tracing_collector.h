@@ -41,7 +41,7 @@
 //                                                     took since then
 //      OLD     survived a collection                  its page's live bits
 //
-//   MINOR collection (the usual one, after about 8 MB of new objects):
+//   MINOR collection (the usual one, after about 32 MB of new objects):
 //      mark    from the roots, through YOUNG objects only. An old object is
 //              alive by definition and is not followed. What is reached
 //              becomes OLD there and then.
@@ -74,11 +74,21 @@
 // THE TWO NUMBERS (measured on x86-64 Linux, November 2026: the benchmarks, the
 // compiler compiling a program, and a program whose objects die just after
 // they became old - the worst case for this design):
-//      young budget 8 MB       2 and 4 MB: more collections, no shorter in total.
-//                              16 and 32 MB: each minor collection takes longer
-//                              (up to 130 ms at 32 MB in the worst case) and
-//                              nothing ran faster. A budget that grows when
-//                              many objects survive was tried too: no gain.
+//      young budget 32 MB      It was 8 MB until VM 4.1.15. Then: 2 and 4 MB, more
+//                              collections, no shorter in total; 16 and 32 MB,
+//                              each minor collection longer (up to 130 ms at
+//                              32 MB in the worst case) and nothing ran faster.
+//                              A budget that grows when many objects survive
+//                              was tried too: no gain. Measured again in
+//                              December 2026 on programs that build one large
+//                              structure (a JSON document read into values, a
+//                              graph of loops): 1.5 and 1.25 times faster with
+//                              32 MB, two programs 5 to 9 % slower, every
+//                              program that keeps making objects about 24 MB
+//                              larger; 64 MB a tenth more for twice that again
+//                              (tracing_collector.cpp, THE YOUNG BUDGET). The
+//                              worst case above stands: a pause of that kind
+//                              is the price, and -youngmem 8M takes it back.
 //      full at 300%            a full collection when the old objects take three
 //                              times what the last full one left, and at least
 //                              16 MB more. 200% ran more full collections for
@@ -218,7 +228,7 @@ struct sharp_thread;
 
 /** Read SHARP_GC from the environment. Call once at startup. */
 void tgc_configure_from_environment();
-/** how many bytes of new objects are made between two collections (8 MB unless said: sharp -youngmem) */
+/** how many bytes of new objects are made between two collections (32 MB unless said: sharp -youngmem) */
 void tgc_set_young_budget(uInt bytes);
 uInt tgc_young_budget();
 #ifdef SHARP_DEBUG_VM

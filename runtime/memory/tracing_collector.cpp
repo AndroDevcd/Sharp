@@ -56,7 +56,8 @@ static const int census = 0;
 
 // The two numbers that decide WHEN (tracing_collector.h, GENERATIONS). Bytes, not objects:
 // a count would treat a 32 byte object and a 10 MB array as the same thing.
-static uInt youngBudget = MB_TO_BYTES(8);   // new objects between two collections (sharp -youngmem <size>)
+static uInt youngBudget = MB_TO_BYTES(32);  // new objects between two collections (sharp -youngmem <size>)
+static std::atomic<uInt> trigger(MB_TO_BYTES(32));     // a collection after this many new bytes (section 3): the young budget, or less
 static bool forceParallelMarking = false;   // SHARP_GC=parallel: every full collection marks with several threads (for the tests)
 static uInt fullPercent = 300;              // full collection: old bytes >= this much of what the last full one left
 static const uInt FULL_MIN_GROWTH = MB_TO_BYTES(16);    // ... and at least this much more than it left
@@ -65,12 +66,19 @@ static const uInt FULL_MIN_GROWTH = MB_TO_BYTES(16);    // ... and at least this
 void tgc_set_logging(bool on) { logging = on; }
 #endif
 
-// THE YOUNG BUDGET IS THE PROGRAM'S TO SET (sharp -youngmem 32mb). 8 MB is right for a program that allocates at an
-// ordinary rate. A server with a few hundred threads makes that much in a few thousandths of a second, and a
-// collection - which stops every thread - then comes a hundred times a second: half of each second went into
-// stopping and collecting (the conduit benchmark, 24,000 users; 5 % of it with 32 MB). A larger budget is fewer
-// pauses, each of them longer, and that much more memory in use: so it is said, never guessed.
-void tgc_set_young_budget(uInt bytes) { if(bytes >= MB_TO_BYTES(1)) youngBudget = bytes; }
+// THE YOUNG BUDGET IS THE PROGRAM'S TO SET (sharp -youngmem 64mb). 32 MB unless said (it was 8 until VM 4.1.15). With 8 a
+// server with a few hundred threads made that much in a few thousandths of a second, and a collection - which stops
+// every thread - then came a hundred times a second: half of each second went into stopping and collecting (the
+// conduit benchmark, 24,000 users; 5 % of it with 32 MB). And one large tree - a 1.5 MB JSON document read into
+// values - did not fit in it: collections ran in the middle of the reading and its pages went back to the system
+// only to be asked for again (reading it: 4.1 ms with 8 MB, 2.7 with 32, 2.4 with 64). A larger budget is fewer
+// pauses, each of them longer, and that much more memory held by every program that keeps making objects (about
+// 24 MB more than with 8) - which is why it stops at 32: 64 gave a tenth more and held twice as much again.
+void tgc_set_young_budget(uInt bytes) {
+    if(bytes < MB_TO_BYTES(1)) return;
+    youngBudget = bytes;
+    trigger.store(bytes);       // (said before the program starts: the first collection goes by it too)
+}
 uInt tgc_young_budget() { return youngBudget; }
 #ifdef SHARP_DEBUG_VM
 bool tgc_stress_is_on() { return stressEvery > 0; }
@@ -252,7 +260,6 @@ static std::atomic<bool> requested(false);
 static std::atomic<bool> fullRequested(false);     // the next collection must be a full one
 static std::atomic<uInt> bytesSinceCollection(0);
 static std::atomic<uInt> objectsSinceCollection(0);
-static std::atomic<uInt> trigger(MB_TO_BYTES(8));
 static std::atomic<bool> youngRequested(false);    // the program asked for a minor one (tgc_request_young)
 static std::atomic<bool> lastCollectionLeftHeapFull(false);
 static uInt collections = 0;

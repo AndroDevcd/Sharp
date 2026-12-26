@@ -21,6 +21,13 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Virtual machine
+        * A PROGRAM MAKES 32 MB OF NEW OBJECTS BETWEEN TWO GARBAGE COLLECTIONS, NOT 8. A program that builds one large structure - a
+          big JSON document read into values, a large graph - did not fit in 8 MB: collections ran in the middle of the building, and
+          memory went back to the system only to be asked for again. Reading a 1.5 MB JSON document is 1.5 times faster, a program
+          that builds graphs 1.25 times. The price: a program that keeps making objects holds about 24 MB more memory than before (one
+          that makes few holds what it did), and two allocation-heavy test programs ran 5 to 9 % slower. `sharp -youngmem 8M` gives
+          the old behaviour; with `-mem` smaller than 40M and no `-youngmem`, the young memory is four fifths of the limit.
     # Compiler
         * A FUNCTION CALLED IN A LOOP IS COPIED INTO THE LOOP WHEN IT IS NOT LARGE (`-O`). Until now only very small functions were
           copied into their callers, and in a loop a somewhat larger one only when it did nothing but arithmetic. Now any function of

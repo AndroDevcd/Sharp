@@ -33,7 +33,7 @@ void help() {
     cout <<               "                           counters and what its compiled code does (sharp --debug -?)." << endl;
 #endif
     cout <<               "    -mem<size:type>        set the maximum memory allowed to the virtual machine." << endl;
-    cout <<               "    -youngmem<size:type>   set how much new memory the program makes between two garbage collections (8M)." << endl;
+    cout <<               "    -youngmem<size:type>   set how much new memory the program makes between two garbage collections (32M)." << endl;
     cout <<               "                           More is fewer collections, each a little longer: for a program of many threads." << endl;
     cout <<               "    -stack<size:type>      set the default physical stack size allowed to threads." << endl;
     cout <<               "    -istack<size:type>     set the default internal stack size allotted to the virtual machine." << endl;
@@ -262,6 +262,11 @@ int  str_start(int argc, const char* argv[]) {
         }
         if(memoryGiven == 0 && gc.memoryLimit < needed) set_memory_limit((Int) needed);
         tgc_set_young_budget(youngGiven);
+    }
+    // -mem alone, and smaller than the young memory (32M unless said) with its 25 %: the young memory is made to fit
+    // in it - four fifths of the limit - so that `sharp -mem 16M` still means what it says
+    else if(memoryGiven != 0 && memoryGiven < tgc_young_budget() + tgc_young_budget() / 4) {
+        tgc_set_young_budget(memoryGiven / 5 * 4);
     }
 
     if(!File::exists(executable.c_str())){
