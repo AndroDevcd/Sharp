@@ -1,3 +1,51 @@
-// The manifest of sharp.exe and sdb.exe (sharp.manifest says what it is for). Linked in by
-// build-scripts/windows/build_vm.sh. 1 = the manifest of a program, 24 = a manifest resource.
+// The resources of the VM's programs on Windows: sharp-vm.exe (built as sharp.exe), sharp-vm-debug.exe and sdb.exe.
+// Compiled by build-scripts/steps/vm.py (before_linking: windres) and linked into each.
+
+// The manifest (sharp.manifest says what it is for). 1 = the manifest of a program, 24 = a manifest resource.
 1 24 "sharp.manifest"
+
+// WHAT WINDOWS CALLS THE PROGRAM - in Task Manager, in a file's Properties, in the firewall's question: its
+// "file description". Without one Windows shows the file's name. Which of the three this is, the build says
+// (-DSHARP_RC_DEBUG_VM, -DSHARP_RC_SDB; neither: the VM), and the VM's version, in the file it writes beside this
+// one for the time of the build:
+//      #define SHARP_RC_VERSION 4,1,15,21          the four numbers of the VM's version (4.1.15r21)
+//      #define SHARP_RC_VERSION_TEXT "4.1.15r21\0"
+#include "sharp_version.h"
+
+// (Each text ends with \0 written out, and the two version texts have to be there: windres does not add the end of
+//  a text, and Windows shows NONE of the texts - no description at all - of a version resource without them.)
+#if defined(SHARP_RC_SDB)
+#define SHARP_RC_DESCRIPTION "Sharp Debugger\0"
+#define SHARP_RC_FILE "sdb.exe\0"
+#elif defined(SHARP_RC_DEBUG_VM)
+#define SHARP_RC_DESCRIPTION "Sharp Runtime (debug)\0"
+#define SHARP_RC_FILE "sharp-vm-debug.exe\0"
+#else
+#define SHARP_RC_DESCRIPTION "Sharp Runtime\0"
+#define SHARP_RC_FILE "sharp-vm.exe\0"
+#endif
+
+// (1 = the one version resource of a program; 0x4 = VOS__WINDOWS32, 0x1 = VFT_APP: a program; 0409 04B0 = U.S. English, Unicode)
+1 VERSIONINFO
+FILEVERSION SHARP_RC_VERSION
+PRODUCTVERSION SHARP_RC_VERSION
+FILEOS 0x4
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", SHARP_RC_DESCRIPTION
+            VALUE "ProductName", "Sharp\0"
+            VALUE "FileVersion", SHARP_RC_VERSION_TEXT
+            VALUE "ProductVersion", SHARP_RC_VERSION_TEXT
+            VALUE "InternalName", SHARP_RC_FILE
+            VALUE "OriginalFilename", SHARP_RC_FILE
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

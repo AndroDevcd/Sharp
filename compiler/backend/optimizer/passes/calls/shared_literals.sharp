@@ -48,10 +48,18 @@ import (
  * walk, started at the function's first instruction with the argument's
  * slot; every argument starts out "only read" and loses that when a reason
  * is found, round after round, so functions that hand a value back and forth
- * can both have it. One library function is known by name, because its body
- * cannot be read that way:
+ * can both have it. The body of a function written in `asm` cannot be read that
+ * way. One library function is known by name:
  *
  *      std.io memcopy(src, ...)        its source: an `asm` body that copies out of it
+ *
+ * and the standard library says the rest itself, with `@reads_only` on the function
+ * (finalizer/layout/reads_only.sharp): `string`'s `==`, `find`, `joined` (what `+` calls)
+ * and the others whose body is an `asm` block that only reads. A text literal on
+ * either side of `==` or `+` is then the shared string too:
+ *
+ *      if(name == "Ada") { ... }       no string for "Ada" is made when the line runs
+ *      text = name + " Lovelace";      ... nor for " Lovelace" (the sum is a new string, as always)
  *
  * A function with a `try` is left alone (the walks do not follow the edges
  * into handlers), and its arguments count as "not only read".
@@ -200,6 +208,13 @@ def find_read_only_arguments(layout: program_layout) : long[] {
         made := layout.functions.at(f);
         if(made.name == "memcopy" && made.owner.full_name == "std.io#__srt_global" && made.is_static == 1) {
             read_only[f] = 1;
+            continue;
+        }
+        if(made.ir != null && made.ir!!.reads_only == 1) {
+            // `@reads_only` (the standard library's, finalizer/layout/reads_only.sharp): the body cannot be followed, the promise says it
+            reads : long = (1 - made.is_static) + made.parameter_count();
+            if(reads > MAX_READ_ONLY_ARGUMENTS) { reads = MAX_READ_ONLY_ARGUMENTS; }
+            read_only[f] = (one << reads) - 1;
             continue;
         }
         if(made.ir == null) { continue; }

@@ -46,6 +46,10 @@ class socket_watch {
     private static const CHANGE : long = 3;
     /** something to read, or the other side closed its end; and only once until again() */
     private static const SPOKEN_ONCE : long = 0x1 | 0x2000 | 0x40000000;
+    /** the same, said at every wait for as long as it holds (keep) */
+    private static const SPOKEN : long = 0x1 | 0x2000;
+    /** something to read, and only one of the threads that wait on the socket is woken (keep_shared) */
+    private static const SPOKEN_TO_ONE : long = 0x1 | 0x10000000;
 
     private static looked : bool = false;
     private static there : bool = false;
@@ -104,8 +108,11 @@ class socket_watch {
     }
 
     private static def record_of(number: long) : char[] {
+        return record_of(SPOKEN_ONCE, number);
+    }
+
+    private static def record_of(asked: long, number: long) : char[] {
         made := new char[16];
-        asked : long = SPOKEN_ONCE;
         for(i : long = 0; i < 4; i++) { made[i] = ((asked >> (8 * i)) & 0xFF) as char; }
         for(i : long = 0; i < 8; i++) { made[number_at_byte + i] = ((number >> (8 * i)) & 0xFF) as char; }
         return made;
@@ -119,6 +126,36 @@ class socket_watch {
     /** a socket that has spoken and was read: watch it again (it is answered at once when more has arrived meanwhile) */
     def again(socket: long, number: long) : bool {
         return linux_epoll.epoll_ctl(handle as int, CHANGE as int, socket as int, record_of(number)) == 0;
+    }
+
+    /**
+     * Watch this socket AND KEEP WATCHING IT: every wait() answers with it for as long as it has something to be read,
+     * with no again() in between. For a watch that ONE thread waits on (two threads would both be told): the thread
+     * reads what is there and simply waits again - one call of the system less for every message.
+     */
+    def keep(socket: long, number: long) : bool {
+        return linux_epoll.epoll_ctl(handle as int, ADD as int, socket as int, record_of(SPOKEN, number)) == 0;
+    }
+
+    /**
+     * keep(), for a socket that SEVERAL watches hold (a listening socket, in the watch of every thread): when it speaks,
+     * one of the threads that wait is woken, not all of them. A thread that was not waiting hears of it at its next
+     * wait() all the same, so whoever takes what is there has to make sure it is alone (a lock).
+     */
+    def keep_shared(socket: long, number: long) : bool {
+        if(linux_epoll.epoll_ctl(handle as int, ADD as int, socket as int, record_of(SPOKEN_TO_ONE, number)) == 0) { return true; }
+        // (a system from before "one of them": every thread is woken, which is slower and nothing else)
+        return linux_epoll.epoll_ctl(handle as int, ADD as int, socket as int, record_of(0x1, number)) == 0;
+    }
+
+    /** a kept socket is not answered with until resume(): whatever it says meanwhile waits */
+    def pause(socket: long, number: long) : bool {
+        return linux_epoll.epoll_ctl(handle as int, CHANGE as int, socket as int, record_of(0, number)) == 0;
+    }
+
+    /** a paused socket is kept again (and answered with at once when it has spoken meanwhile) */
+    def resume(socket: long, number: long) : bool {
+        return linux_epoll.epoll_ctl(handle as int, CHANGE as int, socket as int, record_of(SPOKEN, number)) == 0;
     }
 
     /** stop watching this socket (before it is closed) */

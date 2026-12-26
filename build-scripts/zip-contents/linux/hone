@@ -24,7 +24,10 @@ case "$VER" in
     *[!A-Za-z0-9._+-]*|.*) echo "hone: '$VER' is not a version of Sharp (SHARP_VERSION or the file 'current')" >&2; exit 1 ;;
 esac
 VDIR=$ROOT/versions/$VER
-if [ ! -x "$VDIR/sharp" ]; then
+# the VM of that version: sharp-vm (a version from before the VM had two programs: sharp)
+VM=$VDIR/sharp-vm
+[ -x "$VM" ] || VM=$VDIR/sharp
+if [ ! -x "$VM" ]; then
     echo "hone: version $VER is not installed (there is no $VDIR)" >&2
     exit 1
 fi
@@ -49,4 +52,4 @@ SHARP_ROOT=$ROOT
 HONE_HOME=$VDIR
 SHARP_TOOL_MEMORY=$MEM
 export SHARP_ROOT HONE_HOME SHARP_TOOL_MEMORY
-exec "$VDIR/sharp" -mem "$MEM" "$HONE" "$@"
+exec "$VM" -mem "$MEM" "$HONE" "$@"

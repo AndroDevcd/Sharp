@@ -21,6 +21,155 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Language
+        * THE NAME OF A `with` CANNOT BE GIVEN ANOTHER VALUE INSIDE ITS BLOCK (E0623). The value of `with(find_car()) as car { ... }`
+          is always the value in its parentheses, so `car = new car();` in the block looked as if it chose what the `with` gives and
+          chose nothing: the new car was lost when the block ended. It is an error now, and the message says what to write.
+          Changing what is inside the value (`car.wheels = 8;`, a number put into a number box) is unchanged: that is how the value
+          of a `with` is changed. A program that used the name as a variable of its own (`node = node.next;`) gives that work a
+          variable of its own.
+    # Tools
+        * CLion plugin 0.5.25: A STATEMENT FROM ITS FIRST WORD. Typing `for` where a statement starts and choosing it from the list
+          (Enter) writes the whole loop, `for(i : long = 0; i < count; i++) { }`, with `i` and `count` as places to type over one
+          after the other (Tab or Enter for the next; the caret ends in the body). The same for `foreach`, `while`, `do`, `if`,
+          `when`, `try`, `lock`, `with` and `apply`; the list shows beside each word what it will write. A word that does not start
+          its line (`else if`, the `while` after a `do { }`) stays the plain word.
+        * CLion plugin: `with` AND `apply` HAVE THE COLOUR OF A KEYWORD in `with(value) as name { }` and `apply(value) { }`. They
+          are not reserved words, so anywhere else - `statement.with(7)`, a function of one's own named `apply` - they stay names.
+    # Documentation
+        * THE BENCHMARKS PAGE (doc/benchmarks.html) IS MEASURED WITH THIS VERSION: the six Benchmarks Game programs at the site's own
+          sizes, with C in the same run. Against C it is 1.3 times on nbody (the version on the page before: 2.0), 0.7 on binarytrees
+          (1.1) and 1.0 to 1.1 on the other four. The version it showed before stays on the page as a release of its own. One number
+          of the earlier measurements was wrong and is put right: C's spectralnorm time had been read from a clock that stepped back
+          (half its processor time), which made two versions of Sharp look twice as slow there as they were.
+    # Virtual machine
+        * A PROGRAM MAKES 32 MB OF NEW OBJECTS BETWEEN TWO GARBAGE COLLECTIONS, NOT 8. A program that builds one large structure - a
+          big JSON document read into values, a large graph - did not fit in 8 MB: collections ran in the middle of the building, and
+          memory went back to the system only to be asked for again. Reading a 1.5 MB JSON document is 1.5 times faster, a program
+          that builds graphs 1.25 times. The price: a program that keeps making objects holds about 24 MB more memory than before (one
+          that makes few holds what it did), and two allocation-heavy test programs ran 5 to 9 % slower. `sharp -youngmem 8M` gives
+          the old behaviour; with `-mem` smaller than 40M and no `-youngmem`, the young memory is four fifths of the limit.
+    # Compiler
+        * A FUNCTION CALLED IN A LOOP IS COPIED INTO THE LOOP WHEN IT IS NOT LARGE (`-O`). Until now only very small functions were
+          copied into their callers, and in a loop a somewhat larger one only when it did nothing but arithmetic. Now any function of
+          moderate size called from inside a loop is copied in, also when it writes fields, calls others or makes objects (not one with a
+          loop, a `throw`, a `try` or a `lock` of its own). A method called on every object of a list no longer pays for a call per
+          object: programs that work on objects in loops ran 1.1 to 2.3 times faster. Programs built with `-O` are about a seventh larger.
+        * ... ALSO A FUNCTION THAT BEGINS WITH A CHECK THAT THROWS, AND A FUNCTION THAT CALLS ITSELF COUNTS AS A LOOP (`-O`). A function
+          such as `push(x)` - `if(full) { throw ... }`, then the work - was left a call in a loop because of its `throw`. Its common way
+          is now copied into the loop and only the throwing way stays a call. And every call inside a function that calls itself is
+          treated like a call in a loop, since its body runs again and again just the same. A recursive program that pushes and pops
+          checked stacks ran twice as fast; programs are about 3 % larger.
+        * THE CODE AFTER A CALL THAT CAN ONLY THROW KNOWS THE CHECK PASSED (`-O`). The library raises its errors through small helper
+          functions (`if(i >= count) { out_of_range(i); }`). The optimizer took such a call for one that comes back, so the code after it
+          could not rely on `i < count` and checked the range again. A function that has no `return` and ends in a `throw` is now known
+          never to come back, and a call of it ends the path like a `throw` written there. Walking or indexing a `queue`, a `deque` or a
+          `list` of objects ran 1.25 to 1.33 times faster.
+        * `x != null` AS THE TEST OF A LOOP OR AN `if` IS ONE STEP LESS (`-O`): the answer was worked out, turned round, and then tested;
+          the test itself is turned round now.
+        * A TEXT LITERAL THAT IS ONLY COMPARED, SEARCHED FOR OR ADDED ON THE RIGHT IS NO LONGER MADE AGAIN EVERY TIME ITS LINE RUNS (`-O`).
+          `name == "Ada"`, `name != "Ada"`, `name.find("da")`, `name + " tail"` and `"id=" + n + " ok"` made a new string for every
+          literal each time they ran, because the optimizer could not see inside the library's `asm` functions and took the worst. They
+          now share the one string of that text, as `"hello".size()` already did: `name == "Ada"` allocates nothing, `name + " tail"`
+          only the result, and a four-part `+` chain went from 200 bytes to 128. The literal on the LEFT of a `+` stays new (`s + ""` is
+          `s` itself, so that literal could be the result), and a literal that is also kept, returned or compared by identity stays new.
+          The library says what the optimizer cannot read with a new annotation, `@reads_only` ("only reads what it is given"), on `string`'s
+          `==`, `find`, `+`'s helper and the number-to-text helpers. Only the standard library may use it: on a function of a program it
+          is ignored and W1058 says so.
+        * AN ANNOTATION ON AN OPERATOR FUNCTION IS NOW FOUND. `@unoptimized`, `@deprecated`, `@keep`, `@profile` and `@suppress` in front of
+          `def operator+(...)` and the like were never seen by the compiler (it matched the function to its place in the file by a name
+          the operators do not have there).
+        * A CALL THROUGH AN INTERFACE OR AN OVERRIDDEN FUNCTION GOES STRAIGHT TO ITS BODY WHEN ONLY A FEW CLASSES HAVE ONE (`-O`).
+          Such a call was made direct only when the whole program had one body for it, or the object was made in the same function;
+          with two bodies or more it stayed a call the virtual machine has to look up, and nothing behind it could be pasted in.
+          Now, when at most four classes have a body, the object's class is read once and compared with each: the body that class
+          runs is called directly, and pasted in when it is small. The looked-up call stays behind the tests for every other object
+          and for null, so an object of a class made through reflection, a mock and a null receiver do what they always did. A loop
+          that asks three kinds of shape for their area runs 4x faster.
+        * AN OBJECT IS NO LONGER MADE LATER THAN WRITTEN WHEN THAT SPARES NOTHING (`-O`). The optimizer makes an object only where
+          it is kept, when it is kept on some ways and not on others (`object-variables`). It also did so for an object that is
+          kept on EVERY way - a function that makes a node, fills it and returns it - where no object is spared and the only
+          effect is that the object is made after everything in between. Objects lie in memory in the order they are made, so a
+          tree built by `make(depth) { node := new node(); node.left = make(depth - 1); ... return node; }` had every node behind
+          its whole subtree, and walking it went backwards through memory at each step: 4.4 times slower than the same tree
+          made in the order written. Such an object is made where it is written again.
+        * THE GUARD IN FRONT OF A LOOP OVER ARRAYS ASKS MORE (`-O`, `array-guards`). The fast copy of a loop - the one whose
+          elements need no test - is now also made when the arrays are read out of fields inside the loop (a function that
+          loops over `self.x[j]` without having used `self` before got none), and it covers an element at a position the
+          loop does not change (`x[i]` in the loop over `j`). The guard also asks whether the arrays the loop writes are
+          different objects from the ones it reads: when they are, a write of one no longer ends what was read of another,
+          so an element read twice is read once and one at a fixed position is read in front of the loop. Two names for one
+          array - however that came about - take the loop as written. For a loop inside another, what the guard asks about
+          the arrays themselves is asked once in front of the outer loop when nothing in it can change the answer. A loop
+          that is given one array twice and reads an element of it twice across a write takes the loop as written, where
+          it had the fast copy before.
+        * A FIELD THAT WAS JUST WRITTEN IS NOT READ BACK FROM THE OBJECT (`-O`). `p.x = p.x + p.vx; if(p.x < 0) ...` wrote the field
+          and read it again from memory for the test; the value written is kept and used. It holds for a field whose value is stored
+          as it is (a 64-bit number, a decimal, a reference), until something writes that field in any object or the variable that
+          holds the object changes.
+    # Standard library
+        * `foreach` OVER A `list`, AN `immutable_list`, A `deque` OR A `queue` WALKS THE COLLECTION ITSELF: NO COPY OF ITS ELEMENTS IS
+          MADE FIRST. The four are `indexed` now, so the loop reads the elements by their position (`immutable_list`, `deque` and
+          `queue` have `[i]` for it). A loop over a short collection was mostly the copy: walking lists of 4 elements is about 6 times
+          faster and lists of 32 nearly twice; the other three are 2 to 9 times faster at every length. A long `list` of plain
+          numbers is walked somewhat slower than its copy was. WHAT BEHAVES DIFFERENTLY: the loop used to walk a copy, so the
+          collection could be changed inside it. Now the number of elements is read once when the loop starts: an element added in
+          the loop is not visited, and after removing one the loop runs past the end and throws `out_of_bounds_exception`. A loop
+          that changes its collection walks a copy: `foreach(x in items.to_array())`.
+        * `http_server`: A SERVER SAYS HOW IT SHARES ITS WORK AMONG ITS THREADS, `web.threading(http_threading.event_loops)` or
+          `http_threading.worker_pool` (the default, and what the server did until now). No way is the best for every
+          server. With an event loop for each worker - for handlers that answer at once, from what the program holds in
+          memory - each worker keeps connections of its own, takes every
+          one that has spoken in one question, and goes on looking for the next request for a millisecond before it
+          sleeps: such a server answers several times as many requests on Linux, because no thread is put to sleep and
+          woken for every request any more. It costs processor time when little is asked, and a handler that does wait
+          keeps its worker's other connections waiting for `slow_after` milliseconds until they are handed on - so a
+          server whose handlers ask a database is slower this way, and leaves it as it is. Nothing changes on Windows.
+          `socket_watch` has `keep`, `keep_shared`, `pause` and `resume` for a watch that one thread waits on.
+        * `string.format` TAKES ITS ARGUMENTS ONE BY ONE. `"{} is {} years old".format("Ada", "36")` replaces
+          `.format(new string[] { "Ada", "36" })`; an array of strings that is already there still works, and `{0}` / `{1}`
+          still pick an argument by position. `format_one` is gone: one argument is just `"Hello {}!".format("Ada")`.
+          A number is still not a string, so it is written `"" + n` (or `number_format`) where it goes in.
+    # Virtual machine
+        * WITH MORE YOUNG MEMORY (`sharp -youngmem`) SMALL OBJECTS NO LONGER COST TWICE AS MUCH TO MAKE. After a collection the
+          heap kept 16 MB of its empty pages ready and gave the rest back to the system, whatever the young memory was: with
+          `-youngmem 128M` most of what a collection freed went back and was asked for again at once, every page of it filled in
+          afresh by the system. The empty pages are now kept up to the young memory (16 MB at least, as before). Reading a small JSON
+          text with `-youngmem 128M` took twice the time it takes with the default and now takes about the same; a 1.5 MB one went
+          from 3.0 ms to 1.9 ms. A program that does not set `-youngmem` runs as before.
+        * `json.parse` IS ABOUT A TENTH FASTER. The reader in the virtual machine went through a document twice (once to see that it
+          is not nested too deep and names no member twice, once to make its values) and asked the system for memory for every
+          text it read. It now goes through it once and reads into memory the thread keeps from one text to the next (a text of more
+          than about 2.5 MB is read as before). What a program sees is the same, the errors too.
+        * A CALL OF A FUNCTION THAT ONLY COMPUTES NO LONGER WRITES DOWN HOW TO GET BACK (x64). Every call from compiled code to
+          compiled code wrote a record of its caller into the fiber's list of callers - about fifteen instructions - which is read
+          only by a stack trace, an exception, a switch to another coroutine and the virtual machine's own code. A call of a
+          function whose code never leaves the machine (it computes, and calls functions like itself) now writes nothing; the
+          record is worked out from the machine's own stack the moment anything reads the list, so traces, exceptions, stack
+          overflows and coroutines see what they always saw. A call of a function that enters the virtual machine's own code,
+          and a call of a function found while the program runs (an overridden function, a function value), write the record
+          as before. Recursion and calls of small functions gain (`fib` 1.17x, `tak` 1.16x with `-O`; 1.3x where nothing is
+          pasted in). Programs whose calls mostly end in the library are unchanged.
+        * THE VM IS TWO PROGRAMS, AND `sharp --debug` RUNS THE SECOND. An installed version holds `sharp-vm`, the VM, and
+          `sharp-vm-debug`, the debug VM; the command `sharp` is the starter that picks one (`--debug` has to be its first
+          word, and the VM does not get it). The debug VM is the same VM - the same compiled code - with everything that
+          watches it at work compiled in, and the VM no longer carries any of that:
+              - the collector's log and stress, `sharp --debug -gclog`, `-gcstress <n>` (and `SHARP_GC=log`, `stress`, `census`).
+                The VM made every new object test whether stress was on; that test is gone from it;
+              - the VM's own counters and timers (where a thread's time went, why a function was not compiled), written to the
+                file `SHARP_TELEMETRY_FILE` names;
+              - for measuring compiled code (x64): `SHARP_JIT_MAP=<file>` writes a map of all machine code - each function's
+                address and name, and which machine code belongs to which bytecode instruction - and, on Linux, the file `perf`
+                reads for the names; `SHARP_JIT_COUNT=<file>` makes every bytecode instruction count itself; `SHARP_JIT_DUMP`
+                writes a function's machine code to files;
+              - the settings that change how the JIT compiles (`SHARP_X64_SLOT_HOMES`, `SHARP_X64_UNCHECKED` and the others).
+          An option or a setting of the debug VM given to the VM is said, with what to run instead - not passed over. Timing a
+          program's own functions (`sharpc -profile`) is not part of this: it runs on the VM, as before. `sharpc`, `hone` and
+          the CLion plugin run the VM as they did. A version installed before this has one program, `sharp`, which is run as
+          before; `sharp --debug` says that such a version has no debug VM. On Windows the two programs say what they are
+          where Windows shows a program's name: "Sharp Runtime" and "Sharp Runtime (debug)" (sdb: "Sharp Debugger").
+
+##### Version 0.8.6 (December 23, 2026)
     # Language and compiler
         * A NEW COLLECTION KIND, `indexed<t>`, WALKED BY POSITION. A class that is `indexed<t>` has `size()` and `[i]`, and
           `foreach` over it reads the size once and then `[i]` for each position, instead of asking for an array of all
@@ -77,6 +226,10 @@ not know the language: what can be done now, or what behaves differently.
           ended coroutines that wait for the next; `gc.memory_in_use()` and the memory limit count them), and `gc.clear_fiber_pool()`
           gives them all back: a flag is set, and the pool is emptied the next time it is used (a coroutine ends or starts, or its size
           is asked). A new system interrupt, `fiber_pool` (0x83), does both.
+
+    runtime version: 4.1.14r21
+    compiler version: 0.8.6
+    debugger (sdb) version: 0.3.5
 
 ##### Version 0.8.5 (December 23, 2026)
     # Compiler

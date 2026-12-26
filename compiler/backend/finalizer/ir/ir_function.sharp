@@ -25,6 +25,7 @@ class ir_function {
     fixed_slots : long = 0;               // self + parameters + locals: the slots that are not the generator's
     label_count : long = 0;
     left_alone : long = 0;                // 1: `@unoptimized` - the optimizer never changes, inlines or evaluates it (can_be_optimized)
+    reads_only : long = 0;                // 1: `@reads_only` (the standard library's): every argument is only read, though the body (`asm`) cannot be followed
     tries : list<ir_try>;                   // in the order they START in the code (the VM asks the last first)
 
     ir_function(name: string) {

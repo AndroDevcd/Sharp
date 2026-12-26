@@ -54,9 +54,16 @@ def main(compiler_flags):
     say("compiler and library: from %s" % release)
 
     # the release's VM, GUI library and debugger are for another platform than this one's: what is built here takes their place
-    shutil.copy(built_vm, folder / "linux" / "sharp")
-    (folder / "linux" / "sharpgui.so").unlink(missing_ok=True)
-    (folder / "linux" / "sdb").unlink(missing_ok=True)
+    # (as sharp-vm, whatever the release called it: the installer put in below is this repository's, and asks for that name)
+    for old in (places.OLD_VM_PROGRAM, places.VM_PROGRAM, places.VM_DEBUG_PROGRAM, "sharpgui.so", "sdb"):
+        (folder / "linux" / old).unlink(missing_ok=True)
+    shutil.copy(built_vm, folder / "linux" / places.VM_PROGRAM)
+    say("")
+    built_debug = vm.build_vm_debug(flags=compiler_flags)   # (the VM's sources once more, with -DSHARP_DEBUG_VM: `sharp --debug`)
+    if built_debug:
+        shutil.copy(built_debug, folder / "linux" / places.VM_DEBUG_PROGRAM)
+    else:
+        say("NOTE: the debug VM did not build (above) - everything but `sharp --debug` works")
     say("")
     built_sdb = vm.build_sdb(flags=compiler_flags)      # (the VM's sources once more, with the debugger compiled in)
     if built_sdb:

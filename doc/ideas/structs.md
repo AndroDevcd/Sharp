@@ -1,9 +1,22 @@
 # Structs (value types)
 
-**Status: design, 2026-12-21, parked the same day.** Nothing is built. The design was settled far enough to see its size
-(the VM return operand, reflection, JSON, the debugger, mocks and the plugin all need work), so the `@packed` generator
-goes first, as a library with no compiler or VM change. This document is kept for when that is measured and the language
-feature is worth its cost. Born from the `@packed` experiment (a generator that keeps many records
+**Status: design, 2026-12-21, parked the same day; still parked.** Nothing is built. The design was settled far enough
+to see its size (the VM return operand, reflection, JSON, the debugger, mocks and the plugin all need work), so the
+`@packed` generator went first, as a library with no compiler or VM change. This document is kept for when the language
+feature is worth its cost.
+
+**Revised 2026-12-25: the first version changes nothing in the VM.** A struct is returned through a place its fiber
+owns ("Calls"), and the tools that need an `object` get a hidden class the compiler writes for each struct ("The object
+form"). The return of several slots, which is what made the design large, is now a later speed-up that no program can
+tell from the first version.
+
+**What it is expected to buy, before it is reopened:** programs that keep many small records gain the most (the packed
+experiment has the same layout: reading and building a few times faster, a third less memory); small values made and
+dropped in arithmetic gain where the optimizer does not already remove them; objects that are linked and have identity
+gain nothing; and no program gains until it is rewritten with structs. Two or three programs flattened by hand, timed
+against their originals, come before any work on the compiler.
+
+Born from the `@packed` experiment (a generator that keeps many records
 as a few arrays instead of one heap object each). The generator showed what the layout buys; a language-level `struct`
 gives the same layout with ordinary syntax and ordinary rules, and no view objects.
 
@@ -111,13 +124,44 @@ No copy-on-write, and no cached object with a "changed" bit: both bring back ide
 ### Calls
 
 - A struct argument is simply several parameter slots.
-- A result of several slots: the existing return instructions (`RETURNVAL_S`, `RETURNOBJ_S`) get one more operand, the
-  number of slots, and it defaults to 1, so every existing return is unchanged. The instruction copies that block to
-  `fp[0..n-1]` and the caller reads `n` slots. The JIT knows `n` when it compiles, so it emits `n` plain moves, with no
-  loop for a small struct. Returning a struct allocates nothing, so it should be as fast as returning an object or faster.
-- **Static and instance functions return a struct the same way.** Slot 0 stays what it is today; there is no building
-  the result in place in slot 0 and no other special case.
+- **A struct result goes through a place the fiber owns.** The compiler keeps a few hidden variables that have one value
+  for each fiber (what `static localized` is): enough whole-number, decimal and reference places for the largest struct
+  of the program. A function that returns a struct writes its fields there as the last thing it does, and returns
+  nothing; the caller copies them out as the first thing after the call, into wherever the struct is going (a local, a
+  field, an array element, the arguments of the next call).
+
+  ```
+  def middle(a: vertex, b: vertex) : vertex { return new vertex((a.x + b.x) / 2, ...); }
+  m := middle(p, q);
+
+  // what the compiler makes of it
+  def middle(a_x, a_y, a_z, b_x, b_y, b_z) { result_d0 = (a_x + b_x) / 2; result_d1 = ...; result_d2 = ...; }
+  middle(p_x, p_y, p_z, q_x, q_y, q_z);   m_x = result_d0;   m_y = result_d1;   m_z = result_d2;
+  ```
+
+  - One set of places serves every function: only one result is on its way at any moment. Nothing runs on the fiber
+    between the callee's last write and the caller's copy, so a call inside a call (`f(g())`), a chain (`a.b().c()`) and
+    recursion are all safe: each result is taken out before the next is put in.
+  - The places belong to the fiber, so two threads or two coroutines in the same function never see each other's result.
+    (A plain static would be shared, and wrong.)
+  - No allocation, no new instruction, nothing for the JIT, the kind checker or the collector to learn: these are
+    variables of a kind the language already has.
+  - A reference left in a place keeps its object alive until the next struct with a reference is returned on that fiber.
+    To decide: leave it (a few objects for each fiber at most) or have the caller clear the place after its copy.
+- **Static and instance functions return a struct the same way.**
 - A function the optimizer inlines needs none of this.
+- **Later, as a speed-up only:** a result of several slots. The return instructions (`RETURNVAL_S`, `RETURNOBJ_S`) get
+  one more operand, the number of slots, defaulting to 1; the instruction copies that block to `fp[0..n-1]` and the
+  caller reads `n` slots. It changes the interpreter, both JITs and the kind checker, and it is done only if returning
+  through the fiber's places is measured to matter. No program behaves differently with it.
+
+### The object form
+
+- For each struct the compiler writes a hidden class with the same fields, and the two functions that copy a struct into
+  a new object of it and out again. User code never sees it: the rule that a struct is not an object stands.
+- It is what the tools go through when they must hold a struct as an `object`: reflection, JSON, `std.export`, a mock
+  that stores what a function returns, the debugger showing a value. It is not used for returns.
+- Each of those is still to be read against this (below): the object form is the likely answer, not a checked one.
 
 ### Annotations
 
@@ -158,30 +202,31 @@ No copy-on-write, and no cached object with a "changed" bit: both bring back ide
 
 - Loops over a struct array are ordinary array loops; no change to `foreach`.
 - The Sharp plugin for CLion is updated with the language, last (the keywords, the grammar, highlighting, completion).
-- The aim is **no change to the collector or the layout of objects**. The one VM change expected is the slot count on the
-  returns above, in the interpreter, the x64 JIT, the ARM JIT and the kind checker.
+- The aim is **no change to the VM at all in the first version**: not to the collector, the layout of objects, the
+  instructions or the JITs.
 - The `@packed` generator is kept as a reference and a benchmark baseline, and is not added to the standard library.
 
 ## What is not decided
 
-### Calls: two things to read in the code
+### Calls: what is left to read in the code
 
-- Who takes the arguments off the stack after a result of several slots (the call or the caller), and that the caller's
-  frame counts the extra result space.
-- How the collector and the kind checker tell a reference slot from a number slot, since one result can mix them (a
-  struct with a string and a number): per-slot kinds, or references ordered first.
+- That a fiber's own variables are as cheap to read and write as the design assumes, in the interpreter and under the
+  JIT, and what a struct returned through them costs against an object returned the ordinary way (measured).
+- A function value or a lambda that returns a struct, and a function called through reflection: the same places, to be
+  checked where the call is not one the compiler wrote directly.
+- (Only for the later speed-up: who takes the arguments off the stack after a result of several slots, and how the
+  collector and the kind checker tell a reference slot from a number slot in a mixed result.)
 
 ### Library and tools
 
-- **Reflection, `std.export`, JSON:** a struct is not an object, so the interfaces that take or return `object` cannot
-  hold a struct value. Likely answer: generators written per struct type (annotations are allowed on structs) and
-  reflection by the path of leaf fields on the owning class; no struct value ever becomes an `object`. How a struct that
-  the compiler did not write the code for (from a library) is rebuilt is part of this.
+- **Reflection, `std.export`, JSON:** these take and return `object`. Likely answer: the object form above, with
+  reflection also able to name the leaf fields on the owning class. To read: each of the three against it, and how a
+  struct from a library the compiler did not just compile is rebuilt.
 - **The debugger:** a struct variable is a range of slots and a struct array element is a row across the hidden arrays;
-  the debug information needs to say which field is which slot.
+  the debug information needs to say which field is which slot. The object form may serve for showing a value.
 - **Mocks and tests:** a struct cannot be mocked (nothing is virtual), and one inside a mocked class is just part of the
-  class's fields; what a mocked function that returns a struct stores is to be read (the mock library may go through
-  `object`).
+  class's fields; a mocked function that returns a struct stores its object form and writes the fiber's places when it
+  is called (to be read in the mock library).
 - The profiler, the text of the new errors and their codes.
 
 ### Other
@@ -192,12 +237,15 @@ No copy-on-write, and no cached object with a "changed" bit: both bring back ide
 
 ## Plan
 
-0. **This document, and a survey** of every place in the compiler that knows what a class is, with what each needs for
-   structs; the two things to read in the VM; the layout decision by measurement. No compiler change.
+0. **Is it worth it:** two or three programs that use small values, flattened by hand into what the compiler would make
+   (plain fields, arrays for each kind, results through a fiber's variables), timed against their originals. Then this
+   document, and a survey of every place in the compiler that knows what a class is, with what each needs for structs;
+   the layout decision by measurement. No compiler change.
 1. **Front end**: the declaration, the rules and their errors, `readonly`, `unsafe`, `base`, annotations on structs, tests
    per rule.
 2. **Lowering**: locals, fields and arrays; the flat reads and writes.
-3. **Calls**: arguments and results (the return operand); the copy-removal passes of the optimizer.
+3. **Calls**: arguments as slots and results through the fiber's places; the object form; the copy-removal passes of the
+   optimizer. No VM change.
 4. **Generics and the library**: `list<vertex>`, `map<k, vertex>`, reflection, serialization, mocks.
 5. **Tools and documentation**: the plugin, the debugger, the language page with an example run as shown, the change list.
 6. **Measurement**: the packed benchmark rewritten with structs, against objects, `@packed`, Java and Go.

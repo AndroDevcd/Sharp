@@ -53,6 +53,22 @@ import (
  * is paid at every round; out of a loop it is paid once, and the copy would only make the code bigger (the limit of 14 was
  * raised for every call once and no benchmark got faster: 2026-12-03, below).
  *
+ * ANY BODY IN A LOOP: a function that does more than compute - it stores, calls, makes objects - and has at most
+ * MAX_INLINED_IN_A_LOOP (100) instructions, jumps only forward and has no `throw`, `try`, `lock` or `asm`, is copied in the same
+ * way: only into a call that stands in a loop. That is where a call's cost is paid every round (a ball's `bounce()` of 75
+ * instructions called for every ball: 2.3 times faster copied in), and it is the nearest a compiler that does not watch the
+ * program run comes to "inline what is hot". The cost is size: programs about a seventh larger (2026-12-24). Raising the limit
+ * for every call (35) was measured beside it and left out: it only helped calls made from recursion, and doubled the growth.
+ *
+ * A HOT PART IN A LOOP (INLINE_HOT_PART_IN_LOOPS): the same sizes hold for a hot part (split_functions.sharp) whose rare parts
+ * all raise - `push(x)` with `if(count == sizeof(cells)) { throw ... }` in front of thirty instructions of work. Its hot part
+ * is too large for every call, and its whole body has a `throw`, so it stayed a call at every round of a loop.
+ *
+ * A FUNCTION THAT CALLS ITSELF IS A LOOP. Its body runs again and again, as a loop's does, with no jump back to show it: every
+ * call in a function that calls itself directly counts as a call in a loop, for the three rules above. (The two belong together:
+ * a recursive `move_disks` calling `push` and `pop`, each with a check that raises, ran 2 times faster with both, 1.05 times
+ * with either alone - 2026-12-25. Programs grew by about 3 %.) The function itself is still never copied into itself.
+ *
  * A function too large for that, or with a loop or a `throw`, may have a HOT
  * PART: the function with its rare way (the loop, the throw) made a call
  * (split_functions.sharp). When the hot part keeps to the same rules, it is
@@ -88,6 +104,9 @@ const MAX_INLINED_SLOTS : long = 24;
 /** a function that only computes may be this long when it is called in a loop */
 const MAX_INLINED_ARITHMETIC : long = 40;
 const MAX_INLINED_ARITHMETIC_SLOTS : long = 48;
+/** any body (one that may store, call and make objects too) may be this long when it is called in a loop */
+const MAX_INLINED_IN_A_LOOP : long = 100;
+const MAX_INLINED_IN_A_LOOP_SLOTS : long = 64;
 /** a caller that has grown past this many instructions takes in no more */
 const MAX_CALLER_INSTRUCTIONS : long = 3000;
 /** ... of a function written with `inline`, which the programmer asked for: this many */
@@ -97,7 +116,14 @@ const MAX_CALLER_INSTRUCTIONS_WHEN_TOLD : long = 20000;
 const INLINE_NOTHING  : long = 0;
 const INLINE_WHOLE    : long = 1;
 const INLINE_HOT_PART : long = 2;
-const INLINE_IN_LOOPS_ONLY : long = 3;     // the whole body, at a call in a loop only (a function that only computes)
+const INLINE_IN_LOOPS_ONLY : long = 3;     // the whole body, at a call in a loop only (the two rules for loops in the header)
+const INLINE_HOT_PART_IN_LOOPS : long = 4; // the hot part, larger than the usual limit: at a call in a loop only
+
+/** may this hot part be copied into a call that stands in a loop (the sizes of "any body in a loop")? */
+def can_be_taken_in_a_loop(body: ir_function) : long {
+    if(body.tries.size() > 0 || body.slot_count() > MAX_INLINED_IN_A_LOOP_SLOTS) { return 0; }
+    return is_body_of_at_most(body, MAX_INLINED_IN_A_LOOP);
+}
 
 /**
  * Which functions may be inlined, asked once per function and kept for one
@@ -125,13 +151,13 @@ class inline_choices {
 
     /** the code to copy in for a call of `callee` (one is_inlinable said yes to): its body, or its hot part */
     def body_of(callee: function_layout) : ir_function {
-        if(known[callee.address] == INLINE_HOT_PART) { return callee.hot_part!!; }
+        if(known[callee.address] == INLINE_HOT_PART || known[callee.address] == INLINE_HOT_PART_IN_LOOPS) { return callee.hot_part!!; }
         return callee.ir!!;
     }
 
     /** is the function at `address` one that is only copied into a call in a loop (is_inlinable said yes)? */
     def in_loops_only(address: long) : bool {
-        return address >= 0 && address < sizeof(known) && known[address] == INLINE_IN_LOOPS_ONLY;
+        return address >= 0 && address < sizeof(known) && (known[address] == INLINE_IN_LOOPS_ONLY || known[address] == INLINE_HOT_PART_IN_LOOPS);
     }
 
     /** the function at `address` has changed: the answer for it is asked again */
@@ -188,9 +214,17 @@ def loops_of_calls(code: ir_function, caller: function_layout, choices: inline_c
         if(choices.is_inlinable(address) == 1 && choices.in_loops_only(address)) { wanted = 1; }
     }
     if(wanted == 0) { return null; }
+    inside := new long[total + 1];
+    // a function that calls itself runs its body again and again, as a loop does: all of it counts (the header)
+    for(i : long = 0; i < total; i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_CALL && made.number == CALL_HOW_DIRECT && made.declaration != null && made.declaration!!.address == caller.address) {
+            for(k : long = 0; k < total; k++) { inside[k] = 1; }
+            return inside;
+        }
+    }
     graph := build_flow_graph(code);
     forest := find_loops(graph);
-    inside := new long[total + 1];
     if(forest.valid == 0) { return inside; }
     in_a_loop := new long[graph.blocks + 1];
     for(m : long = 0; m < forest.members.count; m++) { in_a_loop[forest.members.at(m)] = 1; }
@@ -217,7 +251,7 @@ def callee_to_inline(instruction: ir_instruction, caller: function_layout, choic
 /**
  * May this function's body - or its hot part - be copied into its callers
  * (the rules in the header, except the caller's own)? INLINE_NOTHING,
- * INLINE_WHOLE or INLINE_HOT_PART.
+ * INLINE_WHOLE, INLINE_HOT_PART, or one of the two for a call in a loop.
  */
 def can_be_inlined(callee: function_layout) : long {
     // (a lambda that is handed a record can only be called by name once closure elimination has
@@ -245,6 +279,11 @@ def can_be_inlined(callee: function_layout) : long {
     if(can_be_taken_in(callee.ir!!) == 1) { return INLINE_WHOLE; }
     if(callee.hot_part != null && can_be_taken_in(callee.hot_part!!) == 1) { return INLINE_HOT_PART; }
     if(only_computes_in_a_few(callee.ir!!) == 1) { return INLINE_IN_LOOPS_ONLY; }
+    whole : ir_function = callee.ir!!;
+    if(whole.tries.size() == 0 && whole.slot_count() <= MAX_INLINED_IN_A_LOOP_SLOTS && is_body_of_at_most(whole, MAX_INLINED_IN_A_LOOP) == 1) {
+        return INLINE_IN_LOOPS_ONLY;
+    }
+    if(callee.hot_part != null && can_be_taken_in_a_loop(callee.hot_part!!) == 1) { return INLINE_HOT_PART_IN_LOOPS; }
     return INLINE_NOTHING;
 }
 
@@ -295,6 +334,11 @@ def can_be_taken_in_when_told(callee: function_layout) : long {
 
 /** a body of at most MAX_INLINED_INSTRUCTIONS that jumps only forwards and has none of the excluded kinds */
 def is_small_body(body: ir_function) : long {
+    return is_body_of_at_most(body, MAX_INLINED_INSTRUCTIONS);
+}
+
+/** a body of at most `most` instructions that jumps only forwards and has none of the excluded kinds */
+def is_body_of_at_most(body: ir_function, most: long) : long {
     real : long = 0;
     places := places_of_labels(body);
     total : long = body.instructions.size();
@@ -308,5 +352,5 @@ def is_small_body(body: ir_function) : long {
         }
         if(kind != IR_LINE && kind != IR_LABEL) { real++; }
     }
-    return real <= MAX_INLINED_INSTRUCTIONS;
+    return real <= most;
 }

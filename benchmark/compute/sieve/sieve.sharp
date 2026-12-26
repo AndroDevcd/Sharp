@@ -1,0 +1,43 @@
+mod main;
+
+import ( std.io )
+
+// sieve (Are We Fast Yet): the primes below 5000 with the sieve of Eratosthenes, 3000 times a round.
+// The result is the number of primes the last sieve found, times the number of sieves.
+
+SIZE : long = 5000;
+SIEVES : long = 3000;
+
+def sieve(flags: bool[], size: long) : long {
+    count : long = 0;
+    for(i : long = 0; i < size; i++) { flags[i] = true; }
+    for(i : long = 2; i <= size; i++) {
+        if(flags[i - 1]) {
+            count++;
+            for(k : long = i + i; k <= size; k += i) { flags[k - 1] = false; }
+        }
+    }
+    return count;
+}
+
+def one_round() : long {
+    total : long = 0;
+    for(n : long = 0; n < SIEVES; n++) {
+        flags := new bool[SIZE];
+        total += sieve(flags, SIZE);
+    }
+    return total;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

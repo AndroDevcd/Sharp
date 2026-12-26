@@ -42,7 +42,7 @@ class SharpColorSettingsPage : ColorSettingsPage {
             AttributesDescriptor("Built-ins//Built-in call (mock<t>(), subject<t>())", SharpColors.BUILT_IN_CALL),
             AttributesDescriptor("Built-ins//Testing words (expect, given, verify ...)", SharpColors.TESTING_WORD),
             AttributesDescriptor("Built-ins//C types (c_int, c_float, pointer ...)", SharpColors.C_TYPE),
-            AttributesDescriptor("Keywords//Words that are keywords where they stand (extern, tests, test, before_each, annotation, on ...)", SharpColors.CONTEXT_KEYWORD),
+            AttributesDescriptor("Keywords//Words that are keywords where they stand (extern, tests, test, before_each, annotation, on, with, apply ...)", SharpColors.CONTEXT_KEYWORD),
             AttributesDescriptor("Annotations//The name after @ (@json, @route)", SharpColors.ANNOTATION),
             AttributesDescriptor("Identifier", SharpColors.IDENTIFIER),
             AttributesDescriptor("Number", SharpColors.NUMBER),

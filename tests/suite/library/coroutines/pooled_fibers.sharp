@@ -280,14 +280,19 @@ def log_context_reset_between_coroutines() : string {
 }
 
 def own_localized_needs_a_hook() : string {
-    d := dispatchers.single_thread("hook-test");
     seen_without : string? = null;
     seen_with : string? = "unset";
-    run_blocking({ ->
-        launch_on(d, { -> my_tag = "left behind"; }).join();
-        launch_on(d, { -> seen_without = my_tag; }).join();
-    });
-    d.close();
+    // Which worker takes a coroutine is up to the pool: `join` can come back before the first coroutine's worker is free
+    // again, and the second then runs on a new one, where nothing was left behind. Such a round proves nothing and is
+    // done again (it happened about one run in five).
+    for(round : long = 0; round < 20 && seen_without == null; round++) {
+        d := dispatchers.single_thread("hook-test");
+        run_blocking({ ->
+            launch_on(d, { -> my_tag = "left behind"; }).join();
+            launch_on(d, { -> seen_without = my_tag; }).join();
+        });
+        d.close();
+    }
     pooling.on_reuse({ -> my_tag = null; });
     // a new thread: its workers have only ever run with the hook (register hooks when the program starts)
     d2 := dispatchers.single_thread("hook-test-2");

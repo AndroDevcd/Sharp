@@ -51,6 +51,20 @@ import (
  * bounds_checks.sharp, with one more fact for each position the loop makes from the counter). The others keep their checks.
  * Arrays of objects are left alone.
  *
+ * THREE MORE THINGS THE GUARD ANSWERS (each described where it is found, further down):
+ *
+ *   TAKEN FROM A FIELD   the array is read out of a field inside the loop (`self.x[j]` in a function that has not used
+ *                        `self` before the loop: the read may not be moved out, `self` may be null). The guard tests the
+ *                        object and reads the field once; the fast loop uses what the guard holds. (find_loaded_arrays)
+ *   A FIXED POSITION     `a[i]` where the loop does not change `i`, in the block every round begins with: `0 <= i < sizeof(a)`
+ *                        in the guard, and the element is proved like the others.
+ *   ARRAYS APART         the guard finds that the arrays the loop writes are not the arrays it reads; then a write of one no
+ *                        longer ends what was read of another: an element read twice is read once, and one at a fixed position
+ *                        is read in front of the loop. (find_array_reuse)
+ *   ASKED ONCE FOR THE LOOP AROUND   a loop inside another is entered many times: what the guard asks about the arrays
+ *                        themselves is asked once, in front of the loop around, when nothing there can change the answer.
+ *                        Each entry then asks only about the positions. (loop_around)
+ *
  * The bytecode step writes a nop in front of each proved element (PROVEN_ELEMENT); the x64 machine code then leaves
  * the two tests out. Where it does not (the interpreter, ARM), the checks stay and nothing is different.
  *
@@ -206,12 +220,19 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
         }
     }
 
+    // ---- the arrays the loop takes out of a field in every round: the guard takes them once (TAKEN FROM A FIELD, above).
+    // From here on their slots count as not written: in the fast loop they are a copy of what the guard holds
+    loaded_at := new number_list();
+    find_loaded_arrays(analyses, graph, first, last, header, written, loaded_at);
+    for(k : long = 0; k < loaded_at.count; k++) { written.remove(code.instructions.at(loaded_at.at(k)).target); }
+
     // ---- the positions the loop makes from the counter
     forms := new list<index_form>();
     forms.add(new index_form(counter, 0 - 1, 0 - 1, 0 - 1, 0, 0));
     find_forms(code, graph, first, last, header, written, counter, forms);
     accesses := new number_list();
     access_mask := new number_list();
+    fixed := new number_list();             // the elements at a position the loop does not change (A FIXED POSITION, above)
     for(b : long = first; b <= last; b++) {
         if(b == header) { continue; }
         for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
@@ -222,7 +243,14 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
             for(f : long = 0; f < forms.size(); f++) {
                 if(forms.at(f).slot == made.second) { mask = mask | (1 << f); }
             }
-            if(mask == 0) { continue; }
+            if(mask == 0) {
+                // (only in the block every round begins with: an element behind an `if` may never be reached, and a
+                //  position that is outside its array there would cost the loop its fast copy for nothing)
+                if(b == graph.falls_to[header] && made.second >= 0 && made.second != counter && written.has(made.second) == 0) {
+                    fixed.add(i);
+                }
+                continue;
+            }
             accesses.add(i);
             access_mask.add(mask);
         }
@@ -235,8 +263,22 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
     for(k : long = 0; k < accesses.count; k++) { count_proved = count_proved + proved.at(k); }
     if(count_proved == 0) { return 0; }
 
-    // ---- the guard
+    // ---- the guard. What it asks about the arrays alone (is the object there, the field, is the array there, how long
+    // is it, are two of them one) goes to `far`; what it asks about the positions to `tests`. With a loop around this one
+    // in which those answers cannot change, `far` stands in front of THAT loop and leaves its answer in a slot (ASKED
+    // ONCE FOR THE LOOP AROUND, above); else it is the first part of the guard, as `tests` always is.
     slow : long = header_label;
+    asked := new number_list();             // the elements: the proved ones, then the ones at a fixed position
+    for(k : long = 0; k < accesses.count; k++) { if(proved.at(k) == 1) { asked.add(accesses.at(k)); } }
+    for(k : long = 0; k < fixed.count; k++) { asked.add(fixed.at(k)); }
+    around : long = loop_around(code, graph, forest, l, asked, loaded_at);
+    far := new list<ir_instruction>();
+    tests := new list<ir_instruction>();
+    failed : long = slow;                   // where a test of `far` goes that fails
+    if(around >= 0) {
+        failed = code.label_count;
+        code.label_count = code.label_count + 1;
+    }
     guard := new list<ir_instruction>();
     zero : long = new_int_slot(code);
     guard.add(constant_instruction(zero, 0));
@@ -247,48 +289,132 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
         limit = new_int_slot(code);
         guard.add(constant_instruction(limit, limit_value));
     }
-    arrays := new number_list();
+    arrays := new number_list();            // the array slots of the elements the guard answers for
+    held_in := new number_list();           // ... the slot the guard has each array in: its own, or a new one for an array taken from a field
     lengths := new number_list();
-    for(k : long = 0; k < accesses.count; k++) {
-        if(proved.at(k) == 0) { continue; }
-        array : long = code.instructions.at(accesses.at(k)).first;
-        seen : long = 0;
-        for(a : long = 0; a < arrays.count; a++) { if(arrays.at(a) == array) { seen = 1; } }
-        if(seen == 1) { continue; }
+    tested_objects := new number_list();
+    for(k : long = 0; k < asked.count; k++) {
+        array : long = code.instructions.at(asked.at(k)).first;
+        if(place_in(arrays, array) >= 0) { continue; }
+        holds : long = array;
+        for(n : long = 0; n < loaded_at.count; n++) {
+            load := code.instructions.at(loaded_at.at(n));
+            if(load.target != array) { continue; }
+            // (the object the field is read through is not null: else the slow loop, which raises where it always did)
+            if(place_in(tested_objects, load.first) < 0) {
+                tested_objects.add(load.first);
+                no_object := new ir_instruction(IR_IS_NULL);
+                no_object.target = new_int_slot(code) as int;
+                no_object.first = load.first;
+                far.add(no_object);
+                far.add(jump_if(no_object.target, failed));
+            }
+            taken := copy_of_instruction(load);
+            taken.target = new_slot(code, SLOT_REF) as int;
+            far.add(taken);
+            holds = taken.target;
+        }
         arrays.add(array);
+        held_in.add(holds);
         isnull := new ir_instruction(IR_IS_NULL);
         isnull.target = new_int_slot(code) as int;
-        isnull.first = array as int;
-        guard.add(isnull);
-        guard.add(jump_if(isnull.target, slow));
+        isnull.first = holds as int;
+        far.add(isnull);
+        far.add(jump_if(isnull.target, failed));
         measured := new ir_instruction(IR_LENGTH);
         measured.target = new_int_slot(code) as int;
-        measured.first = array as int;
+        measured.first = holds as int;
         measured.detail = 1;                // (it is the array of an element read or write)
-        guard.add(measured);
+        far.add(measured);
         lengths.add(measured.target);
+    }
+    // a fixed position is inside its array: 0 <= p < len. Each position once for `0 <= p`; `p < len` for each of its
+    // arrays - or, when `far` is asked once for the loop around, for the shortest of them (the same question, and
+    // `far` finds the shortest), so that what is asked at every entry stays small
+    fixed_positions := new number_list();
+    for(k : long = 0; k < fixed.count; k++) {
+        position : long = code.instructions.at(fixed.at(k)).second;
+        if(place_in(fixed_positions, position) >= 0) { continue; }
+        fixed_positions.add(position);
+        refuse_if(code, tests, CMP_LT, position, zero, slow);
+        of_position := new number_list();       // the lengths of the arrays read or written at this position
+        for(n : long = k; n < fixed.count; n++) {
+            element := code.instructions.at(fixed.at(n));
+            length : long = lengths.at(place_in(arrays, element.first));
+            if(element.second == position && place_in(of_position, length) < 0) { of_position.add(length); }
+        }
+        if(around >= 0) {
+            refuse_if(code, tests, CMP_GE, position, shortest_of(code, far, of_position), slow);
+        } else {
+            for(n : long = 0; n < of_position.count; n++) { refuse_if(code, tests, CMP_GE, position, of_position.at(n), slow); }
+        }
     }
     // the counter on the way in and the limit are in a range where the sums below cannot wrap round
     if(down == 0) {
-        refuse_if(code, guard, CMP_LT, counter, zero, slow);                    // j0 >= 0
+        refuse_if(code, tests, CMP_LT, counter, zero, slow);                    // j0 >= 0
     } else {
-        refuse_if(code, guard, CMP_LT, limit, lowest, slow);                    // last >= -2^31
+        refuse_if(code, tests, CMP_LT, limit, lowest, slow);                    // last >= -2^31
     }
-    pairs := new number_list();             // array * 100 + form, once each
-    for(k : long = 0; k < accesses.count; k++) {
-        if(proved.at(k) == 0) { continue; }
-        array : long = code.instructions.at(accesses.at(k)).first;
-        length : long = 0 - 1;
-        for(a : long = 0; a < arrays.count; a++) { if(arrays.at(a) == array) { length = lengths.at(a); } }
-        // (every form the position may have had - the one that proved it is not known here - is guarded)
-        for(which : long = 0; which < forms.size(); which++) {
-            if((access_mask.at(k) & (1 << which)) == 0) { continue; }
-            key : long = array * 100 + which;
-            seen : long = 0;
-            for(p : long = 0; p < pairs.count; p++) { if(pairs.at(p) == key) { seen = 1; } }
-            if(seen == 1) { continue; }
-            pairs.add(key);
-            guard_form(code, guard, forms.at(which), counter, limit, down, inclusive, zero, length, slow);
+    // (every form the position of a proved element may have had - the one that proved it is not known here - is guarded:
+    //  for each array it is used with, or for the shortest of them as above)
+    for(which : long = 0; which < forms.size(); which++) {
+        of_form := new number_list();
+        for(k : long = 0; k < accesses.count; k++) {
+            if(proved.at(k) == 0 || (access_mask.at(k) & (1 << which)) == 0) { continue; }
+            length : long = lengths.at(place_in(arrays, code.instructions.at(accesses.at(k)).first));
+            if(place_in(of_form, length) < 0) { of_form.add(length); }
+        }
+        if(of_form.count == 0) { continue; }
+        if(around >= 0) {
+            guard_form(code, tests, forms.at(which), counter, limit, down, inclusive, zero, shortest_of(code, far, of_form), slow);
+        } else {
+            for(n : long = 0; n < of_form.count; n++) {
+                guard_form(code, tests, forms.at(which), counter, limit, down, inclusive, zero, of_form.at(n), slow);
+            }
+        }
+    }
+
+    // ---- reads the fast loop need not make again once the guard says the arrays are different ones (ARRAYS APART, above)
+    start : long = graph.starts[first];
+    size : long = graph.ends[last] - start;
+    member := new long[size + 1];           // per instruction of the loop: the place in `arrays` of the element's array, -1: not one the guard answers for
+    at_fixed := new long[size + 1];         // ... 1: an element at a fixed position
+    for(i : long = 0; i < size; i++) { member[i] = 0 - 1; }
+    for(k : long = 0; k < asked.count; k++) {
+        member[asked.at(k) - start] = place_in(arrays, code.instructions.at(asked.at(k)).first);
+    }
+    for(k : long = 0; k < fixed.count; k++) { at_fixed[fixed.at(k) - start] = 1; }
+    reuse := find_array_reuse(code, graph, first, last, header, arrays, member, at_fixed);
+    taken_out := new list<ir_instruction>();         // the reads made once, between the guard and the fast loop
+    kept_in := new long[size + 1];                   // per instruction of the loop: the slot its value is kept in (a read made once, or one read again later)
+    if(reuse != null) {
+        for(p : long = 0; p < reuse!!.apart_read.count; p++) {
+            same := new ir_instruction(IR_SAME_OBJECT);
+            same.target = new_int_slot(code) as int;
+            same.first = held_in.at(reuse!!.apart_read.at(p)) as int;
+            same.second = held_in.at(reuse!!.apart_written.at(p)) as int;
+            far.add(same);
+            far.add(jump_if(same.target, failed));
+        }
+        for(i : long = 0; i < size; i++) {
+            element := code.instructions.at(start + i);
+            if(reuse!!.from[i] == READ_ONCE) {
+                // (the same element read in several places of the loop is read once)
+                found : long = 0 - 1;
+                for(e : long = 0; e < i && found < 0; e++) {
+                    if(reuse!!.from[e] == READ_ONCE && same_element(code, code.instructions.at(start + e), element)) { found = e; }
+                }
+                if(found >= 0) { kept_in[i] = kept_in[found]; continue; }
+                once := copy_of_instruction(element);
+                once.target = new_slot(code, code.slot_kinds.at(element.target)) as int;
+                once.first = held_in.at(member[i]) as int;
+                once.in_range = 1;
+                once.guarded = 1;
+                taken_out.add(once);
+                kept_in[i] = once.target;
+            } else if(reuse!!.read_again[i] == 1) {
+                kept_in[i] = new_slot(code, code.slot_kinds.at(element.target));
+            }
         }
     }
 
@@ -316,8 +442,26 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
         if(made.kind == IR_GET_ELEMENT || made.kind == IR_SET_ELEMENT) { copy.guarded = 1; }
         clone.add(copy);
     }
-    for(k : long = 0; k < accesses.count; k++) {
-        if(proved.at(k) == 1) { clone.at(accesses.at(k) - graph.starts[first]).in_range = 1; }
+    for(k : long = 0; k < asked.count; k++) { clone.at(asked.at(k) - start).in_range = 1; }
+    // the fast loop's own form of some instructions: an array taken from a field is the guard's; a read made once, or made
+    // earlier in the block, is a copy of the slot that value is kept in (and the earlier read keeps it there)
+    body := new list<ir_instruction>();
+    for(i : long = 0; i < size; i++) {
+        made := clone.at(i);
+        holds : long = 0 - 1;
+        if(place_in(loaded_at, start + i) >= 0 && place_in(arrays, made.target) >= 0) {
+            holds = held_in.at(place_in(arrays, made.target));
+        } else if(reuse != null && reuse!!.from[i] == READ_ONCE) {
+            holds = kept_in[i];
+        } else if(reuse != null && reuse!!.from[i] >= 0) {
+            holds = kept_in[reuse!!.from[i]];
+        }
+        if(holds >= 0) {
+            body.add(copy_instruction(made.target, holds));
+            continue;
+        }
+        body.add(made);
+        if(reuse != null && reuse!!.read_again[i] == 1) { body.add(copy_instruction(kept_in[i], made.target)); }
     }
     // (the loop's last block may fall through to what follows: the copy is not there, so it jumps)
     after : long = graph.falls_to[last];
@@ -359,14 +503,56 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
         made := code.instructions.at(i);
         if(made.kind == IR_GET_ELEMENT || made.kind == IR_SET_ELEMENT) { made.guarded = 1; }
     }
+    // `far` in front of the loop around: what jumps to that loop's header from outside it goes through `far` first (what
+    // falls into the header does anyway; the jumps back, from inside, go to the header's label and pass it by)
+    around_start : long = 0 - 1;
+    answer : long = 0 - 1;                  // the slot `far` leaves 1 in when every test of it passed
+    far_label : long = 0 - 1;
+    if(around >= 0) {
+        around_start = graph.starts[forest.headers.at(around)];
+        around_end : long = graph.ends[forest.last_block(around)];
+        around_label : long = code.instructions.at(around_start).number;
+        answer = new_int_slot(code);
+        far_label = code.label_count;
+        code.label_count = code.label_count + 1;
+        for(i : long = 0; i < total; i++) {
+            if(i >= around_start && i < around_end) { continue; }
+            outside := code.instructions.at(i);
+            for(k : long = 0; k < targets_of(outside); k++) {
+                if(target_of(outside, k) == around_label) { set_target(outside, k, far_label); }
+            }
+        }
+    }
     made_list := new list<ir_instruction>();
     for(i : long = 0; i < total; i++) {
+        if(i == around_start) {
+            before := new ir_instruction(IR_LABEL);
+            before.number = far_label;
+            made_list.add(before);
+            made_list.add(constant_instruction(answer, 0));
+            for(k : long = 0; k < far.size(); k++) { made_list.add(far.at(k)); }
+            made_list.add(constant_instruction(answer, 1));
+            behind := new ir_instruction(IR_LABEL);
+            behind.number = failed;
+            made_list.add(behind);
+        }
         if(i == graph.starts[first]) {
             entry := new ir_instruction(IR_LABEL);
             entry.number = entry_label;
             made_list.add(entry);
             for(k : long = 0; k < guard.size(); k++) { made_list.add(guard.at(k)); }
-            for(k : long = 0; k < clone.size(); k++) { made_list.add(clone.at(k)); }
+            if(around >= 0) {
+                unless := new ir_instruction(IR_JUMP_UNLESS);
+                unless.first = answer as int;
+                unless.number = slow;
+                made_list.add(unless);
+            } else {
+                for(k : long = 0; k < far.size(); k++) { made_list.add(far.at(k)); }
+            }
+            for(k : long = 0; k < tests.size(); k++) { made_list.add(tests.at(k)); }
+            for(k : long = 0; k < taken_out.size(); k++) { made_list.add(taken_out.at(k)); }
+            for(k : long = 0; k < body.size(); k++) { made_list.add(body.at(k)); }
+            for(k : long = size; k < clone.size(); k++) { made_list.add(clone.at(k)); }      // (the way out of the copy)
         }
         if(after >= 0 && i == graph.starts[after] && code.instructions.at(i).kind != IR_LABEL) {
             placed := new ir_instruction(IR_LABEL);
@@ -378,6 +564,268 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
     code.instructions = made_list;
     analyses.changed();
     return 1;
+}
+
+/**
+ * TAKEN FROM A FIELD: the `get_field` instructions of the loop whose array the guard may take once, in front of the loop.
+ *
+ *      for(j = i + 1; j < 5; j++) { dx = self.x[i] - self.x[j]; ... }        `get_field %t, %self.x` is in the loop:
+ *                                                                           loop-invariants may not take it out, because
+ *                                                                           `self` may be null and the loop may run no round
+ *
+ * The guard tests the object for null (null: the slow loop, which raises where it always did) and reads the field itself.
+ * That is the array of every round when
+ *   - the object's slot is not written in the loop, and the array's slot only by this one instruction;
+ *   - nothing in the loop may change the field (write_ends_read: a write of a field at that place, a call that may change anything);
+ *   - the array's slot is not read in the loop before this instruction wrote it (it is not live where the header begins):
+ *     an element read through it is then always one of the array this instruction gave.
+ */
+def find_loaded_arrays(analyses: function_analyses, graph: flow_graph, first: long, last: long, header: long, written: slot_set,
+                       loaded_at: number_list) {
+    code := analyses.code;
+    from : long = graph.starts[first];
+    to : long = graph.ends[last];
+    alive := analyses.live();
+    live_in := new slot_set(alive.slots);
+    live_in.load(alive.live_in, header * alive.width);
+    for(i : long = from; i < to; i++) {
+        made := code.instructions.at(i);
+        if(made.kind != IR_GET_FIELD || made.first < 0 || made.target < 0 || made.declaration == null) { continue; }
+        if(made.target == made.first || written.has(made.first) == 1) { continue; }
+        if(code.slot_kinds.at(made.target) != SLOT_REF) { continue; }
+        if(made.target >= alive.slots || live_in.has(made.target) == 1) { continue; }
+        fits : long = 1;
+        for(k : long = from; k < to && fits == 1; k++) {
+            other := code.instructions.at(k);
+            if(k != i && slot_written(other) == made.target) { fits = 0; }
+            if(write_ends_read(memory_written_by(other), other, READS_A_FIELD, made) == 1) { fits = 0; }
+        }
+        if(fits == 1) { loaded_at.add(i); }
+    }
+}
+
+/**
+ * ASKED ONCE FOR THE LOOP AROUND: the largest loop around loop `l` in front of which the guard's questions about the
+ * arrays themselves can be asked once, -1 when there is none.
+ *
+ *      for(i = 0; i < n; i++) {                    the inner loop is entered n times, and often for a few rounds only:
+ *          for(j = i + 1; j < n; j++) { ... }      a guard of a hundred instructions at each entry costs more than the
+ *      }                                           checks it takes away
+ *
+ * Whether an object is there, which array its field holds, whether that array is there, how long it is and whether two
+ * arrays are one do not change while the loop around runs when, in ALL of that loop,
+ *   - the slot of an array the elements name is not written (an array taken from a field: the slot of its object), and
+ *   - nothing may change a field an array is taken from (write_ends_read, as in find_loaded_arrays).
+ * Then those questions stand in front of the loop around, with their answer (1: all passed) in a slot, and the guard
+ * of the inner loop begins with that slot. Nothing asked there can raise - every read is behind its test for null - so
+ * asking it when the inner loop is never reached changes nothing. The loop around must be one stretch of code that
+ * begins with its header, and the header with a label (so that what enters it can be told from what jumps back).
+ */
+def loop_around(code: ir_function, graph: flow_graph, forest: loop_forest, l: long, asked: number_list, loaded_at: number_list) : long {
+    header : long = forest.headers.at(l);
+    best : long = 0 - 1;
+    for(m : long = 0; m < forest.count; m++) {
+        if(m == l || forest.has(m, header) == 0) { continue; }
+        if(best >= 0 && forest.size(m) <= forest.size(best)) { continue; }
+        around_header : long = forest.headers.at(m);
+        first : long = forest.first_block(m);
+        last : long = forest.last_block(m);
+        if(first != around_header || last - first + 1 != forest.size(m) || around_header == header) { continue; }
+        if(graph.starts[around_header] >= graph.starts[header]) { continue; }
+        if(code.instructions.at(graph.starts[around_header]).kind != IR_LABEL) { continue; }
+        fits : long = 1;
+        for(i : long = graph.starts[first]; i < graph.ends[last] && fits == 1; i++) {
+            made := code.instructions.at(i);
+            target : long = slot_written(made);
+            changes : long = memory_written_by(made);
+            for(k : long = 0; k < asked.count && fits == 1; k++) {
+                array : long = code.instructions.at(asked.at(k)).first;
+                taken : long = 0;
+                for(n : long = 0; n < loaded_at.count; n++) {
+                    load := code.instructions.at(loaded_at.at(n));
+                    if(load.target != array) { continue; }
+                    taken = 1;
+                    if(target == load.first || write_ends_read(changes, made, READS_A_FIELD, load) == 1) { fits = 0; }
+                }
+                if(taken == 0 && target == array) { fits = 0; }
+            }
+        }
+        if(fits == 1) { best = m; }
+    }
+    return best;
+}
+
+/** the slot that holds the smallest of these lengths (one: that one; more: worked out by `far`, in a new slot) */
+def shortest_of(code: ir_function, far: list<ir_instruction>, lengths: number_list) : long {
+    if(lengths.count == 1) { return lengths.at(0); }
+    shortest : long = new_int_slot(code);
+    far.add(copy_instruction(shortest, lengths.at(0)));
+    for(k : long = 1; k < lengths.count; k++) {
+        longer := new ir_instruction(IR_INT_COMPARE);
+        longer.target = new_int_slot(code) as int;
+        longer.first = lengths.at(k) as int;
+        longer.second = shortest as int;
+        longer.number = CMP_GE;
+        far.add(longer);
+        skip := new ir_instruction(IR_LABEL);
+        skip.number = code.label_count;
+        code.label_count = code.label_count + 1;
+        far.add(jump_if(longer.target, skip.number));
+        far.add(copy_instruction(shortest, lengths.at(k)));
+        far.add(skip);
+    }
+    return shortest;
+}
+
+/** what find_array_reuse found (every array is a place in the guard's list of arrays; every instruction its place in the loop) */
+const READ_ONCE : long = 0 - 2;
+const MOST_ARRAYS_APART : long = 24;
+
+class array_reuse {
+    from : long[];                  // per instruction: -1 as it is; READ_ONCE: the read is made in front of the loop; else the earlier read of the block it repeats
+    read_again : long[];            // per instruction: 1 when a later read repeats it (its value is kept)
+    apart_read : number_list;       // the pairs of arrays the guard has to find different: the one read ...
+    apart_written : number_list;    // ... and the one written
+
+    array_reuse(size: long) {
+        from = new long[size + 1];
+        read_again = new long[size + 1];
+        for(i : long = 0; i < size; i++) { from[i] = 0 - 1; }
+        apart_read = new number_list();
+        apart_written = new number_list();
+    }
+
+    /** a read of array `read` is kept across the loop's writes: every other array the loop writes must be a different one */
+    def keep(read: long, wrote: long[], arrays: long) {
+        for(w : long = 0; w < arrays; w++) {
+            if(wrote[w] == 0 || w == read) { continue; }
+            known : long = 0;
+            for(p : long = 0; p < apart_read.count; p++) {
+                if(apart_read.at(p) == read && apart_written.at(p) == w) { known = 1; }
+            }
+            if(known == 0) { apart_read.add(read); apart_written.add(w); }
+        }
+    }
+}
+
+/**
+ * ARRAYS APART: the element reads the fast loop need not make again, when the guard finds that the arrays are different objects.
+ *
+ * A write of an element may change any element of ITS array and of no other. Which slots hold the same array is not known
+ * while compiling - two fields, two parameters, two locals may all name one array - so the passes that keep a value that
+ * was read (common-subexpressions, loop-invariants) let every `set_element` end every element read. The guard can ask:
+ *
+ *      vx[i] -= dx * mass[j] * mag;                the three reads of mass[j] are one read, and x[i] is read once in
+ *      vy[i] -= dy * mass[j] * mag;                front of the loop - when `mass` and `x` are not the arrays written
+ *      vz[i] -= dz * mass[j] * mag;                (vx, vy, vz): `same_object mass, vx` ... in the guard, each to the slow loop
+ *
+ * Two things are looked for, among the elements the guard answers for (proved, or at a fixed position):
+ *   - a read at a FIXED position of an array the loop does not write: READ_ONCE, made between the guard and the fast loop
+ *     (the guard has said it is inside the array, so it cannot raise, and nothing in the loop changes it);
+ *   - a read that REPEATS an earlier one of its block - the same array slot, position slot and kind of element - with no
+ *     write of that array, of the position's slot or of the array's slot in between: a copy of the earlier value.
+ * Each needs the array it reads to be different from every OTHER array the loop writes; those pairs are what is returned
+ * for the guard. Null (nothing is done) when the loop holds a write the guard does not answer for - an element of an
+ * array it has not looked at, a call that may change anything, a lock - when nothing was found, or when more than
+ * MOST_ARRAYS_APART pairs would have to be tested.
+ *
+ * The arrays being the same is not an error: the guard then takes the slow loop, which is the loop as written. (So a
+ * loop that is given one array twice, and that reads an element twice across a write, loses its fast loop - the price.)
+ */
+def find_array_reuse(code: ir_function, graph: flow_graph, first: long, last: long, header: long, arrays: number_list,
+                     member: long[], at_fixed: long[]) : array_reuse? {
+    start : long = graph.starts[first];
+    size : long = graph.ends[last] - start;
+    wrote := new long[arrays.count + 1];
+    for(i : long = 0; i < size; i++) {
+        made := code.instructions.at(start + i);
+        changes : long = memory_written_by(made);
+        if(changes == WRITES_ANYTHING) { return null; }
+        if(changes == WRITES_ELEMENTS) {
+            if(member[i] < 0) { return null; }
+            wrote[member[i]] = 1;
+        }
+    }
+    found := new array_reuse(size);
+    any : long = 0;
+    for(i : long = 0; i < size; i++) {
+        made := code.instructions.at(start + i);
+        if(made.kind == IR_GET_ELEMENT && member[i] >= 0 && at_fixed[i] == 1 && wrote[member[i]] == 0 && made.target >= 0) {
+            found.from[i] = READ_ONCE;
+            found.keep(member[i], wrote, arrays.count);
+            any = 1;
+        }
+    }
+    known := new number_list();             // the reads of the block whose value is still that of the element (places in the loop)
+    for(b : long = first; b <= last; b++) {
+        if(b == header) { continue; }
+        known.count = 0;
+        for(at : long = graph.starts[b]; at < graph.ends[b]; at++) {
+            i : long = at - start;
+            made := code.instructions.at(at);
+            if(made.kind == IR_GET_ELEMENT && member[i] >= 0 && found.from[i] == 0 - 1 && made.target >= 0) {
+                earlier : long = 0 - 1;
+                for(k : long = 0; k < known.count && earlier < 0; k++) {
+                    if(same_element(code, code.instructions.at(start + known.at(k)), made)) { earlier = known.at(k); }
+                }
+                if(earlier >= 0) {
+                    found.from[i] = earlier;
+                    found.read_again[earlier] = 1;
+                    found.keep(member[i], wrote, arrays.count);
+                    any = 1;
+                } else {
+                    known.add(i);
+                }
+            } else if(made.kind == IR_SET_ELEMENT && member[i] >= 0) {
+                // (a write of this array ends what was read of it; of another array nothing: the guard's question)
+                kept : long = 0;
+                for(k : long = 0; k < known.count; k++) {
+                    if(member[known.at(k)] != member[i]) { known.replace(kept, known.at(k)); kept++; }
+                }
+                known.count = kept;
+            }
+            target : long = slot_written(made);
+            if(target >= 0) {
+                kept : long = 0;
+                for(k : long = 0; k < known.count; k++) {
+                    read := code.instructions.at(start + known.at(k));
+                    if(read.first != target && read.second != target) { known.replace(kept, known.at(k)); kept++; }
+                }
+                known.count = kept;
+            }
+        }
+    }
+    if(any == 0 || found.apart_read.count > MOST_ARRAYS_APART) { return null; }
+    return found;
+}
+
+/** two element reads of the same element: the same array slot and position slot, the same kind of element into the same kind of slot */
+def same_element(code: ir_function, a: ir_instruction, b: ir_instruction) : bool {
+    return a.first == b.first && a.second == b.second && a.number == b.number && a.detail == b.detail
+           && code.slot_kinds.at(a.target) == code.slot_kinds.at(b.target);
+}
+
+/** the place of `value` in the list, -1: not in it */
+def place_in(list: number_list, value: long) : long {
+    for(k : long = 0; k < list.count; k++) {
+        if(list.at(k) == value) { return k; }
+    }
+    return 0 - 1;
+}
+
+/** a new slot of this kind */
+def new_slot(code: ir_function, kind: long) : long {
+    made : long = code.slot_kinds.count;
+    code.slot_kinds.add(kind);
+    return made;
+}
+
+/** `target = from` */
+def copy_instruction(target: long, from: long) : ir_instruction {
+    made := new ir_instruction(IR_COPY);
+    made.target = target as int;
+    made.first = from as int;
+    return made;
 }
 
 /** the number `slot` holds when the instruction `at` reads it, if the last write before it in these instructions (`from` .. `at` - 1) is a constant: else this */

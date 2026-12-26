@@ -18,7 +18,10 @@ set "VER=%SHARP_VERSION%"
 if "%VER%"=="" if exist "%ROOT%\current" set /p VER=<"%ROOT%\current"
 if "%VER%"=="" goto noversion
 set "VDIR=%ROOT%\versions\%VER%"
-if not exist "%VDIR%\sharp.exe" goto notinstalled
+rem the VM of that version: sharp-vm.exe (a version from before the VM had two programs: sharp.exe)
+set "VM=%VDIR%\sharp-vm.exe"
+if not exist "%VM%" set "VM=%VDIR%\sharp.exe"
+if not exist "%VM%" goto notinstalled
 set "HONE="
 for %%F in ("%VDIR%\hone\hone-v*") do set "HONE=%%~fF"
 if "%HONE%"=="" goto nohone
@@ -31,7 +34,7 @@ if "%MEM%"=="" set "MEM=512mb"
 set "SHARP_ROOT=%ROOT%"
 set "HONE_HOME=%VDIR%"
 set "SHARP_TOOL_MEMORY=%MEM%"
-"%VDIR%\sharp.exe" -mem %MEM% "%HONE%" %*
+"%VM%" -mem %MEM% "%HONE%" %*
 exit /b %ERRORLEVEL%
 
 rem :option <variable> <key regex>: the last `key = value` line of <root>\options (a comment after the value is ignored)

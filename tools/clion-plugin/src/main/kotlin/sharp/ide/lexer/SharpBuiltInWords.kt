@@ -38,6 +38,9 @@ import com.intellij.psi.tree.IElementType
  *   extern           `extern "sdl" { ... }` - a word only in front of a library's
  *                    name (a text), exactly as the compiler reads it.
  *
+ *   scope blocks     `with(value) as name { }` and `apply(value) { }`: words only
+ *                    in those shapes (scopeWords, below).
+ *
  * So the colour says "this is the framework speaking" without taking any name
  * away from the programmer. The lexer asks `kindAt` for every word that is not
  * a keyword.
@@ -64,8 +67,51 @@ object SharpBuiltInWords {
     /** the set-up of a group: declarations in front of a `{` */
     val hookWords: Set<String> = setOf("before_all", "before_each", "after_each", "after_all")
 
+    /**
+     * The two scope blocks (compiler/frontend/syntax/parser/parse_expressions.sharp, scope_block_follows):
+     *
+     *      with(find_car("ABCD")) as car { car.wheels = 8; } else { ... }
+     *      apply(new car()) { wheels = 4; }
+     *
+     * Neither word is reserved - `statement.with(7)` and a function named `apply` are ordinary - so each
+     * counts only in its shape: `with ( ... ) as`, and `apply ( ... ) {`.
+     */
+    val scopeWords: Set<String> = setOf("with", "apply")
+
     /** every word of the groups (for tests, and for the colour settings page) */
-    val all: Set<String> get() = builtInCalls + testingWords + cTypes + declarationWords + hookWords + setOf("pointer", "extern", "c_bytes")
+    val all: Set<String> get() = builtInCalls + testingWords + cTypes + declarationWords + hookWords + scopeWords + setOf("pointer", "extern", "c_bytes")
+
+    /** how far the `)` of a scope block is looked for: a value longer than this is not written in one piece */
+    private const val SCOPE_VALUE_MOST = 4000
+
+    /** `with ( ... ) as` and `apply ( ... ) {`: the word of a scope block where it is one; else null */
+    private fun scopeWordAt(word: String, buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): IElementType? {
+        var before = start - 1
+        while (before >= 0 && (buffer[before] == ' ' || buffer[before] == '\t')) before--
+        // a member (`statement.with(7)`), or the word being declared (`def apply(...)`): a plain name
+        if (before >= 0 && buffer[before] == '.') return null
+        if (before >= 2 && buffer.subSequence(before - 2, before + 1).toString() == "def" &&
+            (before - 3 < 0 || !isNameChar(buffer[before - 3]))
+        ) return null
+
+        var at = skipSpaceAndComments(buffer, end, bufferEnd)
+        if (at >= bufferEnd || buffer[at] != '(') return null
+        // the `)` that closes the `(`
+        val stop = minOf(bufferEnd, at + SCOPE_VALUE_MOST)
+        var depth = 0
+        while (at < stop) {
+            val c = buffer[at]
+            if (c == '(') depth++
+            if (c == ')' && --depth == 0) break
+            at++
+        }
+        if (at >= stop) return null
+        at = skipSpaceAndComments(buffer, at + 1, bufferEnd)
+        if (word == "apply") return if (at < bufferEnd && buffer[at] == '{') SharpTokenKinds.CONTEXT_KEYWORD else null
+        val asFollows = at + 1 < bufferEnd && buffer[at] == 'a' && buffer[at + 1] == 's' &&
+            (at + 2 >= bufferEnd || !isNameChar(buffer[at + 2]))
+        return if (asFollows) SharpTokenKinds.CONTEXT_KEYWORD else null
+    }
 
     /** `tests "x"`, `test "x"`, `before_each {`: the word of a test declaration where it is one; else null */
     private fun declarationWordAt(word: String, buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): IElementType? {
@@ -214,6 +260,7 @@ object SharpBuiltInWords {
         annotationWordAt(word, buffer, start, end, bufferEnd)?.let { return it }
         cWordAt(word, buffer, start, end, bufferEnd)?.let { return it }
         if (word in declarationWords || word in hookWords) return declarationWordAt(word, buffer, start, end, bufferEnd)
+        if (word in scopeWords) return scopeWordAt(word, buffer, start, end, bufferEnd)
         val isCall = word in builtInCalls
         if (!isCall && word !in testingWords) return null
 

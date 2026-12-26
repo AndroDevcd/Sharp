@@ -34,9 +34,17 @@ import (
 * `list<bool>` keep the numbers themselves, and what gives "an element or
 * null" (first_or_null, find ...) gives a number that may be null (`long?`).
 *
+* `foreach` WALKS THE LIST ITSELF, by position (the list is `indexed`): no copy
+* of the elements is made first. The number of elements is read once, when the
+* loop starts, so the loop must not change how many there are: an element
+* added in the loop is not visited, and after a removal the loop runs past the
+* end (out_of_bounds_exception). To change the list while walking it, walk a
+* copy: `foreach(name in names.to_array())`. Putting another element at a
+* position (`names[i] = ...`) is fine.
+*
 * Not thread safe: see synced_list for a list that several threads may use.
 */
-class list<T> : loopable<T> {
+class list<T> : loopable<T>, indexed<T> {
     /** number of elements in use; data[0 .. n_elements - 1] are the elements */
     private n_elements : long;
     /** the storage; usually longer than n_elements so that add() has room */
@@ -76,7 +84,8 @@ class list<T> : loopable<T> {
 
     /**
      * A copy of the elements as an array, or null when the list is empty.
-     * This is what `foreach(x in my_list)` uses. O(n).
+     * What the functions every collection has (filter, map ...) work on;
+     * `foreach(x in my_list)` does not use it (it reads by position). O(n).
      */
     override def get_elements() : T[]? {
         if(n_elements == 0) return null;
@@ -88,7 +97,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def operator[](index: long): T {
+    override def operator[](index: long): T {
         if(index >= n_elements || index < 0)
             fail_out_of_bounds(index);
         return data[index];
@@ -230,7 +239,7 @@ class list<T> : loopable<T> {
     }
 
     /** Number of elements (a plain number). O(1). */
-    def size() : long {
+    override def size() : long {
        return n_elements;
     }
 

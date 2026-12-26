@@ -12,6 +12,7 @@
 #include "heap.h"
 #include "object_heap.h"
 #include "garbage_collector.h"
+#include "tracing_collector.h"
 #include "../types/sharp_class.h"
 #include "../virtual_machine.h"
 #include "../error/vm_exception.h"
@@ -192,6 +193,13 @@ enum page_place : uint8_t {
 // 64, and giving it back only to have the next such array fault its memory in afresh made each
 // one cost ten times as much.
 #define SPARE_EMPTY_BYTES (sizeof(void*) == 8 ? (size_t) 16 * 1024 * 1024 : (size_t) 8 * 1024 * 1024)
+// ... and never less than the young memory (sharp -youngmem): that much is made again before the next
+// collection, so pages given back beyond 16 MB were asked for again at once and their memory faulted in
+// afresh - with 128 MB of young memory small objects cost twice as much to make as with 8.
+static size_t spare_empty_bytes() {
+    const size_t young = (size_t) tgc_young_budget();
+    return young > SPARE_EMPTY_BYTES ? young : SPARE_EMPTY_BYTES;
+}
 // the regions of large objects that died, kept for the next ones; the rest go back. A list that
 // doubles its array up to a million numbers leaves 9 MB, 4.5 MB, ... behind each time, and the
 // arrays a list held when a minor collection ran die old, so a full collection frees several
@@ -1117,10 +1125,11 @@ void heap_collection_ends() {
     // headers go with the memory.
     size_t held = 0;
     for(heap_page *page : heap.empty) held += page->touched;
-    if(held > SPARE_EMPTY_BYTES) {
+    const size_t spare = spare_empty_bytes();
+    if(held > spare) {
         std::sort(heap.empty.begin(), heap.empty.end(), [](heap_page *a, heap_page *b) { return a->touched < b->touched; });
         std::lock_guard<std::mutex> guard(heap.laterMut);
-        while(held > SPARE_EMPTY_BYTES) {
+        while(held > spare) {
             heap_page *page = heap.empty.back();
             heap.empty.pop_back();
             held -= page->touched;

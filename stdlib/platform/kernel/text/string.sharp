@@ -10,6 +10,7 @@ mutate string {
      * the VM (runtime interrupts/text_bytes.cpp): the one way a string is
      * made from an array. Null is a text of no characters.
      */
+    @reads_only
     private static def text_of(text: char[]?, from: long, to: long) : string {
         made : string? = null;
         characters : char[]? = text;
@@ -30,6 +31,7 @@ mutate string {
      * INTERNAL. A new string of two texts, one after the other: made once,
      * each text copied once (runtime interrupts/text_bytes.cpp).
      */
+    @reads_only
     private static def joined(first: char[]?, second: char[]?) : string {
         made : string? = null;
         left : char[]? = first;
@@ -44,6 +46,7 @@ mutate string {
         return made!!;
     }
 
+    @reads_only
     def to_lower() : string {
         // the VM makes the copy (runtime interrupts/text_bytes.cpp)
         text : char[]? = data;
@@ -63,6 +66,7 @@ mutate string {
     // different length, up to eight characters, or two known hashes that differ end the matter without a
     // call; the rest is compared in blocks (runtime interrupts/text_bytes.cpp). A text of no characters and
     // null are the same.
+    @reads_only
     def operator==(str : char[]?) : bool {
         left : char[]? = data;
         right : char[]? = str;
@@ -74,6 +78,7 @@ mutate string {
         return same != 0;
     }
 
+    @reads_only
     def operator==(str : string?) : bool {
         left : char[]? = data;
         right : char[]? = str?.data;
@@ -85,6 +90,7 @@ mutate string {
         return same != 0;
     }
 
+    @reads_only
     def find(str: string) : bool {
         // the VM searches (runtime interrupts/text_bytes.cpp)
         text : char[]? = data;
@@ -102,6 +108,7 @@ mutate string {
     }
 
     /** this text followed by the digits of a whole number (`is_unsigned`: its 64 bits are a `ulong`) */
+    @reads_only
     private def with_whole(num: long, is_unsigned: long) : string {
         left : char[]? = data;
         made : string? = null;
@@ -119,6 +126,7 @@ mutate string {
     }
 
     /** this text followed by a decimal, written with the fewest digits that read back the same */
+    @reads_only
     private def with_decimal(num: double) : string {
         left : char[]? = data;
         made : string? = null;

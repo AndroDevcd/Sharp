@@ -145,6 +145,7 @@ void X64Generator::emit_entry() {
     a.sub(x86::rsp, FRAME_SIZE);
     a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));        // [LAZY-STATE] C++ is the caller: the fiber is right
     a.mov(machine_frame_slot(FRAME_INDEX), rax);
+    a.mov(x86::dword_ptr(x86::rsp, FRAME_RECORDED), 1);            // [LAZY-RECORD] ... and so is the record of our caller
     a.jmp(resumeCheck);
 
     // ---------------------------------------------------------------- the direct door, for the C++ door above
@@ -152,6 +153,7 @@ void X64Generator::emit_entry() {
     a.sub(x86::rsp, FRAME_SIZE);
     a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));
     a.mov(machine_frame_slot(FRAME_INDEX), rax);
+    a.mov(x86::dword_ptr(x86::rsp, FRAME_RECORDED), 1);            // [LAZY-RECORD] C++ called: prepare_method wrote the record
     load_slot_homes();                  // every home: pc 0 can be the top of a loop the interpreter hands over
     a.jmp(labels[0]);
 
@@ -159,7 +161,9 @@ void X64Generator::emit_entry() {
     // (must stay last: the first instruction of the function follows)
     a.bind(directEntry);
     a.sub(x86::rsp, FRAME_SIZE);
-    a.mov(machine_frame_slot(FRAME_INDEX), rcx);        // [LAZY-STATE] the caller says how deep this call is
+    a.mov(machine_frame_slot(FRAME_INDEX), rcx);        // [LAZY-STATE] the caller says how deep this call is - and with its
+                                                        // high half: 1 when the caller wrote the record of this call, 0 when
+                                                        // it is still to be written ([LAZY-RECORD], direct_call)
     from_agreed_registers();            // [SIX-HOMES] the caller's ebx and cmt, before rsi and rdi become our numbers
     load_parameter_homes();             // (a direct call arrives with the caller's slots in these registers)
 }

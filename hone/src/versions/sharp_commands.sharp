@@ -240,7 +240,11 @@ class sharp_commands {
             file_utils.ensure_directory(new file(target).parent_path()!!);
             new file(target).write_bytes(item.data());
             written++;
-            if(!platform_executable_not_needed() && ((!destination.contains("/") && (destination == "sharp" || destination == "sdb")) || destination.starts_with("starters/"))) {
+            // the programs of a version: the VM (sharp-vm), the debug VM `sharp --debug` runs (sharp-vm-debug) and the debugger - and
+            // `sharp`, the VM of a release from before it had two programs
+            is_program : bool = !destination.contains("/")
+                                && (destination == "sharp-vm" || destination == "sharp-vm-debug" || destination == "sharp" || destination == "sdb");
+            if(!platform_executable_not_needed() && (is_program || destination.starts_with("starters/"))) {
                 new file(target).set_executable(true);
             }
         }

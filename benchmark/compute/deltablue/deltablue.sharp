@@ -1,0 +1,479 @@
+mod main;
+
+import ( std.io )
+
+// deltablue (Are We Fast Yet): the DeltaBlue incremental one-way constraint solver (Freeman-Benson, Maloney).
+// A run is the chain test (a chain of SIZE equal variables, edited at one end) and the projection test
+// (SIZE scaled and shifted variables, edited from both sides and through the scale and the offset); RUNS runs a round.
+// The result is the sum of the values the last run read back from the variables it checks, times the number of runs.
+
+SIZE : long = 100;
+RUNS : long = 3000;
+
+NONE : long = 0;
+FORWARD : long = 1;
+BACKWARD : long = 2;
+
+// ------------------------------------------------------------ strengths
+class strength {
+    static REQUIRED : strength = new strength(0);
+    static STRONG_PREFERRED : strength = new strength(1);
+    static PREFERRED : strength = new strength(2);
+    static STRONG_DEFAULT : strength = new strength(3);
+    static NORMAL : strength = new strength(4);
+    static WEAK_DEFAULT : strength = new strength(5);
+    static WEAKEST : strength = new strength(6);
+
+    value : long = 0;
+
+    strength(value: long) { self->value = value; }
+
+    def stronger(other: strength) : bool { return value < other.value; }
+    def weaker(other: strength) : bool { return value > other.value; }
+    def weakest(other: strength) : strength { return other.weaker(self) ? other : self; }
+
+    def next_weaker() : strength {
+        if(value == 0) { return STRONG_PREFERRED; }
+        if(value == 1) { return PREFERRED; }
+        if(value == 2) { return STRONG_DEFAULT; }
+        if(value == 3) { return NORMAL; }
+        if(value == 4) { return WEAK_DEFAULT; }
+        return WEAKEST;
+    }
+}
+
+// ------------------------------------------------------------ variables
+class variable {
+    value : long = 0;
+    constraints : list<constraint> = new list<constraint>();
+    determined_by : constraint? = null;
+    mark : long = 0;
+    walk_strength : strength = strength.WEAKEST;
+    stay : bool = true;
+
+    variable(value: long) { self->value = value; }
+
+    def add_constraint(c: constraint) { constraints.add(c); }
+
+    def remove_constraint(c: constraint) {
+        constraints.remove(c);
+        if(determined_by == c) { determined_by = null; }
+    }
+}
+
+// ------------------------------------------------------------ constraints
+class constraint {
+    strength : strength;
+
+    constraint(strength: strength) { self->strength = strength; }
+
+    def is_input() : bool;
+    def is_satisfied() : bool;
+    def add_to_graph();
+    def remove_from_graph();
+    def choose_method(mark: long);
+    def mark_inputs(mark: long);
+    def inputs_known(mark: long) : bool;
+    def output() : variable;
+    def mark_unsatisfied();
+    def recalculate();
+    def execute();
+
+    def add_constraint(planner: planner) {
+        add_to_graph();
+        planner.incremental_add(self);
+    }
+
+    def destroy_constraint(planner: planner) {
+        if(is_satisfied()) { planner.incremental_remove(self); }
+        else { remove_from_graph(); }
+    }
+
+    // Tries to satisfy this constraint; gives the constraint it overrode, or null.
+    def satisfy(mark: long, planner: planner) : constraint? {
+        choose_method(mark);
+        if(!is_satisfied()) {
+            if(strength == strength.REQUIRED) { planner.failures++; }
+            return null;
+        }
+        mark_inputs(mark);
+        out := output();
+        overridden : constraint? = out.determined_by;
+        if(overridden != null) { overridden!!.mark_unsatisfied(); }
+        out.determined_by = self;
+        if(!planner.add_propagate(self, mark)) { planner.failures++; }
+        out.mark = mark;
+        return overridden;
+    }
+}
+
+class unary_constraint base constraint {
+    my_output : variable;
+    satisfied : bool = false;
+
+    unary_constraint(v: variable, strength: strength) -> base(strength) {
+        my_output = v;
+    }
+
+    override def is_input() : bool { return false; }
+    override def is_satisfied() : bool { return satisfied; }
+
+    override def add_to_graph() {
+        my_output.add_constraint(self);
+        satisfied = false;
+    }
+
+    override def remove_from_graph() {
+        my_output.remove_constraint(self);
+        satisfied = false;
+    }
+
+    override def choose_method(mark: long) {
+        satisfied = my_output.mark != mark && strength.stronger(my_output.walk_strength);
+    }
+
+    override def mark_inputs(mark: long) { }
+    override def inputs_known(mark: long) : bool { return true; }
+    override def output() : variable { return my_output; }
+    override def mark_unsatisfied() { satisfied = false; }
+    def execute();                    // still open: the classes below give it (a class must name every open function of its base)
+
+    override def recalculate() {
+        my_output.walk_strength = strength;
+        my_output.stay = !is_input();
+        if(my_output.stay) { execute(); }
+    }
+}
+
+class stay_constraint base unary_constraint {
+    stay_constraint(v: variable, strength: strength, planner: planner) -> base(v, strength) {
+        add_constraint(planner);
+    }
+
+    override def execute() { }
+}
+
+class edit_constraint base unary_constraint {
+    edit_constraint(v: variable, strength: strength, planner: planner) -> base(v, strength) {
+        add_constraint(planner);
+    }
+
+    override def is_input() : bool { return true; }
+    override def execute() { }
+}
+
+class binary_constraint base constraint {
+    v1 : variable;
+    v2 : variable;
+    direction : long = NONE;
+
+    binary_constraint(v1: variable, v2: variable, strength: strength) -> base(strength) {
+        self->v1 = v1;
+        self->v2 = v2;
+    }
+
+    override def is_input() : bool { return false; }
+    override def is_satisfied() : bool { return direction != NONE; }
+
+    override def add_to_graph() {
+        v1.add_constraint(self);
+        v2.add_constraint(self);
+        direction = NONE;
+    }
+
+    override def remove_from_graph() {
+        v1.remove_constraint(self);
+        v2.remove_constraint(self);
+        direction = NONE;
+    }
+
+    override def choose_method(mark: long) {
+        if(v1.mark == mark) {
+            direction = (v2.mark != mark && strength.stronger(v2.walk_strength)) ? FORWARD : NONE;
+            return;
+        }
+        if(v2.mark == mark) {
+            direction = (v1.mark != mark && strength.stronger(v1.walk_strength)) ? BACKWARD : NONE;
+            return;
+        }
+        if(v1.walk_strength.weaker(v2.walk_strength)) {
+            direction = strength.stronger(v1.walk_strength) ? BACKWARD : NONE;
+        } else {
+            direction = strength.stronger(v2.walk_strength) ? FORWARD : NONE;
+        }
+    }
+
+    override def mark_inputs(mark: long) { input().mark = mark; }
+
+    override def inputs_known(mark: long) : bool {
+        from := input();
+        return from.mark == mark || from.stay || from.determined_by == null;
+    }
+
+    def input() : variable { return direction == FORWARD ? v1 : v2; }
+    override def output() : variable { return direction == FORWARD ? v2 : v1; }
+    override def mark_unsatisfied() { direction = NONE; }
+    def execute();                    // still open: the classes below give it (a class must name every open function of its base)
+
+    override def recalculate() {
+        from := input();
+        out := output();
+        out.walk_strength = strength.weakest(from.walk_strength);
+        out.stay = from.stay;
+        if(out.stay) { execute(); }
+    }
+}
+
+class equality_constraint base binary_constraint {
+    equality_constraint(v1: variable, v2: variable, strength: strength, planner: planner) -> base(v1, v2, strength) {
+        add_constraint(planner);
+    }
+
+    override def execute() { output().value = input().value; }
+}
+
+class scale_constraint base binary_constraint {
+    scale : variable;
+    offset : variable;
+
+    scale_constraint(src: variable, scale: variable, offset: variable, dest: variable, strength: strength,
+                     planner: planner) -> base(src, dest, strength) {
+        self->scale = scale;
+        self->offset = offset;
+        add_constraint(planner);
+    }
+
+    override def add_to_graph() {
+        base->add_to_graph();
+        scale.add_constraint(self);
+        offset.add_constraint(self);
+    }
+
+    override def remove_from_graph() {
+        base->remove_from_graph();
+        scale.remove_constraint(self);
+        offset.remove_constraint(self);
+    }
+
+    override def mark_inputs(mark: long) {
+        base->mark_inputs(mark);
+        scale.mark = mark;
+        offset.mark = mark;
+    }
+
+    override def execute() {
+        if(direction == FORWARD) { v2.value = v1.value * scale.value + offset.value; }
+        else { v1.value = (v2.value - offset.value) / scale.value; }
+    }
+
+    override def recalculate() {
+        from := input();
+        out := output();
+        out.walk_strength = strength.weakest(from.walk_strength);
+        out.stay = from.stay && scale.stay && offset.stay;
+        if(out.stay) { execute(); }
+    }
+}
+
+// ------------------------------------------------------------ plans and the planner
+class plan {
+    constraints : list<constraint> = new list<constraint>();
+
+    def add_constraint(c: constraint) { constraints.add(c); }
+
+    def execute() {
+        for(i : long = 0; i < constraints.size(); i++) { constraints[i].execute(); }
+    }
+}
+
+class planner {
+    current_mark : long = 0;
+    failures : long = 0;
+
+    def new_mark() : long {
+        current_mark++;
+        return current_mark;
+    }
+
+    def incremental_add(c: constraint) {
+        mark : long = new_mark();
+        overridden : constraint? = c.satisfy(mark, self);
+        while(overridden != null) { overridden = overridden!!.satisfy(mark, self); }
+    }
+
+    def incremental_remove(c: constraint) {
+        out := c.output();
+        c.mark_unsatisfied();
+        c.remove_from_graph();
+        unsatisfied := remove_propagate_from(out);
+        strength : strength = strength.REQUIRED;
+        do {
+            for(i : long = 0; i < unsatisfied.size(); i++) {
+                u := unsatisfied[i];
+                if(u.strength == strength) { incremental_add(u); }
+            }
+            strength = strength.next_weaker();
+        } while(strength != strength.WEAKEST);
+    }
+
+    def extract_plan_from_constraints(constraints: list<constraint>) : plan {
+        sources := new list<constraint>();
+        for(i : long = 0; i < constraints.size(); i++) {
+            c := constraints[i];
+            if(c.is_input() && c.is_satisfied()) { sources.add(c); }
+        }
+        return make_plan(sources);
+    }
+
+    def make_plan(sources: list<constraint>) : plan {
+        mark : long = new_mark();
+        plan := new plan();
+        todo := sources;
+        while(todo.size() > 0) {
+            c := todo.pop_first();
+            if(c.output().mark != mark && c.inputs_known(mark)) {
+                plan.add_constraint(c);
+                c.output().mark = mark;
+                add_constraints_consuming_to(c.output(), todo);
+            }
+        }
+        return plan;
+    }
+
+    def add_propagate(c: constraint, mark: long) : bool {
+        todo := new list<constraint>();
+        todo.add(c);
+        while(todo.size() > 0) {
+            d := todo.pop_first();
+            if(d.output().mark == mark) {
+                incremental_remove(c);
+                return false;
+            }
+            d.recalculate();
+            add_constraints_consuming_to(d.output(), todo);
+        }
+        return true;
+    }
+
+    def remove_propagate_from(out: variable) : list<constraint> {
+        out.determined_by = null;
+        out.walk_strength = strength.WEAKEST;
+        out.stay = true;
+        unsatisfied := new list<constraint>();
+        todo := new list<variable>();
+        todo.add(out);
+        while(todo.size() > 0) {
+            v := todo.pop_first();
+            for(i : long = 0; i < v.constraints.size(); i++) {
+                c := v.constraints[i];
+                if(!c.is_satisfied()) { unsatisfied.add(c); }
+            }
+            determining : constraint? = v.determined_by;
+            for(i : long = 0; i < v.constraints.size(); i++) {
+                next := v.constraints[i];
+                if(next != determining && next.is_satisfied()) {
+                    next.recalculate();
+                    todo.add(next.output());
+                }
+            }
+        }
+        return unsatisfied;
+    }
+
+    def add_constraints_consuming_to(v: variable, coll: list<constraint>) {
+        determining : constraint? = v.determined_by;
+        for(i : long = 0; i < v.constraints.size(); i++) {
+            c := v.constraints[i];
+            if(c != determining && c.is_satisfied()) { coll.add(c); }
+        }
+    }
+}
+
+// ------------------------------------------------------------ the two tests
+// A chain of n + 1 variables held equal by required constraints, a stay on the last and an edit on the first:
+// what is put into the first must arrive in the last.
+def chain_test(n: long) : long {
+    planner := new planner();
+    prev : variable? = null;
+    first : variable? = null;
+    last : variable? = null;
+    for(i : long = 0; i <= n; i++) {
+        v := new variable(0);
+        if(prev != null) { new equality_constraint(prev!!, v, strength.REQUIRED, planner); }
+        if(i == 0) { first = v; }
+        if(i == n) { last = v; }
+        prev = v;
+    }
+    new stay_constraint(last!!, strength.STRONG_DEFAULT, planner);
+    edit := new edit_constraint(first!!, strength.PREFERRED, planner);
+    edits := new list<constraint>();
+    edits.add(edit);
+    plan := planner.extract_plan_from_constraints(edits);
+    sum : long = 0;
+    for(i : long = 0; i < 100; i++) {
+        first!!.value = i;
+        plan.execute();
+        sum += last!!.value;
+    }
+    edit.destroy_constraint(planner);
+    return sum - planner.failures;
+}
+
+def change(v: variable, new_value: long, planner: planner) {
+    edit := new edit_constraint(v, strength.PREFERRED, planner);
+    edits := new list<constraint>();
+    edits.add(edit);
+    plan := planner.extract_plan_from_constraints(edits);
+    for(i : long = 0; i < 10; i++) {
+        v.value = new_value;
+        plan.execute();
+    }
+    edit.destroy_constraint(planner);
+}
+
+// n pairs with dst = src * scale + offset: a change of a src moves its dst, a change of a dst moves its src,
+// and a change of the scale or of the offset moves every dst.
+def projection_test(n: long) : long {
+    planner := new planner();
+    scale := new variable(10);
+    offset := new variable(1000);
+    src : variable? = null;
+    dst : variable? = null;
+    dests := new list<variable>();
+    for(i : long = 0; i < n; i++) {
+        src = new variable(i);
+        dst = new variable(i);
+        dests.add(dst!!);
+        new stay_constraint(src!!, strength.NORMAL, planner);
+        new scale_constraint(src!!, scale, offset, dst!!, strength.REQUIRED, planner);
+    }
+    sum : long = 0;
+    change(src!!, 17, planner);
+    sum += dst!!.value;
+    change(dst!!, 1050, planner);
+    sum += src!!.value;
+    change(scale, 5, planner);
+    for(i : long = 0; i < n - 1; i++) { sum += dests[i].value; }
+    change(offset, 2000, planner);
+    for(i : long = 0; i < n - 1; i++) { sum += dests[i].value; }
+    return sum - planner.failures;
+}
+
+def one_round() : long {
+    sum : long = 0;
+    for(n : long = 0; n < RUNS; n++) { sum = chain_test(SIZE) + projection_test(SIZE); }
+    return sum * RUNS;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

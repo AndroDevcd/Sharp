@@ -26,7 +26,10 @@ case "$VER" in
     *[!A-Za-z0-9._+-]*|.*) echo "sharpc: '$VER' is not a version of Sharp (SHARP_VERSION or the file 'current')" >&2; exit 1 ;;
 esac
 VDIR=$ROOT/versions/$VER
-if [ ! -x "$VDIR/sharp" ]; then
+# the VM of that version: sharp-vm (a version from before the VM had two programs: sharp)
+VM=$VDIR/sharp-vm
+[ -x "$VM" ] || VM=$VDIR/sharp
+if [ ! -x "$VM" ]; then
     echo "sharpc: version $VER is not installed (there is no $VDIR): run  hone sharp install $VER  or  hone sharp use <another version>" >&2
     exit 1
 fi
@@ -58,4 +61,4 @@ MEM=$(option_of 'sharpc\.memory')
 SHARP_ROOT=$ROOT
 SHARP_TOOL_MEMORY=$MEM
 export SHARP_ROOT SHARP_TOOL_MEMORY
-exec "$VDIR/sharp" -mem "$MEM" "$COMPILER" -installed-stdlib "$VDIR/lib" "$@"
+exec "$VM" -mem "$MEM" "$COMPILER" -installed-stdlib "$VDIR/lib" "$@"

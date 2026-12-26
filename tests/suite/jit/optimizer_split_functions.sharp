@@ -158,6 +158,78 @@ def message_of_pick(a: long[], i: long) : string {
     return "";
 }
 
+/**
+ * A stack whose `push` and `pop` each begin with a check that throws and then do more than a few instructions of work: the
+ * hot part of each is too large for every call, and is copied in only where the call stands in a loop - or in a function
+ * that calls itself, which counts as one (inline_calls.sharp).
+ */
+class checked_stack {
+    cells : long[];
+    count : long = 0;
+    pushed : long = 0;
+    largest : long = 0;
+
+    checked_stack(room: long) { cells = new long[room]; }
+
+    def push(value: long) {
+        if(count == sizeof(cells)) { throw new illegal_state_exception("the stack is full at " + value); }
+        if(count > 0 && cells[count - 1] < value) { throw new illegal_state_exception("" + value + " on top of a smaller one"); }
+        cells[count] = value;
+        count++;
+        pushed++;
+        if(value > largest) { largest = value; }
+    }
+
+    def pop() : long {
+        if(count == 0) { throw new illegal_state_exception("the stack is empty"); }
+        count--;
+        value : long = cells[count];
+        cells[count] = 0;
+        return value;
+    }
+}
+
+/** the towers of Hanoi: every call in it is a call in a function that calls itself */
+def move_disks(from: checked_stack, to: checked_stack, spare: checked_stack, disks: long) : long {
+    if(disks == 1) {
+        to.push(from.pop());
+        return 1;
+    }
+    moved : long = move_disks(from, spare, to, disks - 1);
+    to.push(from.pop());
+    return moved + 1 + move_disks(spare, to, from, disks - 1);
+}
+
+def tower_of(disks: long, room: long) : checked_stack {
+    tower := new checked_stack(room);
+    for(d : long = disks; d >= 1; d--) { tower.push(d); }
+    return tower;
+}
+
+/** what a loop of pushes into too little room throws: its message, and whether the trace names `push` and no rare part */
+def full_stack_report() : string {
+    stack := new checked_stack(3);
+    try {
+        for(v : long = 10; v >= 1; v--) { stack.push(v); }
+    } catch(e: illegal_state_exception) {
+        trace : string = e.stack_trace ?: "";
+        named : string = "push is not named";
+        if(trace.find("checked_stack.push()")) { named = "push is named"; }
+        if(trace.find("$$rare")) { named = named + ", and a rare part"; }
+        return e.get_message() + "|" + named + "|" + stack.count;
+    }
+    return "nothing thrown";
+}
+
+def message_of_moving(disks: long, room: long) : string {
+    try {
+        move_disks(tower_of(disks, disks), new checked_stack(room), new checked_stack(room), disks);
+    } catch(e: illegal_state_exception) {
+        return e.get_message();
+    }
+    return "nothing thrown";
+}
+
 tests "suite.jit.optimizer_split_functions" {
     test "a tape that grows on the rare way keeps its cells" {
         t := new tape();
@@ -218,6 +290,43 @@ tests "suite.jit.optimizer_split_functions" {
         d := new double_mover();
         expect("" + step_through(m, 70) + " " + step_through(m, 70) + " " + step_through(d, 70) + " " + m.step(5))
             .should_be("70 40 40 45");
+    }
+    test "checked calls in a loop do their work" {
+        stack := new checked_stack(50);
+        for(v : long = 50; v >= 1; v--) { stack.push(v); }
+        total : long = 0;
+        for(k : long = 0; k < 50; k++) { total = total + stack.pop(); }
+        expect("" + total + " " + stack.count + " " + stack.pushed + " " + stack.largest).should_be("1275 0 50 50");
+    }
+    test "a check in a loop still throws the function's own exception, from the function" {
+        expect(full_stack_report()).should_be("the stack is full at 7|push is named|3");
+    }
+    test "each check of a function in a loop has its own message" {
+        stack := new checked_stack(4);
+        said := new string_builder();
+        for(k : long = 0; k < 3; k++) {
+            try {
+                if(k == 0) { stack.pop(); }
+                if(k == 1) { stack.push(2); stack.push(5); }
+                if(k == 2) { stack.push(1); stack.push(1); stack.push(1); stack.push(1); }
+            } catch(e: illegal_state_exception) {
+                said.append(e.get_message()).append("|");
+            }
+        }
+        expect(said.build()).should_be("the stack is empty|5 on top of a smaller one|the stack is full at 1|");
+    }
+    test "checked calls in a function that calls itself" {
+        from := tower_of(10, 10);
+        to := new checked_stack(10);
+        spare := new checked_stack(10);
+        moved : long = move_disks(from, to, spare, 10);
+        order := new string_builder();
+        while(to.count > 0) { order.append("" + to.pop()).append(" "); }
+        expect("" + moved + " " + from.count + " " + spare.count + " " + to.pushed + " " + order.build())
+            .should_be("1023 0 0 346 1 2 3 4 5 6 7 8 9 10 ");
+    }
+    test "a check deep in a function that calls itself throws" {
+        expect(message_of_moving(6, 3)).should_be("the stack is full at 1");
     }
     test "reflection lists the functions the program wrote, and no rare part" {
         names := new string_builder();

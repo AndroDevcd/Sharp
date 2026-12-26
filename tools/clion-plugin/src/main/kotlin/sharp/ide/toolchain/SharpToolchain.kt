@@ -15,7 +15,8 @@
  * Since hone keeps the versions of Sharp side by side (`hone sharp install / use`), the folder is laid out so:
  *
  *     <home>/current                            one line: the version in use (0.8.0)
- *     <home>/versions/0.8.0/sharp(.exe)         that version's VM, and sdb(.exe) beside it
+ *     <home>/versions/0.8.0/sharp-vm(.exe)      that version's VM, and sdb(.exe) beside it (sharp(.exe) in a version from
+ *                                               before the VM had two programs; sharp-vm-debug is what `sharp --debug` runs)
  *     <home>/versions/0.8.0/compiler/           its compilers
  *     <home>/versions/0.8.0/lib/                its standard library
  *     <home>/bin/                               the starters (sharp, sharpc, hone), which read `current`
@@ -113,7 +114,9 @@ object SharpToolchains {
 
     /** The Sharp whose `compiler` and `lib` are in `folder` and whose VM and debugger are in `programs`, or null when it is not whole. */
     private fun inFolder(root: String, folder: String, programs: String): SharpToolchain? {
-        val vm = listOf("$programs/sharp.exe", "$programs/sharp").firstOrNull { Files.isRegularFile(Paths.get(it)) } ?: return null
+        // (sharp-vm: the VM of a version; sharp: the VM of a version from before it had two programs, and the old flat layout's)
+        val vm = listOf("$programs/sharp-vm.exe", "$programs/sharp-vm", "$programs/sharp.exe", "$programs/sharp")
+            .firstOrNull { Files.isRegularFile(Paths.get(it)) } ?: return null
         val library = "$folder/lib"
         if (!Files.isDirectory(Paths.get(library))) return null
         val compilers = Paths.get("$folder/compiler")

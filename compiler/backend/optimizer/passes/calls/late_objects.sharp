@@ -88,6 +88,7 @@ def make_objects_late(analyses: function_analyses, parameters: long) : long {
                 if(graph.block_of[at] != graph.block_of[i]) { elsewhere = 1; }
             }
             if(fits == 0 || ways_out == 0 || elsewhere == 0) { continue; }
+            if(!spares_an_object(code, graph, i, slot)) { continue; }
             make_late(code, i, slot, uses);
             analyses.changed();
             done++;
@@ -95,6 +96,57 @@ def make_objects_late(analyses: function_analyses, parameters: long) : long {
         }
     }
     return done;
+}
+
+/**
+ * Is there a way from the `new_object` at `made_at` on which the object in `slot` NEVER leaves - the
+ * function ends, or the slot is written again, before any way out? Only then does making it late spare
+ * an object.
+ *
+ * When the object leaves on every way it is made on every way, and making it late only makes it
+ * LATER: behind whatever the function does in between. That changes where the object lies in memory
+ * - objects are laid down in the order they are made - and that is not nothing:
+ *
+ *      def make_tree(depth) : node {
+ *          made := new node();                         // written first ...
+ *          if(depth > 0) { made.left = make_tree(depth - 1); made.right = make_tree(depth - 1); }
+ *          return made;                                // ... and the one way out, last
+ *      }
+ *
+ * made late, every node lay BEHIND its whole subtree instead of in front of it, and a walk of the
+ * tree (the node, then its left, then its right) went backwards through memory at every step where
+ * it had gone straight on: 4.4 times slower (the same change made by hand in C++: 4.7 times).
+ */
+def spares_an_object(code: ir_function, graph: flow_graph, made_at: long, slot: long) : long {
+    seen := new long[graph.blocks + 1];
+    waiting := new number_list();
+    block : long = graph.block_of[made_at];
+    start : long = made_at + 1;
+    more : long = 1;
+    while(more == 1) {
+        stopped : long = 0;                     // 1: this way ended in a way out
+        for(i : long = start; i < graph.ends[block] && stopped == 0; i++) {
+            made := code.instructions.at(i);
+            if(reads_slot(made, slot) && !is_through_object(made, slot)) { stopped = 1; }      // (a way out: the caller checked)
+            else if(slot_written(made) == slot) { return 1; }                                  // dropped: never left
+        }
+        if(stopped == 0) {
+            leads_on : long = 0;
+            for(k : long = 0; k < graph.successor_count(block); k++) {
+                next : long = graph.successor(block, k);
+                if(next >= 0) { leads_on = 1; }
+                if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
+            }
+            if(leads_on == 0) { return 1; }                                                     // the function ends here: never left
+        }
+        if(waiting.count == 0) {
+            more = 0;
+        } else {
+            block = waiting.pop_last();
+            start = graph.starts[block];
+        }
+    }
+    return 0;
 }
 
 /** is the instruction a field read or write THROUGH the object in `slot` (and nothing else of it)? */

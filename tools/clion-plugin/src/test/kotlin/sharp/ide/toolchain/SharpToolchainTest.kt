@@ -80,6 +80,25 @@ class SharpToolchainTest {
         }
     }
 
+    /** A version whose VM is two programs: `sharp-vm` is the one the plugin starts (`sharp-vm-debug` is `sharp --debug`'s). */
+    @Test
+    fun theVmOfAVersionIsSharpVmWhereItHasOne() {
+        withVersions("0.9.0", "0.8.0", "0.9.0") { home ->
+            val root = home.path.replace('\\', '/')
+            val folder = home.resolve("versions/0.9.0")
+            folder.resolve("sharp").delete()
+            folder.resolve("sharp-vm").writeText("")
+            folder.resolve("sharp-vm-debug").writeText("")
+            val found = SharpToolchains.at(home.path)!!
+            assertEquals("0.9.0", found.version)
+            assertEquals("$root/versions/0.9.0/sharp-vm", found.vm)
+            assertEquals("$root/versions/0.9.0/sdb", found.debugger)
+            // ... and a version from before that is still found by its one program
+            home.resolve("current").writeText("0.8.0\n")
+            assertEquals("$root/versions/0.8.0/sharp", SharpToolchains.at(home.path)!!.vm)
+        }
+    }
+
     @Test
     fun withNoVersionInUseTheNewestInstalledIsTaken() {
         withVersions(null, "0.7.8", "0.10.0", "0.8.0") { home ->

@@ -36,10 +36,10 @@ namespace x64jit {
  * Nothing is counted here: the heap counts blocks when it links them into the list.
  *
  * Not done here (the runtime makes the object as before): a class of more than
- * INLINE_NEW_MOST_FIELDS fields, a collector under -gcstress (every object is counted there), and builds that count or check
- * allocations.
+ * INLINE_NEW_MOST_FIELDS fields, a collector under -gcstress (the debug VM: every object is counted there), and builds that
+ * check allocations.
  */
-#if !defined(SAFE_EXECUTION) && !defined(SHARP_TELEMETRY) && !defined(SHARP_TYPE_CHECK)
+#if !defined(SAFE_EXECUTION) && !defined(SHARP_TYPE_CHECK)
 #define SHARP_JIT_INLINE_NEW
 #endif
 #define INLINE_NEW_MOST_FIELDS 32

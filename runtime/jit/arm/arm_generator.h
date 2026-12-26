@@ -50,9 +50,9 @@
 #include "../../types/vm_register.h"
 #include <vector>
 
-// Direct calls do prepare_method()'s work in machine code. Builds where prepare_method() checks or
-// counts more than that keep every call on the slow way through the runtime (as jit/x64 does).
-#if !defined(SAFE_EXECUTION) && !defined(SHARP_TELEMETRY) && !defined(SHARP_TYPE_CHECK)
+// Direct calls do prepare_method()'s work in machine code. Builds where prepare_method() checks
+// more than that keep every call on the slow way through the runtime (as jit/x64 does).
+#if !defined(SAFE_EXECUTION) && !defined(SHARP_TYPE_CHECK)
 #define SHARP_ARM_JIT_DIRECT_CALLS
 #endif
 

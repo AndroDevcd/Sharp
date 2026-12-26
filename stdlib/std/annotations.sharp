@@ -73,3 +73,12 @@ annotation profile(name: string = "", skip: bool = false) on class, field, funct
 
 /** in a build with -O the optimizer leaves a function, every function of a class, or the getter and setter of a field, exactly as written; `reason` is for the reader */
 annotation unoptimized(reason: string = "") on class, field, function
+
+/**
+ * THE STANDARD LIBRARY'S OWN: the function only READS what it is given (`self` and every parameter): it writes nothing through
+ * them, keeps none of them (not in a field, not in what it returns - a function that makes a text makes a NEW one), and hands
+ * them to nothing that does. The optimizer cannot see that in the body of a function written in `asm`, and takes the worst;
+ * with this it may give such a function the one shared string of a text literal (`s == "Ada"` then makes no string for "Ada").
+ * It is a promise nobody checks: a program's own function that carries it is ignored, with a warning (W1058).
+ */
+annotation reads_only on function

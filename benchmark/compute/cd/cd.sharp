@@ -1,0 +1,692 @@
+mod main;
+
+import ( std.io, std.math )
+
+// cd (Are We Fast Yet, from CDx): collision detection of aircraft. A simulator gives, for each of 400 frames, the
+// positions of 1000 aircraft; the detector keeps every aircraft's last position in a red-black tree, makes a
+// motion of each, draws the motions on a map of voxels (a red-black tree from voxel to the motions in it) and
+// checks the motions that share a voxel pair by pair. The result is the number of collisions found in all frames.
+
+AIRCRAFT : long = 1000;
+FRAMES : long = 400;
+
+MIN_X : double = 0.0;
+MIN_Y : double = 0.0;
+MAX_X : double = 1000.0;
+MAX_Y : double = 1000.0;
+MIN_Z : double = 0.0;
+MAX_Z : double = 10.0;
+PROXIMITY_RADIUS : double = 1.0;
+GOOD_VOXEL_SIZE : double = PROXIMITY_RADIUS * 2.0;
+
+// ---------------------------------------------------------------- the red-black tree
+
+interface comparable<t> {
+    def compare_to(other: t) : long;
+}
+
+enum node_color { red, black }
+
+class tree_node<k, v> {
+    key : k;
+    value : v;
+    left : tree_node<k, v>? = null;
+    right : tree_node<k, v>? = null;
+    parent : tree_node<k, v>? = null;
+    color : node_color = node_color.red;
+
+    tree_node(key: k, value: v) {
+        self->key = key;
+        self->value = value;
+    }
+
+    def successor() : tree_node<k, v>? {
+        x : tree_node<k, v> = self;
+        if(x.right != null) { return tree_minimum<k, v>(x.right!!); }
+        y : tree_node<k, v>? = x.parent;
+        while(y != null && x == y!!.right) {
+            x = y!!;
+            y = y!!.parent;
+        }
+        return y;
+    }
+}
+
+def tree_minimum<k, v>(x: tree_node<k, v>) : tree_node<k, v> {
+    current : tree_node<k, v> = x;
+    while(current.left != null) { current = current.left!!; }
+    return current;
+}
+
+class entry<k, v> {
+    key : k;
+    value : v;
+
+    entry(key: k, value: v) {
+        self->key = key;
+        self->value = value;
+    }
+}
+
+class insert_result<k, v> {
+    is_new_entry : bool = false;
+    new_node : tree_node<k, v>? = null;
+    old_value : v? = null;
+
+    insert_result(is_new_entry: bool, new_node: tree_node<k, v>?, old_value: v?) {
+        self->is_new_entry = is_new_entry;
+        self->new_node = new_node;
+        self->old_value = old_value;
+    }
+}
+
+class red_black_tree<k base comparable<k>, v> {
+    root : tree_node<k, v>? = null;
+
+    def put(key: k, value: v) : v? {
+        insertion := tree_insert(key, value);
+        if(!insertion.is_new_entry) { return insertion.old_value; }
+        x : tree_node<k, v> = insertion.new_node!!;
+
+        while(x != root && x.parent!!.color == node_color.red) {
+            if(x.parent == x.parent!!.parent!!.left) {
+                y := x.parent!!.parent!!.right;
+                if(y != null && y!!.color == node_color.red) {
+                    x.parent!!.color = node_color.black;
+                    y!!.color = node_color.black;
+                    x.parent!!.parent!!.color = node_color.red;
+                    x = x.parent!!.parent!!;
+                } else {
+                    if(x == x.parent!!.right) {
+                        x = x.parent!!;
+                        left_rotate(x);
+                    }
+                    x.parent!!.color = node_color.black;
+                    x.parent!!.parent!!.color = node_color.red;
+                    right_rotate(x.parent!!.parent!!);
+                }
+            } else {
+                y := x.parent!!.parent!!.left;
+                if(y != null && y!!.color == node_color.red) {
+                    x.parent!!.color = node_color.black;
+                    y!!.color = node_color.black;
+                    x.parent!!.parent!!.color = node_color.red;
+                    x = x.parent!!.parent!!;
+                } else {
+                    if(x == x.parent!!.left) {
+                        x = x.parent!!;
+                        right_rotate(x);
+                    }
+                    x.parent!!.color = node_color.black;
+                    x.parent!!.parent!!.color = node_color.red;
+                    left_rotate(x.parent!!.parent!!);
+                }
+            }
+        }
+        root!!.color = node_color.black;
+        return null;
+    }
+
+    def remove(key: k) : v? {
+        found := find_node(key);
+        if(found == null) { return null; }
+        z : tree_node<k, v> = found!!;
+
+        // y is the node that is unlinked from the tree
+        y : tree_node<k, v> = z;
+        if(z.left == null || z.right == null) {
+            y = z;
+        } else {
+            y = z.successor()!!;
+        }
+
+        // x is the child of y, which may be null
+        x : tree_node<k, v>? = null;
+        if(y.left != null) {
+            x = y.left;
+        } else {
+            x = y.right;
+        }
+
+        x_parent : tree_node<k, v>? = null;
+        if(x != null) {
+            x!!.parent = y.parent;
+            x_parent = x!!.parent;
+        } else {
+            x_parent = y.parent;
+        }
+        if(y.parent == null) {
+            root = x;
+        } else {
+            if(y == y.parent!!.left) {
+                y.parent!!.left = x;
+            } else {
+                y.parent!!.right = x;
+            }
+        }
+
+        if(y != z) {
+            if(y.color == node_color.black) { remove_fixup(x, x_parent); }
+            y.parent = z.parent;
+            y.color = z.color;
+            y.left = z.left;
+            y.right = z.right;
+            if(z.left != null) { z.left!!.parent = y; }
+            if(z.right != null) { z.right!!.parent = y; }
+            if(z.parent != null) {
+                if(z.parent!!.left == z) {
+                    z.parent!!.left = y;
+                } else {
+                    z.parent!!.right = y;
+                }
+            } else {
+                root = y;
+            }
+        } else if(y.color == node_color.black) {
+            remove_fixup(x, x_parent);
+        }
+        return z.value;
+    }
+
+    def find(key: k) : v? {
+        found := find_node(key);
+        if(found == null) { return null; }
+        return found!!.value;
+    }
+
+    def for_each(fn: (entry<k, v>)()) {
+        if(root == null) { return; }
+        current : tree_node<k, v>? = tree_minimum<k, v>(root!!);
+        while(current != null) {
+            fn(new entry<k, v>(current!!.key, current!!.value));
+            current = current!!.successor();
+        }
+    }
+
+    def find_node(key: k) : tree_node<k, v>? {
+        current : tree_node<k, v>? = root;
+        while(current != null) {
+            comparison : long = key.compare_to(current!!.key);
+            if(comparison == 0) { return current; }
+            if(comparison < 0) {
+                current = current!!.left;
+            } else {
+                current = current!!.right;
+            }
+        }
+        return null;
+    }
+
+    def tree_insert(key: k, value: v) : insert_result<k, v> {
+        y : tree_node<k, v>? = null;
+        x : tree_node<k, v>? = root;
+        while(x != null) {
+            y = x;
+            comparison : long = key.compare_to(x!!.key);
+            if(comparison < 0) {
+                x = x!!.left;
+            } else if(comparison > 0) {
+                x = x!!.right;
+            } else {
+                old_value := x!!.value;
+                x!!.value = value;
+                return new insert_result<k, v>(false, null, old_value);
+            }
+        }
+        z := new tree_node<k, v>(key, value);
+        z.parent = y;
+        if(y == null) {
+            root = z;
+        } else {
+            if(key.compare_to(y!!.key) < 0) {
+                y!!.left = z;
+            } else {
+                y!!.right = z;
+            }
+        }
+        return new insert_result<k, v>(true, z, null);
+    }
+
+    def left_rotate(x: tree_node<k, v>) : tree_node<k, v> {
+        y : tree_node<k, v> = x.right!!;
+        x.right = y.left;
+        if(y.left != null) { y.left!!.parent = x; }
+        y.parent = x.parent;
+        if(x.parent == null) {
+            root = y;
+        } else {
+            if(x == x.parent!!.left) {
+                x.parent!!.left = y;
+            } else {
+                x.parent!!.right = y;
+            }
+        }
+        y.left = x;
+        x.parent = y;
+        return y;
+    }
+
+    def right_rotate(y: tree_node<k, v>) : tree_node<k, v> {
+        x : tree_node<k, v> = y.left!!;
+        y.left = x.right;
+        if(x.right != null) { x.right!!.parent = y; }
+        x.parent = y.parent;
+        if(y.parent == null) {
+            root = x;
+        } else {
+            if(y == y.parent!!.left) {
+                y.parent!!.left = x;
+            } else {
+                y.parent!!.right = x;
+            }
+        }
+        x.right = y;
+        y.parent = x;
+        return x;
+    }
+
+    def remove_fixup(x: tree_node<k, v>?, x_parent: tree_node<k, v>?) {
+        while(x != root && (x == null || x!!.color == node_color.black)) {
+            if(x == x_parent!!.left) {
+                // w cannot be null here: that follows from the properties of the tree
+                w : tree_node<k, v> = x_parent!!.right!!;
+                if(w.color == node_color.red) {
+                    w.color = node_color.black;
+                    x_parent!!.color = node_color.red;
+                    left_rotate(x_parent!!);
+                    w = x_parent!!.right!!;
+                }
+                if((w.left == null || w.left!!.color == node_color.black)
+                        && (w.right == null || w.right!!.color == node_color.black)) {
+                    w.color = node_color.red;
+                    x = x_parent;
+                    x_parent = x!!.parent;
+                } else {
+                    if(w.right == null || w.right!!.color == node_color.black) {
+                        w.left!!.color = node_color.black;
+                        w.color = node_color.red;
+                        right_rotate(w);
+                        w = x_parent!!.right!!;
+                    }
+                    w.color = x_parent!!.color;
+                    x_parent!!.color = node_color.black;
+                    if(w.right != null) { w.right!!.color = node_color.black; }
+                    left_rotate(x_parent!!);
+                    x = root;
+                    x_parent = x!!.parent;
+                }
+            } else {
+                w : tree_node<k, v> = x_parent!!.left!!;
+                if(w.color == node_color.red) {
+                    w.color = node_color.black;
+                    x_parent!!.color = node_color.red;
+                    right_rotate(x_parent!!);
+                    w = x_parent!!.left!!;
+                }
+                if((w.right == null || w.right!!.color == node_color.black)
+                        && (w.left == null || w.left!!.color == node_color.black)) {
+                    w.color = node_color.red;
+                    x = x_parent;
+                    x_parent = x!!.parent;
+                } else {
+                    if(w.left == null || w.left!!.color == node_color.black) {
+                        w.right!!.color = node_color.black;
+                        w.color = node_color.red;
+                        left_rotate(w);
+                        w = x_parent!!.left!!;
+                    }
+                    w.color = x_parent!!.color;
+                    x_parent!!.color = node_color.black;
+                    if(w.left != null) { w.left!!.color = node_color.black; }
+                    right_rotate(x_parent!!);
+                    x = root;
+                    x_parent = x!!.parent;
+                }
+            }
+        }
+        if(x != null) { x!!.color = node_color.black; }
+    }
+}
+
+// ---------------------------------------------------------------- vectors, aircraft, motions
+
+def compare_numbers(a: double, b: double) : long {
+    if(a == b) { return 0; }
+    if(a < b) { return -1; }
+    if(a > b) { return 1; }
+    // the rest is for a number that is not a number
+    if(a == a) { return 1; }
+    return -1;
+}
+
+class vector_2d : comparable<vector_2d> {
+    x : double = 0.0;
+    y : double = 0.0;
+
+    vector_2d(x: double, y: double) {
+        self->x = x;
+        self->y = y;
+    }
+
+    def plus(other: vector_2d) : vector_2d { return new vector_2d(x + other.x, y + other.y); }
+
+    def minus(other: vector_2d) : vector_2d { return new vector_2d(x - other.x, y - other.y); }
+
+    override def compare_to(other: vector_2d) : long {
+        result : long = compare_numbers(x, other.x);
+        if(result != 0) { return result; }
+        return compare_numbers(y, other.y);
+    }
+}
+
+class vector_3d {
+    x : double = 0.0;
+    y : double = 0.0;
+    z : double = 0.0;
+
+    vector_3d(x: double, y: double, z: double) {
+        self->x = x;
+        self->y = y;
+        self->z = z;
+    }
+
+    def plus(other: vector_3d) : vector_3d { return new vector_3d(x + other.x, y + other.y, z + other.z); }
+
+    def minus(other: vector_3d) : vector_3d { return new vector_3d(x - other.x, y - other.y, z - other.z); }
+
+    def dot(other: vector_3d) : double { return x * other.x + y * other.y + z * other.z; }
+
+    def squared_magnitude() : double { return dot(self); }
+
+    def magnitude() : double { return sqrt(squared_magnitude()); }
+
+    def times(amount: double) : vector_3d { return new vector_3d(x * amount, y * amount, z * amount); }
+}
+
+class call_sign : comparable<call_sign> {
+    value : long = 0;
+
+    call_sign(value: long) { self->value = value; }
+
+    override def compare_to(other: call_sign) : long {
+        return (value == other.value) ? 0 : ((value < other.value) ? -1 : 1);
+    }
+}
+
+class aircraft {
+    callsign : call_sign;
+    position : vector_3d;
+
+    aircraft(callsign: call_sign, position: vector_3d) {
+        self->callsign = callsign;
+        self->position = position;
+    }
+}
+
+class collision {
+    aircraft_a : call_sign;
+    aircraft_b : call_sign;
+    position : vector_3d;
+
+    collision(aircraft_a: call_sign, aircraft_b: call_sign, position: vector_3d) {
+        self->aircraft_a = aircraft_a;
+        self->aircraft_b = aircraft_b;
+        self->position = position;
+    }
+}
+
+class motion {
+    callsign : call_sign;
+    pos_one : vector_3d;
+    pos_two : vector_3d;
+
+    motion(callsign: call_sign, pos_one: vector_3d, pos_two: vector_3d) {
+        self->callsign = callsign;
+        self->pos_one = pos_one;
+        self->pos_two = pos_two;
+    }
+
+    def delta() : vector_3d { return pos_two.minus(pos_one); }
+
+    def find_intersection(other: motion) : vector_3d? {
+        init1 := self->pos_one;
+        init2 := other.pos_one;
+        vec1 := self->delta();
+        vec2 := other.delta();
+        radius : double = PROXIMITY_RADIUS;
+
+        // not a test of two lines in space: the aircraft move, so the time matters too
+        a : double = vec2.minus(vec1).squared_magnitude();
+
+        if(a != 0.0) {
+            b : double = 2.0 * init1.minus(init2).dot(vec1.minus(vec2));
+            c : double = -radius * radius + init2.minus(init1).squared_magnitude();
+            discr : double = b * b - 4.0 * a * c;
+            if(discr < 0.0) { return null; }
+
+            v1 : double = (-b - sqrt(discr)) / (2.0 * a);
+            v2 : double = (-b + sqrt(discr)) / (2.0 * a);
+
+            if(v1 <= v2 && ((v1 <= 1.0 && 1.0 <= v2) || (v1 <= 0.0 && 0.0 <= v2) || (0.0 <= v1 && v2 <= 1.0))) {
+                // a good "time" at which to report the collision
+                v : double = 0.0;
+                if(v1 <= 0.0) {
+                    v = 0.0;
+                } else {
+                    v = v1;
+                }
+                result1 := init1.plus(vec1.times(v));
+                result2 := init2.plus(vec2.times(v));
+                result := result1.plus(result2).times(0.5);
+                if(result.x >= MIN_X && result.x <= MAX_X && result.y >= MIN_Y && result.y <= MAX_Y
+                        && result.z >= MIN_Z && result.z <= MAX_Z) {
+                    return result;
+                }
+            }
+            return null;
+        }
+
+        // the two move the same way: they collide when they are close
+        dist : double = init2.minus(init1).magnitude();
+        if(dist <= radius) { return init1.plus(init2).times(0.5); }
+        return null;
+    }
+}
+
+// ---------------------------------------------------------------- the detector
+
+HORIZONTAL : vector_2d = new vector_2d(GOOD_VOXEL_SIZE, 0.0);
+VERTICAL : vector_2d = new vector_2d(0.0, GOOD_VOXEL_SIZE);
+SEEN : bool_ref = new bool_ref(true);
+
+def is_in_voxel(voxel: vector_2d, moved: motion) : bool {
+    if(voxel.x > MAX_X || voxel.x < MIN_X || voxel.y > MAX_Y || voxel.y < MIN_Y) { return false; }
+
+    start := moved.pos_one;
+    fin := moved.pos_two;
+
+    v_s : double = GOOD_VOXEL_SIZE;
+    r : double = PROXIMITY_RADIUS / 2.0;
+
+    v_x : double = voxel.x;
+    x0 : double = start.x;
+    xv : double = fin.x - start.x;
+
+    v_y : double = voxel.y;
+    y0 : double = start.y;
+    yv : double = fin.y - start.y;
+
+    low_x : double = (v_x - r - x0) / xv;
+    high_x : double = (v_x + v_s + r - x0) / xv;
+    if(xv < 0.0) {
+        tmp : double = low_x;
+        low_x = high_x;
+        high_x = tmp;
+    }
+
+    low_y : double = (v_y - r - y0) / yv;
+    high_y : double = (v_y + v_s + r - y0) / yv;
+    if(yv < 0.0) {
+        tmp : double = low_y;
+        low_y = high_y;
+        high_y = tmp;
+    }
+
+    return (((xv == 0.0 && v_x <= x0 + r && x0 - r <= v_x + v_s)
+                || (low_x <= 1.0 && 1.0 <= high_x) || (low_x <= 0.0 && 0.0 <= high_x)
+                || (0.0 <= low_x && high_x <= 1.0))
+            && ((yv == 0.0 && v_y <= y0 + r && y0 - r <= v_y + v_s)
+                || (low_y <= 1.0 && 1.0 <= high_y) || (low_y <= 0.0 && 0.0 <= high_y)
+                || (0.0 <= low_y && high_y <= 1.0))
+            && (xv == 0.0 || yv == 0.0
+                || (low_y <= high_x && high_x <= high_y)
+                || (low_y <= low_x && low_x <= high_y)
+                || (low_x <= low_y && high_y <= high_x)));
+}
+
+def put_into_map(voxel_map: red_black_tree<vector_2d, list<motion>>, voxel: vector_2d, moved: motion) {
+    array : list<motion>? = voxel_map.find(voxel);
+    if(array == null) {
+        array = new list<motion>();
+        voxel_map.put(voxel, array!!);
+    }
+    array!!.add(moved);
+}
+
+def recurse(voxel_map: red_black_tree<vector_2d, list<motion>>, seen: red_black_tree<vector_2d, bool_ref>,
+            next_voxel: vector_2d, moved: motion) {
+    if(!is_in_voxel(next_voxel, moved)) { return; }
+    if(seen.put(next_voxel, SEEN) != null) { return; }
+
+    put_into_map(voxel_map, next_voxel, moved);
+
+    recurse(voxel_map, seen, next_voxel.minus(HORIZONTAL), moved);
+    recurse(voxel_map, seen, next_voxel.plus(HORIZONTAL), moved);
+    recurse(voxel_map, seen, next_voxel.minus(VERTICAL), moved);
+    recurse(voxel_map, seen, next_voxel.plus(VERTICAL), moved);
+    recurse(voxel_map, seen, next_voxel.minus(HORIZONTAL).minus(VERTICAL), moved);
+    recurse(voxel_map, seen, next_voxel.minus(HORIZONTAL).plus(VERTICAL), moved);
+    recurse(voxel_map, seen, next_voxel.plus(HORIZONTAL).minus(VERTICAL), moved);
+    recurse(voxel_map, seen, next_voxel.plus(HORIZONTAL).plus(VERTICAL), moved);
+}
+
+def voxel_hash(position: vector_3d) : vector_2d {
+    x_div : long = (position.x / GOOD_VOXEL_SIZE) as long;
+    y_div : long = (position.y / GOOD_VOXEL_SIZE) as long;
+
+    x : double = GOOD_VOXEL_SIZE * x_div;
+    y : double = GOOD_VOXEL_SIZE * y_div;
+
+    if(position.x < 0.0) { x -= GOOD_VOXEL_SIZE; }
+    if(position.y < 0.0) { y -= GOOD_VOXEL_SIZE; }
+
+    return new vector_2d(x, y);
+}
+
+def draw_motion_on_voxel_map(voxel_map: red_black_tree<vector_2d, list<motion>>, moved: motion) {
+    seen := new red_black_tree<vector_2d, bool_ref>();
+    recurse(voxel_map, seen, voxel_hash(moved.pos_one), moved);
+}
+
+def reduce_collision_set(motions: list<motion>) : list<list<motion>> {
+    voxel_map := new red_black_tree<vector_2d, list<motion>>();
+    for(i : long = 0; i < motions.size(); i++) { draw_motion_on_voxel_map(voxel_map, motions.at(i)); }
+
+    result := new list<list<motion>>();
+    voxel_map.for_each({ e ->
+        if(e.value.size() > 1) { result.add(e.value); }
+    });
+    return result;
+}
+
+class collision_detector {
+    state : red_black_tree<call_sign, vector_3d> = new red_black_tree<call_sign, vector_3d>();
+
+    def handle_new_frame(frame: list<aircraft>) : list<collision> {
+        motions := new list<motion>();
+        seen := new red_black_tree<call_sign, bool_ref>();
+
+        for(i : long = 0; i < frame.size(); i++) {
+            craft := frame.at(i);
+            old_position : vector_3d? = state.put(craft.callsign, craft.position);
+            new_position := craft.position;
+            seen.put(craft.callsign, SEEN);
+
+            if(old_position == null) {
+                // an aircraft that is new is taken as standing still
+                old_position = new_position;
+            }
+            motions.add(new motion(craft.callsign, old_position!!, new_position));
+        }
+
+        // the aircraft that are no longer there
+        to_remove := new list<call_sign>();
+        state.for_each({ e ->
+            if(seen.find(e.key) == null) { to_remove.add(e.key); }
+        });
+        for(i : long = 0; i < to_remove.size(); i++) { state.remove(to_remove.at(i)); }
+
+        all_reduced := reduce_collision_set(motions);
+        collisions := new list<collision>();
+        for(k : long = 0; k < all_reduced.size(); k++) {
+            reduced := all_reduced.at(k);
+            for(i : long = 0; i < reduced.size(); i++) {
+                motion1 := reduced.at(i);
+                for(j : long = i + 1; j < reduced.size(); j++) {
+                    motion2 := reduced.at(j);
+                    hit := motion1.find_intersection(motion2);
+                    if(hit != null) {
+                        collisions.add(new collision(motion1.callsign, motion2.callsign, hit!!));
+                    }
+                }
+            }
+        }
+        return collisions;
+    }
+}
+
+// ---------------------------------------------------------------- the simulator
+
+class simulator {
+    craft : list<call_sign> = new list<call_sign>();
+
+    simulator(num_aircraft: long) {
+        for(i : long = 0; i < num_aircraft; i++) { craft.add(new call_sign(i)); }
+    }
+
+    def simulate(time: double) : list<aircraft> {
+        frame := new list<aircraft>();
+        for(i : long = 0; i < craft.size(); i += 2) {
+            frame.add(new aircraft(craft.at(i),
+                new vector_3d(time, cos(time) * 2.0 + i * 3.0, 10.0)));
+            frame.add(new aircraft(craft.at(i + 1),
+                new vector_3d(time, sin(time) * 2.0 + i * 3.0, 10.0)));
+        }
+        return frame;
+    }
+}
+
+def one_round() : long {
+    sim := new simulator(AIRCRAFT);
+    detector := new collision_detector();
+    actual_collisions : long = 0;
+    for(i : long = 0; i < FRAMES; i++) {
+        time : double = i / 10.0;
+        collisions := detector.handle_new_frame(sim.simulate(time));
+        actual_collisions += collisions.size();
+    }
+    return actual_collisions;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

@@ -1,0 +1,47 @@
+mod backend.finalizer.layout;
+
+import (
+    std.io,
+    frontend.diagnostics,
+    backend.annotations,
+    backend.types.declarations,
+    backend.types.program
+)
+
+/**
+ * `@reads_only`: WHICH FUNCTIONS ONLY READ WHAT THEY ARE GIVEN
+ *
+ *      @reads_only
+ *      def operator==(str : string?) : bool { ... asm { streq ... } ... }
+ *
+ * The optimizer follows a value through a function's instructions to see whether anything
+ * more than a read is done to it (optimizer/passes/calls/shared_literals.sharp). It cannot
+ * read the inside of an `asm` block, so for a function written in `asm` it has to take the
+ * worst: a text literal handed to `string.operator==` was made again every time the line ran.
+ * The annotation is the library saying what the optimizer cannot see: every argument the
+ * function is given (`self` too) is only READ - nothing is written through it, none is kept
+ * (not in a field, not in the result: a function that makes a text makes a NEW one) and
+ * none is handed to a function that does.
+ *
+ * Nothing checks that promise, so only the standard library may make it. A function of a
+ * program that carries `@reads_only` is not marked, and W1058 says so. The decision is made
+ * on the layout and carried to the IR (`ir_function.reads_only`), which is what the
+ * optimizer asks.
+ */
+def decide_reads_only(layout: program_layout, warnings: list<diagnostic>) {
+    prog : sharp_program = layout.analysed.prog;
+    for(i : long = 0; i < layout.functions.size(); i++) {
+        made := layout.functions.at(i);
+        if(made.made_from != MADE_FROM_BODY) { continue; }
+        if(has_library_mark(prog, made.of, MARK_READS_ONLY) == 0) { continue; }
+        if(made.of.owner != null && made.of.owner!!.module.is_library()) {
+            made.reads_only = 1;
+        } else if(made.of.unit.written_by_compiler == 0) {
+            d := error_at_node("W1058", "`@reads_only` has no effect on `" + made.of.name + "`: only the standard library's functions may make that promise",
+                               made.of.unit, made.of.node);
+            d.as_warning();
+            d.with_help("remove the `@reads_only`");
+            warnings.add(d);
+        }
+    }
+}

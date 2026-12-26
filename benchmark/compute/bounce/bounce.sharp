@@ -1,0 +1,97 @@
+mod main;
+
+import ( std.io, std.math )
+
+// bounce (Are We Fast Yet): 100 balls with a place and a speed from the pseudo-random generator, moved 50 steps in
+// a box, counting how often a ball hits a wall (1331 a run), 20000 runs a round. The result is the count of the
+// last run, times the number of runs.
+
+BALLS : long = 100;
+STEPS : long = 50;
+RUNS : long = 20000;
+
+class generator {
+    seed : long = 74755;
+
+    def next() : long {
+        seed = ((seed * 1309) + 13849) & 65535;
+        return seed;
+    }
+}
+
+class ball {
+    x : long = 0;
+    y : long = 0;
+    x_vel : long = 0;
+    y_vel : long = 0;
+
+    ball(random: generator) {
+        x = random.next() % 500;
+        y = random.next() % 500;
+        x_vel = (random.next() % 300) - 150;
+        y_vel = (random.next() % 300) - 150;
+    }
+
+    def bounce() : bool {
+        x_limit : long = 500;
+        y_limit : long = 500;
+        bounced : bool = false;
+
+        x += x_vel;
+        y += y_vel;
+        if(x > x_limit) {
+            x = x_limit;
+            x_vel = 0 - abs(x_vel);
+            bounced = true;
+        }
+        if(x < 0) {
+            x = 0;
+            x_vel = abs(x_vel);
+            bounced = true;
+        }
+        if(y > y_limit) {
+            y = y_limit;
+            y_vel = 0 - abs(y_vel);
+            bounced = true;
+        }
+        if(y < 0) {
+            y = 0;
+            y_vel = abs(y_vel);
+            bounced = true;
+        }
+        return bounced;
+    }
+}
+
+def run() : long {
+    random := new generator();
+    balls := new ball?[BALLS];
+    for(i : long = 0; i < BALLS; i++) { balls[i] = new ball(random); }
+
+    bounces : long = 0;
+    for(step : long = 0; step < STEPS; step++) {
+        for(i : long = 0; i < BALLS; i++) {
+            if(balls[i]!!.bounce()) { bounces++; }
+        }
+    }
+    return bounces;
+}
+
+def one_round() : long {
+    bounces : long = 0;
+    for(n : long = 0; n < RUNS; n++) { bounces = run(); }
+    return bounces * RUNS;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

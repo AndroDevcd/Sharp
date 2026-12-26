@@ -1,0 +1,95 @@
+mod main;
+
+import ( std.io )
+
+// sort: 400,000 whole numbers sorted twice, by a top-down merge sort (one auxiliary array) and by a heap sort,
+// both written out here. The result is a checksum over the sorted array (-1 if the two sorts disagree).
+
+COUNT : long = 400000;
+MODULUS : long = 1000000007;
+
+seed : long = 74755;
+
+def next_random() : long {
+    seed = ((seed * 1309) + 13849) & 65535;
+    return seed;
+}
+
+// sorts a[low .. high - 1]
+def merge_sort(a: long[], aux: long[], low: long, high: long) {
+    if(high - low < 2) { return; }
+    middle : long = low + (high - low) / 2;
+    merge_sort(a, aux, low, middle);
+    merge_sort(a, aux, middle, high);
+    i : long = low;
+    j : long = middle;
+    k : long = low;
+    while(i < middle && j < high) {
+        if(a[j] < a[i]) { aux[k++] = a[j++]; }
+        else { aux[k++] = a[i++]; }
+    }
+    while(i < middle) { aux[k++] = a[i++]; }
+    while(j < high) { aux[k++] = a[j++]; }
+    for(k = low; k < high; k++) { a[k] = aux[k]; }
+}
+
+def sift_down(a: long[], start: long, end: long) {
+    root : long = start;
+    while(2 * root + 1 < end) {
+        child : long = 2 * root + 1;
+        if(child + 1 < end && a[child] < a[child + 1]) { child++; }
+        if(a[root] >= a[child]) { return; }
+        held : long = a[root];
+        a[root] = a[child];
+        a[child] = held;
+        root = child;
+    }
+}
+
+def heap_sort(a: long[], count: long) {
+    for(start : long = count / 2 - 1; start >= 0; start--) { sift_down(a, start, count); }
+    for(end : long = count - 1; end > 0; end--) {
+        held : long = a[0];
+        a[0] = a[end];
+        a[end] = held;
+        sift_down(a, 0, end);
+    }
+}
+
+def one_round() : long {
+    seed = 74755;
+    numbers := new long[COUNT];
+    for(i : long = 0; i < COUNT; i++) {
+        high : long = next_random();
+        low : long = next_random();
+        numbers[i] = (high * 65536 + low + i * 7919) % MODULUS;
+    }
+    merged := new long[COUNT];
+    heaped := new long[COUNT];
+    aux := new long[COUNT];
+    for(i : long = 0; i < COUNT; i++) {
+        merged[i] = numbers[i];
+        heaped[i] = numbers[i];
+    }
+    merge_sort(merged, aux, 0, COUNT);
+    heap_sort(heaped, COUNT);
+    sum : long = 0;
+    for(i : long = 0; i < COUNT; i++) {
+        if(merged[i] != heaped[i]) { sum = -1; break; }
+        sum = (sum + merged[i] * (i % 1000 + 1)) % MODULUS;
+    }
+    return sum;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

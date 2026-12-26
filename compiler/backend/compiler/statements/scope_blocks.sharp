@@ -53,6 +53,9 @@ import (
  *      E0621   `apply` on something that is not an object of a class; `with` or `apply` on `null` itself
  *      E0622   an `else` after `apply(...) { }` where `apply` is a function of the program
  *              (calls/calls.sharp): only the built-in has one
+ *      E0623   the name of a `with` given another value inside its block: the value of the `with`
+ *              stays the one it was given, so the new one would be lost
+ *              (expressions/assignment/assignment_targets.sharp, check_with_name)
  */
 def analyse_scope_block(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
@@ -140,6 +143,7 @@ def scope_block_from(context: analysis_context, node: long, value: bound_express
             report_if_already_local(context, name, name_node);
         }
         inside = new local_variable(name, inside_type, context.unit, declared_at);
+        inside!!.is_with_name = 1;
     }
     inside!!.writes++;
     context.declare(inside!!);

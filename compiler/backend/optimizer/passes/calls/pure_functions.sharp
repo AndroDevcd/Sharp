@@ -34,6 +34,9 @@ import (
  *                              writes `self`: called on a new object it
  *                              cannot raise)
  *      FACT_NO_STATIC_PART     it never runs a class's static part
+ *      FACT_NEVER_RETURNS      it never comes back to its caller: it has no
+ *                              `return` and cannot run off its end (a helper
+ *                              that only raises, a loop for ever)
  *
  * (Each of the three "writes" facts includes the ones above it in the list.)
  *
@@ -45,7 +48,19 @@ import (
  *   - two calls of one function with the same arguments give the same result
  *     when nothing it reads changed in between (common subexpressions), and a
  *     call inside a loop whose arguments do not change can be made once
- *     before it (loop-invariant code motion): the passes that come next.
+ *     before it (loop-invariant code motion): the passes that come next;
+ *   - a call of a function that NEVER RETURNS ends the way it stands on
+ *     (`ends_the_way`), like the `throw` it stands for. The library raises
+ *     through helpers (`if(i >= count) { out_of_range(i); }`): with the call
+ *     an end, the code behind it knows `i < count`, as it would behind a
+ *     `throw` written there, and the range checks that follow are removed.
+ *
+ * NEVER RETURNS is worked out last, from the code alone: no `return` anywhere
+ * in the function, and its last instruction is a `throw`, a jump (so the end
+ * cannot be run off) or a direct call of a function that never returns. Only
+ * a DIRECT call carries the fact: the body that runs is the one looked at. (A
+ * mock replaces a function by overriding it in a class of its own; a call
+ * that could reach one is virtual and has no facts.)
  *
  * AN OBJECT THE FUNCTION MADE ITSELF IS NOT "SOMETHING THAT EXISTED BEFORE".
  * `new point(1, 2)` fills the fields of an object nobody else has seen yet;
@@ -83,6 +98,7 @@ class function_facts_result {
     write_nothing : long = 0;     // ... that change nothing
     read_nothing : long = 0;      // ... and also read nothing (the result depends on the arguments alone)
     removable : long = 0;         // ... whose unused call can be removed (writes nothing, never raises, always ends)
+    never_return : long = 0;      // functions that never come back to their caller
 }
 
 // what a call passes as the callee's `self` (step 1 notes it, step 2 uses it)
@@ -149,6 +165,20 @@ def find_function_facts(layout: program_layout) : function_facts_result {
         }
     }
 
+    // ---- 3. the functions that never come back (the header). Repeated: a function that ends in a call of one is one.
+    again : long = 1;
+    while(again == 1) {
+        again = 0;
+        for(f : long = 0; f < count; f++) {
+            if(known[f] == 0 || (facts[f] & FACT_NEVER_RETURNS) != 0) { continue; }
+            if(never_returns(layout.functions.at(f).ir!!, count, facts)) {
+                facts[f] = facts[f] | FACT_NEVER_RETURNS;
+                result.never_return++;
+                again = 1;
+            }
+        }
+    }
+
     for(f : long = 0; f < count; f++) {
         if(known[f] == 0) { continue; }
         layout.functions.at(f).of.optimizer_facts = facts[f] as int;
@@ -159,6 +189,25 @@ def find_function_facts(layout: program_layout) : function_facts_result {
         if((facts[f] & FACTS_REMOVABLE) == FACTS_REMOVABLE) { result.removable++; }
     }
     return result;
+}
+
+/**
+ * Does this body never come back to its caller: no `return` in it, and its last instruction a `throw`, a jump or a
+ * direct call of a function `facts` says never returns?
+ */
+def never_returns(body: ir_function, count: long, facts: long[]) : bool {
+    last : ir_instruction? = null;
+    total : long = body.instructions.size();
+    for(i : long = 0; i < total; i++) {
+        at := body.instructions.at(i);
+        if(at.kind == IR_RETURN || at.kind == IR_RETURN_VALUE) { return false; }
+        if(at.kind != IR_LABEL && at.kind != IR_LINE && at.kind != IR_NOP) { last = at; }
+    }
+    if(last == null) { return false; }
+    if(last!!.kind == IR_THROW || last!!.kind == IR_JUMP) { return true; }
+    if(last!!.kind != IR_CALL || last!!.number != CALL_HOW_DIRECT || last!!.declaration == null) { return false; }
+    callee : long = last!!.declaration!!.address;
+    return callee >= 0 && callee < count && (facts[callee] & FACT_NEVER_RETURNS) != 0;
 }
 
 /**

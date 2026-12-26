@@ -1,0 +1,75 @@
+mod main;
+
+import ( std.io )
+
+// levenshtein: the edit distance between pairs of texts, with the classic table kept as two rows.
+// 200 texts of 100-400 lowercase letters; a round takes the distance of 1200 pairs. The result is the sum of the distances.
+
+TEXTS : long = 200;
+PAIRS_EACH : long = 6;
+
+seed : long = 74755;
+
+def next_random() : long {
+    seed = ((seed * 1309) + 13849) & 65535;
+    return seed;
+}
+
+def make_text() : string {
+    length : long = 100 + next_random() % 301;
+    text := new string_builder();
+    for(i : long = 0; i < length; i++) { text.append(('a' + next_random() % 26) as char); }
+    return text.build();
+}
+
+def distance(a: string, b: string) : long {
+    n : long = a.size();
+    m : long = b.size();
+    previous := new long[m + 1];
+    current := new long[m + 1];
+    for(j : long = 0; j <= m; j++) { previous[j] = j; }
+    for(i : long = 1; i <= n; i++) {
+        ca : char = a.at(i - 1);
+        current[0] = i;
+        for(j : long = 1; j <= m; j++) {
+            cost : long = 1;
+            if(ca == b.at(j - 1)) { cost = 0; }
+            best : long = previous[j - 1] + cost;
+            up : long = previous[j] + 1;
+            left : long = current[j - 1] + 1;
+            if(up < best) { best = up; }
+            if(left < best) { best = left; }
+            current[j] = best;
+        }
+        swap := previous;
+        previous = current;
+        current = swap;
+    }
+    return previous[m];
+}
+
+def one_round() : long {
+    seed = 74755;
+    texts := new string[TEXTS];
+    for(i : long = 0; i < TEXTS; i++) { texts[i] = make_text(); }
+    total : long = 0;
+    for(i : long = 0; i < TEXTS; i++) {
+        for(k : long = 1; k <= PAIRS_EACH; k++) {
+            total += distance(texts[i], texts[(i + k * 31) % TEXTS]);
+        }
+    }
+    return total;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

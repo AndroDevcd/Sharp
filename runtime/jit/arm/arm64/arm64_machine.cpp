@@ -57,7 +57,7 @@ static const a64::Gp CALL = a64::x16;       // the address of a call or a jump
 
 static int homes_wanted() {
     static const int wanted = [] {
-        const char *text = getenv("SHARP_ARM_HOMES");
+        const char *text = DEBUG_VM_SETTING("SHARP_ARM_HOMES");
         return text != nullptr && text[0] >= '0' && text[0] <= '2' ? text[0] - '0' : 2;
     }();
     return wanted;

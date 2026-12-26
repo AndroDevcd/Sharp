@@ -297,7 +297,8 @@ def pinned():
         return BROKEN
     # the pin's own VM runs its compiler: a newer VM need not be able to. (Where that VM does not
     # run - another kind of machine - the VM of the sources has to do.)
-    pinned_vm = toolchain / "linux" / "sharp"
+    # (linux/sharp-vm; linux/sharp in a snapshot or release from before the VM had two programs)
+    pinned_vm = places.installed_vm(toolchain / "linux")
     if not version_line(pinned_vm).startswith("sharp"):
         pinned_vm = places.VM
     return Pinned(pin, pinned_vm, pinned_compiler)

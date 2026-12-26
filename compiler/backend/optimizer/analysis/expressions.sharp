@@ -211,6 +211,11 @@ class expression_table {
     with_memory : number_list;          // the expressions that read memory
     first_reader : long[];            // per slot (and one more): where the expressions that read it begin in `readers`
     readers : long[];
+    // A FIELD JUST WRITTEN IS KNOWN. `set_field %o.f, %v` leaves the value of the expression "%o.f" at hand, in %v,
+    // just as a `get_field` of it would: per instruction, the expression a `set_field` gives, -1 when none. Only a
+    // write that stores the value as it is (no narrowing: a 64-bit number, a decimal, a reference) and whose value
+    // slot is of the kind the reads give. It counts as one more computation of the expression.
+    stored_by : long[];
 
     expression_table(code: ir_function, least: long) {
         self->code = code;
@@ -219,6 +224,7 @@ class expression_table {
         with_memory = new number_list();
         total : long = code.instructions.size();
         of = new long[total + 1];
+        stored_by = new long[total + 1];
 
         // ---- every expression instruction gets the number of the first one like it (a hash table of instructions)
         size : long = 16;
@@ -237,6 +243,24 @@ class expression_table {
             of[i] = table[at] - 1;                  // (for now: the index of the first instruction)
             times[table[at] - 1] = times[table[at] - 1] + 1;
         }
+        // ---- a write of a field gives the read of that field in that object, when the function has one
+        probe := new ir_instruction(IR_GET_FIELD);
+        for(i : long = 0; i < total; i++) {
+            made := code.instructions.at(i);
+            stored_by[i] = 0 - 1;
+            if(made.kind != IR_SET_FIELD || made.number != NARROW_NONE || made.first < 0 || made.second < 0
+               || made.declaration == null) { continue; }
+            probe.first = made.first;
+            probe.target = made.second;             // (same_expression compares the kinds of the slots the values go to)
+            probe.declaration = made.declaration;
+            at : long = hash_of_expression(probe) % size;
+            while(table[at] != 0 && !same_expression(code, code.instructions.at(table[at] - 1), probe)) {
+                at = (at + 1) % size;
+            }
+            if(table[at] == 0) { continue; }
+            stored_by[i] = table[at] - 1;           // (for now: the index of the first instruction)
+            times[table[at] - 1] = times[table[at] - 1] + 1;
+        }
         // ---- the ones computed often enough are numbered 0, 1, ...
         numbered_as := new long[total + 1];
         for(i : long = 0; i < total; i++) {
@@ -251,6 +275,7 @@ class expression_table {
         }
         for(i : long = 0; i < total; i++) {
             if(of[i] >= 0) { of[i] = numbered_as[of[i]]; }
+            if(stored_by[i] >= 0) { stored_by[i] = numbered_as[stored_by[i]]; }
         }
         // ---- per slot: the expressions that read it
         slots : long = code.slot_count();
@@ -307,5 +332,7 @@ class expression_table {
             for(r : long = first_reader[written]; r < first_reader[written + 1]; r++) { known.remove(readers[r]); }
         }
         if(of[i] >= 0 && !reads_slot(made, written)) { known.add(of[i]); }
+        // (after what the write ended - this field in every object: the read of it in THIS object is at hand again)
+        if(stored_by[i] >= 0) { known.add(stored_by[i]); }
     }
 }

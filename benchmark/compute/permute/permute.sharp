@@ -1,0 +1,59 @@
+mod main;
+
+import ( std.io )
+
+// permute (Are We Fast Yet): every permutation of an array of 6 elements by recursive swapping, counting the calls
+// (8660 a run), 10000 runs a round. The result is the count of the last run, times the number of runs.
+
+SIZE : long = 6;
+RUNS : long = 10000;
+
+class permuter {
+    count : long = 0;
+    v : long[]?;
+
+    def swap(i: long, j: long) {
+        tmp : long = v!![i];
+        v!![i] = v!![j];
+        v!![j] = tmp;
+    }
+
+    def permute(n: long) {
+        count++;
+        if(n != 0) {
+            n1 : long = n - 1;
+            permute(n1);
+            for(i : long = n1; i >= 0; i--) {
+                swap(n1, i);
+                permute(n1);
+                swap(n1, i);
+            }
+        }
+    }
+
+    def run() : long {
+        count = 0;
+        v = new long[SIZE];
+        permute(SIZE);
+        return count;
+    }
+}
+
+def one_round() : long {
+    count : long = 0;
+    for(n : long = 0; n < RUNS; n++) { count = new permuter().run(); }
+    return count * RUNS;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

@@ -45,6 +45,29 @@ import (
  *              a : animal = new dog();
  *              a.sound()        ->   call dog.sound(a)
  *
+ *   3. A FEW BODIES ("the class decides, in line"). More than one body
+ *      answers for the family, but the classes that have one are few
+ *      (MOST_CLASSES_TESTED). The object's class is read once and compared
+ *      with each of them; the body that class runs is called directly:
+ *
+ *              interface shape { def area() : decimal; }
+ *              class square : shape ...   class circle : shape ...
+ *
+ *              s.area()    ->      class_of  %c, %s
+ *                                  if(%c == square) goto A
+ *                                  if(%c == circle) goto B
+ *                                  call virtual shape.area(%s)     <- null, or a class not thought of: as before
+ *                                  goto DONE
+ *                              A:  call square.area(%s)            <- each of these can be inlined now
+ *                                  goto DONE
+ *                              B:  call circle.area(%s)
+ *                              DONE:
+ *
+ *      The virtual call stays as the last way: a null object reads as class
+ *      -1 and raises there as it always did, so this case needs no null test.
+ *      It is what a JIT with profiles does with "inline caches" for the
+ *      classes it has seen; this compiler knows every class there is.
+ *
  * WHAT A NULL OBJECT DOES. `invoke_delegate` on null raises
  * nullptr_exception; `call` does not look at the object at all. So that an
  * optimized program raises exactly what the plain one does, a call on an
@@ -73,15 +96,46 @@ import (
  *      passes, once the constructor's store of the vtable pointer is visible.
  */
 
+/** case 3: a call is answered by class tests when no more classes than this have a body for its family */
+const MOST_CLASSES_TESTED : long = 4;
+
 /** the answers for the whole program, worked out once and asked for every call */
 class virtual_targets {
     layout : program_layout;
     only_body : long[];           // per family root address: -1 not asked, -2 more than one body (or none), else the body's address
+    few_asked : long[];           // per family root address: 1 asked (case 3)
+    few_bodies : number_list?[];  // ... and what was found: class, body, class, body ... - or null: too many classes, or fewer than two
 
     virtual_targets(layout: program_layout) {
         self->layout = layout;
         only_body = new long[layout.functions.size() + 1];
         for(i : long = 0; i < sizeof(only_body); i++) { only_body[i] = 0 - 1; }
+        few_asked = new long[layout.functions.size() + 1];
+        few_bodies = new number_list?[layout.functions.size() + 1];
+    }
+
+    /**
+     * case 3: every kept class that has a body for the family whose root has this address, with that body
+     * (class, body, class, body ...) - when there are at least two and at most MOST_CLASSES_TESTED; else null.
+     * A class that has none (it is not of the family, or its function has no code a call can name) is simply
+     * not in the list: an object of it takes the virtual call that stays behind the tests.
+     */
+    def the_few_bodies(root_address: long) : number_list? {
+        if(root_address < 0 || root_address >= sizeof(few_asked) - 1) { return null; }
+        if(few_asked[root_address] == 0) {
+            few_asked[root_address] = 1;
+            pairs := new number_list();
+            classes : long = layout.classes.size();
+            for(c : long = 0; c < classes && pairs.count <= 2 * MOST_CLASSES_TESTED; c++) {
+                body : long = body_in_class(c, root_address);
+                if(body >= 0) {
+                    pairs.add(c);
+                    pairs.add(body);
+                }
+            }
+            if(pairs.count >= 4 && pairs.count <= 2 * MOST_CLASSES_TESTED) { few_bodies[root_address] = pairs; }
+        }
+        return few_bodies[root_address];
     }
 
     /** case 1: the one kept body of the family whose root has this address, or -1 */
@@ -147,6 +201,8 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
     found := new number_list();
     done : long = 0;
     guards : long = 0;
+    by_class := new long[total + 1];          // 1: case 3 - the call gets its class tests
+    tested : long = 0;
     for(b : long = 0; b < graph.blocks; b++) {
         not_null.load_before_block(b, known);
         for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
@@ -169,6 +225,11 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
                         guarded[i] = 1;
                         guards++;
                     }
+                } else if(call.guarded == 0 && targets.the_few_bodies(call.detail) != null) {
+                    // case 3: a few classes have a body (a call that has its tests already is the one left behind them)
+                    by_class[i] = 1;
+                    tested++;
+                    done++;
                 }
             }
             if(not_null.valid == 1) { not_null.step(i, known); }
@@ -177,7 +238,7 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
     if(done == 0) { return 0; }
 
     // ---- the calls rewritten
-    if(guards == 0) {
+    if(guards == 0 && tested == 0) {
         for(i : long = 0; i < total; i++) {
             if(body_of[i] >= 0) { make_direct(code.instructions.at(i), targets, body_of[i]); }
         }
@@ -187,6 +248,10 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
     made_list := new list<ir_instruction>();
     for(i : long = 0; i < total; i++) {
         call := code.instructions.at(i);
+        if(by_class[i] == 1) {
+            call_by_class(code, made_list, call, targets);
+            continue;
+        }
         if(body_of[i] < 0) {
             made_list.add(call);
             continue;
@@ -223,6 +288,85 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
     code.instructions = made_list;
     analyses.changed();
     return done;
+}
+
+/**
+ * case 3: the virtual call `call` written as tests of the object's class, each leading to a direct call of the
+ * body that class runs; the virtual call itself stays behind the tests for every other object, and for null.
+ *
+ *      class_of %number, %object
+ *      for each class:    int_constant %wanted, <class> ; int_compare eq %answer, %number, %wanted ; jump_if %answer, <its body's label>
+ *      <the virtual call>      (marked: it has its tests - the pass does not come for it again)
+ *      jump DONE
+ *      for each body:     <label>: call <body> ; jump DONE
+ *  DONE:
+ */
+def call_by_class(code: ir_function, made_list: list<ir_instruction>, call: ir_instruction, targets: virtual_targets) {
+    pairs := targets.the_few_bodies(call.detail)!!;
+    number : long = code.slot_kinds.count;
+    code.slot_kinds.add(SLOT_INT);
+    wanted : long = code.slot_kinds.count;
+    code.slot_kinds.add(SLOT_INT);
+    answer : long = code.slot_kinds.count;
+    code.slot_kinds.add(SLOT_INT);
+    after : long = code.label_count;
+    code.label_count = code.label_count + 1;
+
+    which := new ir_instruction(IR_CLASS_OF);
+    which.target = number as int;
+    which.first = call.arguments!!.at(0) as int;
+    made_list.add(which);
+
+    // the direct calls are copies made while the call is still the virtual one's twin
+    bodies := new number_list();            // each different body ...
+    labels := new number_list();            // ... and the label its call stands at
+    for(p : long = 0; p < pairs.count; p += 2) {
+        body : long = pairs.at(p + 1);
+        at : long = 0 - 1;
+        for(k : long = 0; k < bodies.count; k++) {
+            if(bodies.at(k) == body) { at = k; }
+        }
+        if(at < 0) {
+            at = bodies.count;
+            bodies.add(body);
+            labels.add(code.label_count);
+            code.label_count = code.label_count + 1;
+        }
+        constant := new ir_instruction(IR_INT_CONSTANT);
+        constant.target = wanted as int;
+        constant.number = pairs.at(p);
+        made_list.add(constant);
+        compare := new ir_instruction(IR_INT_COMPARE);
+        compare.target = answer as int;
+        compare.first = number as int;
+        compare.second = wanted as int;
+        compare.number = CMP_EQ;
+        made_list.add(compare);
+        branch := new ir_instruction(IR_JUMP_IF);
+        branch.first = answer as int;
+        branch.number = labels.at(at);
+        made_list.add(branch);
+    }
+    directs := new list<ir_instruction>();
+    for(k : long = 0; k < bodies.count; k++) {
+        direct := copy_of_instruction(call);
+        make_direct(direct, targets, bodies.at(k));
+        directs.add(direct);
+    }
+
+    call.guarded = 1;                       // (on a call: "its class tests stand in front of it")
+    made_list.add(call);
+    leave := new ir_instruction(IR_JUMP);
+    leave.number = after;
+    made_list.add(leave);
+    for(k : long = 0; k < bodies.count; k++) {
+        made_list.add(label_instruction(labels.at(k)));
+        made_list.add(directs.at(k));
+        done := new ir_instruction(IR_JUMP);
+        done.number = after;
+        made_list.add(done);
+    }
+    made_list.add(label_instruction(after));
 }
 
 /** case 2: the body for the family `root_address` when `slot`, as instruction `at` reads it, can only hold new objects of one class; else -1 */

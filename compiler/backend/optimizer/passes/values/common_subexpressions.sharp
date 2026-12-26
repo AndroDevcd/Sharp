@@ -105,6 +105,17 @@ def eliminate_common_subexpressions(analyses: function_analyses) : long {
     for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         e : long = table.of[i];
+        stored : long = table.stored_by[i];
+        if(stored >= 0 && slot_of[stored] >= 0) {
+            // a field written: what was written is the expression's value from here on (`set_field %o.f, %v ; copy %t, %v`)
+            made_list.add(made);
+            kept := new ir_instruction(IR_COPY);
+            kept.target = slot_of[stored] as int;
+            kept.first = made.second;
+            kept.number = NARROW_NONE;
+            made_list.add(kept);
+            continue;
+        }
         if(e < 0 || slot_of[e] < 0) {
             made_list.add(made);
             continue;

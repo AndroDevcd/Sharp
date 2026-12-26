@@ -21,13 +21,14 @@ mutate string {
      *     "{1} before {0}"      {n} takes argument number n (0 = first); may repeat
      *     "{{literal}}"         {{ and }} give a single { and }
      *
-     * "{} has {} items".format(new string[] { "cart", "3" }) is "cart has 3 items".
+     * "{} has {} items".format("cart", "3") is "cart has 3 items": any number of
+     * arguments, one by one, or an array of strings that is already there.
      * Anything else between braces is not a placeholder and is copied as it
      * is ("{name}" stays "{name}"), as is a '{' without a matching '}'.
      * Throws illegal_argument_exception if a placeholder asks for an argument
      * that does not exist.
      */
-    def format(args: string[]): string {
+    def format(args: string...): string {
         n : long = sizeof(data);
         count : long = sizeof(args);
         out := new char_buffer();
@@ -69,15 +70,6 @@ mutate string {
             }
         }
         return out.build();
-    }
-
-    /**
-     * format with a single argument: "Hello {}!".format_one("Ada") is "Hello Ada!".
-     * (It has its own name because a call format("text") would be ambiguous
-     * between one string and an array of strings.)
-     */
-    def format_one(arg: string): string {
-        return format(new string[] { arg });
     }
 
     /**

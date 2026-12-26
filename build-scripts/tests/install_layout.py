@@ -60,7 +60,8 @@ def real_parts():
     root = places.installed_folder()
     here = places.installed_version_folder(root)
     name = "sharp.exe" if WINDOWS else "sharp"
-    vm = next((p for p in (here / name, here / "bin" / name, root / "bin" / name) if p.is_file() and p.stat().st_size > 500000), None)
+    # (the VM of the version in use: sharp-vm, or sharp in a version from before the VM had two programs)
+    vm = next((p for p in (places.installed_vm(here), here / "bin" / name, root / "bin" / name) if p.is_file() and p.stat().st_size > 500000), None)
     compilers = [p for p in sorted((here / "compiler").glob("sharpc-v*")) if "unoptimized" not in p.name and "debug" not in p.name]
     if not WINDOWS and places.VM.exists() and places.COMPILER.exists():       # the work folder's build
         return places.VM, places.COMPILER, places.STDLIB
@@ -114,7 +115,9 @@ def make_release(base, version, vm, compiler, lib, probe, shim, hone=True):
     for name in ("unix-install.sh", "unix-uninstall.sh", "sharpc", "hone", "starter"):
         fill(ZIP_CONTENTS / "linux" / name, top / "linux" / name, version, False)
         (top / "linux" / name).chmod(0o755)
-    shutil.copy(vm, top / "windows" / "sharp.exe" if WINDOWS else top / "linux" / "sharp")
+    # the VM, and - the same program standing in for it - the debug VM, which says its name when asked (probe: `which`)
+    shutil.copy(vm, top / "windows" / "sharp-vm.exe" if WINDOWS else top / "linux" / "sharp-vm")
+    shutil.copy(vm, top / "windows" / "sharp-vm-debug.exe" if WINDOWS else top / "linux" / "sharp-vm-debug")
     if shim:
         shutil.copy(shim, top / "windows" / "starter.exe")
     return top
@@ -162,7 +165,9 @@ def main(argv):
 
 
 def test_everything(work, r1, r2, r3, probe, vm, argv):
-    exe = "sharp.exe" if WINDOWS else "sharp"
+    exe = "sharp.exe" if WINDOWS else "sharp"                   # the VM of an install of the OLD kind, and of a version moved out of one
+    vm_exe = "sharp-vm.exe" if WINDOWS else "sharp-vm"          # the VM in a version's folder
+    debug_exe = "sharp-vm-debug.exe" if WINDOWS else "sharp-vm-debug"
     cmd = ".cmd" if WINDOWS else ""
 
     def tools(root):
@@ -180,7 +185,8 @@ def test_everything(work, r1, r2, r3, probe, vm, argv):
     sharp, sharpc, hone = tools(root)
     v1 = root / "versions" / "9.9.9"
     check("layout: bin has the starters", all(p.is_file() for p in (sharp, sharpc, hone, root / "bin" / ("sdb" + (".exe" if WINDOWS else "")))), os.listdir(root / "bin"))
-    check("layout: versions/9.9.9 is whole", all((v1 / n).exists() for n in (exe, "compiler", "lib", "examples/hello.sharp", "VERSION.txt", "hone/hone-v0.1.0")), os.listdir(v1))
+    check("layout: versions/9.9.9 is whole", all((v1 / n).exists() for n in (vm_exe, debug_exe, "compiler", "lib", "examples/hello.sharp", "VERSION.txt", "hone/hone-v0.1.0")), os.listdir(v1))
+    check("layout: the version has no program called sharp (the command is the starter)", not (v1 / exe).exists(), os.listdir(v1))
     check("current says 9.9.9 (no newline needed)", (root / "current").read_text().strip() == "9.9.9", (root / "current").read_text())
     check("no .part or .old left behind", not [p for p in (root / "versions").iterdir() if p.name.endswith((".part", ".old"))])
     check("nothing of the old flat layout in the root", not any((root / n).exists() for n in ("compiler", "lib", "examples", "VERSION.txt")))
@@ -207,6 +213,24 @@ def test_everything(work, r1, r2, r3, probe, vm, argv):
     with open(out_file, "w") as handle:
         subprocess.run([str(sharp), str(probe_out), "x"], stdout=handle, env=clean_env())
     check("output redirected to a file arrives", "[x]" in out_file.read_text(), out_file.read_text())
+
+    # ------------------------------------------------------------------ 2a. sharp --debug: the debug VM
+    print("== sharp --debug starts the version's other VM")
+    debugged = run([sharp, "--debug", probe_out, "a", "b c", "", 'q"uote', "back\\slash\\", "50%"])
+    check("--debug is the starter's word: the program gets the same arguments as without it",
+          debugged.returncode == 0 and debugged.stdout == shimmed.stdout and "[--debug]" not in debugged.stdout, debugged.stdout + "|" + shimmed.stdout)
+    later = run([sharp, probe_out, "--debug"])
+    check("... only as the FIRST word: after the program it is the program's argument", "[--debug]" in later.stdout, said(later))
+    # (which file ran: with the VM out of the way, --debug still runs and plain `sharp` cannot)
+    (v1 / vm_exe).rename(v1 / (vm_exe + ".away"))
+    only_debug, plain = run([sharp, "--debug", "-V"]), run([sharp, "-V"])
+    (v1 / (vm_exe + ".away")).rename(v1 / vm_exe)
+    check("sharp --debug runs sharp-vm-debug, sharp runs sharp-vm",
+          only_debug.returncode == 0 and plain.returncode == 1 and "no program of that name" in plain.stderr, said(only_debug) + "|" + said(plain))
+    (v1 / debug_exe).rename(v1 / (debug_exe + ".away"))
+    none = run([sharp, "--debug", "-V"])
+    (v1 / (debug_exe + ".away")).rename(v1 / debug_exe)
+    check("a version without a debug VM says so", none.returncode == 1 and "has no debug VM" in none.stderr, said(none))
     from_hone = run([hone, "--version"])
     check("hone starter runs the hone program and sets SHARP_ROOT and HONE_HOME",
           from_hone.returncode == 0 and "SHARP_ROOT=" + str(root) in from_hone.stdout.replace("\r", "")
@@ -308,7 +332,7 @@ def test_everything(work, r1, r2, r3, probe, vm, argv):
     print("== the same version again; a program that is running")
     r = install(r2, root)
     check("installing 9.9.10 again replaces it (exit 0, no .old, still whole)",
-          r.returncode == 0 and not (root / "versions" / "9.9.10.old").exists() and (v2 / exe).is_file(), said(r))
+          r.returncode == 0 and not (root / "versions" / "9.9.10.old").exists() and (v2 / vm_exe).is_file(), said(r))
     runner = subprocess.Popen([str(sharp), str(probe_out), "sleep"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=clean_env())
     time.sleep(1.5)
     snapshot = tree(v2)
@@ -402,7 +426,7 @@ def test_everything(work, r1, r2, r3, probe, vm, argv):
     r = install(zip4, root4)
     check("a zip with only this system's folder installs (exit 0, its proof ran)", r.returncode == 0 and "Hello from Sharp" in r.stdout, said(r))
     v4 = root4 / "versions" / "9.9.12"
-    check("... into versions/9.9.12, VERSION.txt with its platform line", (v4 / exe).exists() and "platform: " + mine in (v4 / "VERSION.txt").read_text(), os.listdir(v4))
+    check("... into versions/9.9.12, VERSION.txt with its platform line", (v4 / vm_exe).exists() and "platform: " + mine in (v4 / "VERSION.txt").read_text(), os.listdir(v4))
     check("... and the matching platform gets no warning", "WARNING" not in r.stdout, r.stdout)
     uninstall(zip4, root4)
     time.sleep(3)

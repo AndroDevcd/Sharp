@@ -1,0 +1,57 @@
+mod main;
+
+import ( std.io )
+
+// storage (Are We Fast Yet): a tree of arrays built recursively, 7 levels deep: a leaf is an array of 2 to 11
+// empty places (the generator decides), every other node an array of 4 subtrees. RUNS trees a round, each counting
+// the arrays it made (5461). The result is the count of the last tree, times the number of runs.
+
+RUNS : long = 1000;
+DEPTH : long = 7;
+
+class random {
+    seed : long = 74755;
+
+    def next() : long {
+        seed = ((seed * 1309) + 13849) & 65535;
+        return seed;
+    }
+}
+
+count : long = 0;
+
+def build_tree_depth(depth: long, random: random) : object {
+    count++;
+    if(depth == 1) {
+        return new object[random.next() % 10 + 2];
+    }
+    arr := new object[4];
+    for(i : long = 0; i < 4; i++) { arr[i] = build_tree_depth(depth - 1, random); }
+    return arr;
+}
+
+def one_run() : long {
+    random := new random();
+    count = 0;
+    build_tree_depth(DEPTH, random);
+    return count;
+}
+
+def one_round() : long {
+    total : long = 0;
+    for(n : long = 0; n < RUNS; n++) { total += one_run(); }
+    return total;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

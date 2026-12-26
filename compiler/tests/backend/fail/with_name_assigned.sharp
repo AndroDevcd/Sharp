@@ -1,0 +1,62 @@
+// expect: E0623 E0623 E0623 E0623 E0623 E0623 E0623 E0623
+mod app;
+
+// The value of a `with` is the value in its parentheses, always. Its name is a
+// second variable that holds that value: a new value given to the name would
+// stay in that variable and be lost when the block ends. Changing what is
+// INSIDE the value is how the value is changed.
+
+class car {
+    wheels : long = 4;
+    name : string = "";
+}
+
+def find_car() : car? { return new car(); }
+def limit() : long? { return 5; }
+def count() : long { return 5; }
+def ratio() : double { return 1.5; }
+def title() : string? { return "a"; }
+
+def main() {
+    found := with(find_car()) as c {
+        c.wheels = 8;                                       // the object is changed: fine
+        c.name = "kept";                                    // fine
+        c = new car();                                      // E0623: `found` would still be the car that was found
+    };
+
+    with(find_car()) as c {
+        other := c;                                         // another variable for another value: fine
+        other = new car();
+        other.wheels = 2;
+    }
+
+    with(limit()) as n {
+        n = 7;                                              // E0623: `n` is the number itself, a copy
+        n += 1;                                             // E0623
+        n++;                                                // E0623
+        --n;                                                // E0623
+        m : long = n + 1;                                   // reading it is fine
+        m++;
+    }
+
+    // a plain number that cannot be null is a copy just the same; the message names its box (`long_ref`, `double_ref`)
+    with(count()) as k {
+        k = 7;                                              // E0623
+    }
+    with(ratio()) as r {
+        r = 0.5;                                            // E0623
+    }
+
+    with(title()) as t {
+        t = "b";                                            // E0623: a string is stored, never written into
+        size : long = t.size();                             // fine
+    }
+
+    box := with(new int_ref(1)) as b {
+        b = 7;                                              // fine: the number goes INTO the box (its operator=)
+    };
+
+    // a name of the same spelling outside a `with` is an ordinary variable
+    c := new car();
+    c = new car();
+}

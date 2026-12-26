@@ -5,11 +5,17 @@
  * use and start THAT version's program with the same command line, the same standard input, output
  * and error, and give back its exit code:
  *
- *     <root>\bin\<name>.exe   ->   <root>\versions\<version>\<name>.exe
+ *     <root>\bin\sharp.exe           ->   <root>\versions\<version>\sharp-vm.exe          the VM
+ *     <root>\bin\sharp.exe --debug   ->   <root>\versions\<version>\sharp-vm-debug.exe    the debug VM: the collector's log and
+ *                                         stress (-gclog, -gcstress <n>), the VM's own counters, what its compiled code does.
+ *                                         `--debug` is this starter's word and has to come first: the VM does not get it.
+ *     <root>\bin\sdb.exe             ->   <root>\versions\<version>\sdb.exe               the debugger
  *
  *   <root>      the folder above the one this file is in (SHARP_INSTALL_ROOT names another, for tests)
  *   <version>   the text of <root>\current, or the environment variable SHARP_VERSION for one run
- *   <name>      this file's own name (sharp, sdb)
+ *
+ * A version from before the VM had two programs has one, sharp.exe: that one is started, and `--debug` says that such a
+ * version has none.
  *
  * It runs for EVERY start of a Sharp program, so it is a small native program (a .cmd would add the
  * start of cmd.exe to every run): no C library, only kernel32. Build (build-scripts/steps/vm.py,
@@ -132,6 +138,35 @@ static const wchar_t *after_program(const wchar_t *line)
     return p;     /* the blank (if any) after the name is kept */
 }
 
+/*
+ * `rest` is what after_program gave. When its first word is --debug: what comes after that word (the blank after it is
+ * kept, as after_program keeps the one after the name); else NULL.
+ */
+static const wchar_t *after_debug(const wchar_t *rest)
+{
+    static const wchar_t word[] = L"--debug";
+    const wchar_t *p = rest;
+    while (*p == L' ' || *p == L'\t') p++;
+    int i = 0;
+    while (word[i] && p[i] == word[i]) i++;
+    if (word[i]) return NULL;
+    if (p[i] && p[i] != L' ' && p[i] != L'\t') return NULL;      /* --debugger, --debug=x: another word, the VM's to refuse */
+    return p + i;
+}
+
+/* is there a file <root>\versions\<version>\<program>.exe ? (g_target is left holding that path) */
+static BOOL version_has(const wchar_t *program)
+{
+    g_target[0] = 0;
+    append(g_target, BIG, g_root);
+    append(g_target, BIG, L"\\versions\\");
+    append(g_target, BIG, g_version);
+    append(g_target, BIG, L"\\");
+    append(g_target, BIG, program);
+    append(g_target, BIG, L".exe");
+    return GetFileAttributesW(g_target) != INVALID_FILE_ATTRIBUTES;
+}
+
 static int run(void)
 {
     DWORD n = GetModuleFileNameW(NULL, g_self, BIG);
@@ -197,11 +232,21 @@ static int run(void)
         say(g_name, L": version ", g_version, L" is not installed: run  hone sharp install <version>  or  hone sharp use <another version>");
         return 1;
     }
-    append(g_target, BIG, L"\\");
-    append(g_target, BIG, g_name);
-    append(g_target, BIG, L".exe");
-    attributes = GetFileAttributesW(g_target);
-    if (attributes == INVALID_FILE_ATTRIBUTES) {
+    /* which program of the version: sharp -> the VM, or the debug VM when the first word is --debug; any other name -> itself */
+    const wchar_t *rest = after_program(GetCommandLineW());
+    if (same_name(g_name, L"sharp")) {
+        const wchar_t *debugged = after_debug(rest);
+        if (debugged) {
+            rest = debugged;
+            if (!version_has(L"sharp-vm-debug")) {
+                say(L"sharp: Sharp ", g_version, L" has no debug VM (sharp-vm-debug.exe): run the program without --debug", NULL);
+                return 1;
+            }
+        } else if (!version_has(L"sharp-vm") && !version_has(L"sharp")) {
+            say(g_name, L": Sharp ", g_version, L" has no program of that name");
+            return 1;
+        }
+    } else if (!version_has(g_name)) {
         say(g_name, L": Sharp ", g_version, L" has no program of that name");
         return 1;
     }
@@ -221,7 +266,7 @@ static int run(void)
         append(g_command, BIG, L" -mem ");
         append(g_command, BIG, memory);
     }
-    append(g_command, BIG, after_program(GetCommandLineW()));
+    append(g_command, BIG, rest);
 
     STARTUPINFOW startup;
     PROCESS_INFORMATION process;

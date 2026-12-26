@@ -9,7 +9,8 @@
 #
 #     bin/                the starters on your PATH: sharp  sdb  sharpc  hone (each version carries its own: `hone sharp use` puts them here;
 #                         they run the version named in `current`)
-#     versions/<version>/ one whole version: sharp, sdb, sharpgui.so, compiler, lib, examples, hone, VERSION.txt
+#     versions/<version>/ one whole version: sharp-vm (the VM), sharp-vm-debug (the debug VM: `sharp --debug`), sdb, sharpgui.so,
+#                         compiler, lib, examples, hone, VERSION.txt
 #     current             a text file: the version in use
 #     options             the settings of the tools (memory), written by `hone config`; only a full uninstall removes it
 #     packages/           what hone downloaded (shared by every version; no install or uninstall removes it)
@@ -76,7 +77,7 @@ if [ -n "$PLATFORM" ]; then
     fi
 fi
 
-if [ ! -f "$HERE/sharp" ] || [ ! -f "$HERE/starter" ] || [ ! -d "$SHARED/lib" ] || [ ! -d "$SHARED/compiler" ]; then
+if [ ! -f "$HERE/sharp-vm" ] || [ ! -f "$HERE/starter" ] || [ ! -d "$SHARED/lib" ] || [ ! -d "$SHARED/compiler" ]; then
     echo "This script must stay inside the unpacked sharp-@VERSION@ folder: it needs the"
     echo "'shared' folder next to the 'linux' folder. Unpack the whole archive and run it from there."
     exit 1
@@ -108,11 +109,13 @@ fi
 # ---- the new version is written to <version>.part and renamed when it is whole
 rm -rf "$TARGET.part"
 mkdir -p "$TARGET.part"
-cp "$HERE/sharp" "$TARGET.part/"
-chmod +x "$TARGET.part/sharp"
+cp "$HERE/sharp-vm" "$TARGET.part/"
+chmod +x "$TARGET.part/sharp-vm"
+# the debug VM: what `sharp --debug` runs
+[ -f "$HERE/sharp-vm-debug" ] && cp "$HERE/sharp-vm-debug" "$TARGET.part/" && chmod +x "$TARGET.part/sharp-vm-debug"
 # sdb, the debugger
 [ -f "$HERE/sdb" ] && cp "$HERE/sdb" "$TARGET.part/" && chmod +x "$TARGET.part/sdb"
-# the GUI's native library goes beside sharp: std.guikit loads it from the VM's own folder
+# the GUI's native library goes beside the VM: std.guikit loads it from the VM's own folder
 [ -f "$HERE/sharpgui.so" ] && cp "$HERE/sharpgui.so" "$TARGET.part/"
 cp "$HERE/../VERSION.txt" "$TARGET.part/" 2>/dev/null || true
 cp -r "$SHARED/compiler" "$SHARED/lib" "$SHARED/examples" "$TARGET.part/"
@@ -123,7 +126,7 @@ mkdir -p "$TARGET.part/starters"
 cp "$HERE/starter" "$HERE/sharpc" "$TARGET.part/starters/"
 [ -f "$HERE/hone" ] && cp "$HERE/hone" "$TARGET.part/starters/"
 chmod 755 "$TARGET.part/starters/"*
-if [ ! -x "$TARGET.part/sharp" ] || [ ! -d "$TARGET.part/lib" ]; then
+if [ ! -x "$TARGET.part/sharp-vm" ] || [ ! -d "$TARGET.part/lib" ]; then
     echo "The files could not be copied to $DEST."
     exit 1
 fi

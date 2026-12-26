@@ -487,7 +487,7 @@ static const int DECIMAL_HOME[4] = { 8, 9, 10, 11 };
 
 /** (a local far up the frame is left out: reading it again would need a register to build its address in) */
 void Arm32Machine::home_locals(const std::vector<int32_t> &, const std::vector<int32_t> &decimal) {
-    const char *text = getenv("SHARP_ARM_HOMES");
+    const char *text = DEBUG_VM_SETTING("SHARP_ARM_HOMES");
     if(text != nullptr && (text[0] == '0' || text[0] == '1')) return;
     for(int32_t offset : decimal)
         if(offset >= 0 && offset <= 1020 && decimal_homes.size() < 4) decimal_homes.push_back(offset);

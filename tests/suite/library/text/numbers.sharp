@@ -255,12 +255,14 @@ tests "suite.library.text.numbers" {
 
     // ---- string_format.sharp
     test "format" {
-        expect(sentence.format({ "cart", "3" })).named("format").should_be("cart has 3 items");
-        expect(indexed.format({ "a", "b" })).named("format with indexes").should_be("b before a, b again");
-        expect(braces.format_one("x")).named("format with doubled braces").should_be("{literal} x");
-        expect(named.format_one("this")).named("format leaves other braces alone").should_be("{name} stays, this goes");
+        expect(sentence.format("cart", "3")).named("format").should_be("cart has 3 items");
+        expect(indexed.format("a", "b")).named("format with indexes").should_be("b before a, b again");
+        expect(braces.format("x")).named("format with doubled braces").should_be("{literal} x");
+        expect(named.format("this")).named("format leaves other braces alone").should_be("{name} stays, this goes");
+        expect(sentence.format({ "cart", "3" })).named("format with an array").should_be("cart has 3 items");
+        expect("none".format()).named("format with no arguments").should_be("none");
     }
-    test "format with too few arguments" { expect_throws<illegal_argument_exception>() { sentence.format_one("only one"); }; }
+    test "format with too few arguments" { expect_throws<illegal_argument_exception>() { sentence.format("only one"); }; }
     test "escape, quote, ellipsize and string.of_..." {
         expect(raw.escape()).named("escape").should_be("a\\tb\\n\\\"c\\\"\\\\");
         expect(raw.escape().unescape()).named("unescape undoes escape").should_be(raw);

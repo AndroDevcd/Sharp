@@ -445,6 +445,111 @@ tests "suite.library.net.http_server" {
         }
     }
 
+    // ---------------------------------------------------------------- http_threading.event_loops: each worker has connections of its own
+    tests "event_loops" {
+        looped : http_server?;
+        at : long = 0;
+        site : string = "";
+        hello : string = "GET /hello HTTP/1.1\r\nHost: x\r\n\r\n";
+        before_each {
+            looped = suite_server().threading(http_threading.event_loops);
+            looped!!.workers = 2;
+            looped!!.GET("/wait") { thread.sleep(1500); it.text("waited"); };
+            at = looped!!.start(0, true);
+            site = "http://127.0.0.1:" + at;
+        }
+        after_each {
+            looped!!.stop();
+            http.use(new http_client());
+        }
+
+        test "requests are answered as by a server whose handlers wait" {
+            expect(http.GET(site + "/hello").text()).named("text").should_be("hello");
+            expect(http.GET(site + "/hello").header("X-Server")!!).named("the after hook's header").should_be("suite");
+            expect(http.GET(site + "/users/2").json().string_or("name", "")).named("json, a part in braces").should_be("bob");
+            expect(http.POST(site + "/users") { it.json("name", "dora"); }.status).named("POST").should_be(201);
+            expect(http.GET(site + "/nowhere").status).named("no route").should_be(404);
+            expect(http.GET(site + "/broken").status).named("a handler that throws").should_be(500);
+            answered : long = 0;
+            for(i : long = 0; i < 50; i++) { if(http.GET(site + "/hello").text() == "hello") { answered++; } }
+            expect(answered).named("fifty requests on a kept connection").should_be(50);
+            // more connections than workers, all asking at once and each three times
+            open := new list<tcp_socket>();
+            for(i : long = 0; i < 24; i++) { open.add(tcp_socket.connect("127.0.0.1", at).set_timeout(5000)); }
+            said : long = 0;
+            for(round : long = 0; round < 3; round++) {
+                for(i : long = 0; i < open.size(); i++) { open.at(i).write_text(hello); }
+                for(i : long = 0; i < open.size(); i++) { if(answer_of(open.at(i)).contains("hello")) { said++; } }
+            }
+            for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
+            expect(said).named("24 connections, three requests each").should_be(72);
+        }
+
+        @slow("1.5 s: handlers that really wait")
+        test "a handler that waits: the other connections of its worker are handed on and answered meanwhile" {
+            open : list<tcp_socket> = owned_connections(at, hello);
+            // (both workers are held: each has four of the eight connections)
+            open.at(0).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n");
+            open.at(1).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n");
+            thread.sleep(60);
+            began : double = nano_time();
+            answered : long = 0;
+            for(i : long = 2; i < 8; i++) {
+                open.at(i).write_text(hello);
+                if(answer_of(open.at(i)).contains("hello")) { answered++; }
+            }
+            took : double = (nano_time() - began) / 1000000;
+            expect(answered).named("of the six other connections, answered").should_be(6);
+            expect_true(took < 1000);                                       // (the waits last 1500)
+            fresh := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+            fresh.write_text(hello);
+            expect_true(answer_of(fresh).contains("hello"));                // a new connection, while both wait
+            expect_true((nano_time() - began) / 1000000 < 1000);
+            fresh.close();
+            expect_true(answer_of(open.at(0)).contains("waited"));
+            expect_true(answer_of(open.at(1)).contains("waited"));
+            // ... and the connections that were handed on go on being answered afterwards
+            for(i : long = 0; i < 8; i++) {
+                open.at(i).write_text(hello);
+                expect_true(answer_of(open.at(i)).contains("hello"));
+            }
+            for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
+        }
+
+        test "answer_later: the answer is sent after the handler has returned, and the connection takes the next request" {
+            first := http.GET(site + "/later");
+            expect(first.status).named("the status given later").should_be(202);
+            expect(first.text()).named("the body given later").should_be("late");
+            expect(http.GET(site + "/later").text()).named("a second one on the same connection").should_be("late");
+            expect(http.GET(site + "/hello").text()).named("an ordinary request after them").should_be("hello");
+            expect(http.GET(site + "/later-now").text()).named("send() before the handler returned").should_be("at once");
+            expect(http.GET(site + "/later-broken").status).named("a handler that throws is answered at once").should_be(409);
+            open := new list<tcp_socket>();
+            for(i : long = 0; i < 12; i++) {
+                one := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+                one.write_text("GET /later HTTP/1.1\r\nHost: x\r\n\r\n");
+                open.add(one);
+            }
+            late : long = 0;
+            for(i : long = 0; i < open.size(); i++) {
+                if(answer_of(open.at(i)).contains("late")) { late++; }
+                open.at(i).close();
+            }
+            expect(late).named("of twelve asked at once, answered").should_be(12);
+        }
+
+        test "the server stops while a handler is waiting, and nobody answers after" {
+            one := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+            one.write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n");
+            thread.sleep(60);
+            looped!!.stop();
+            expect_false(looped!!.is_running());
+            one.close();
+            http.use(new http_client());
+            expect_throws<http_exception>() { http.GET(site + "/hello") { it.silence_timeout(1000); }; };
+        }
+    }
+
     // ---------------------------------------------------------------- an answer that comes later
     test "answer_later: the answer is sent after the handler has returned, and the connection takes the next request" {
         first := http.GET(root + "/later");

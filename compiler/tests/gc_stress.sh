@@ -12,8 +12,11 @@
 #
 #     EVERY=<n>       collect after every n new objects (default 40)
 #     VM_OPTIONS=     options for the VM (-nojit)
-#     SHARP=<the VM>  SUITE=<the suite's project folder, where its program runs>
-#                     (defaults ~/sharp_work/sharp_dev/sharp, ~/sharp_work/suite)
+#     DEBUG_VM=<the debug VM>  SUITE=<the suite's project folder, where its program runs>
+#                     (defaults ~/sharp_work/sharp_debug_dev/sharp, ~/sharp_work/suite)
+#
+# IT RUNS ON THE DEBUG VM (debug_vm.sh builds it when the sources are newer): the collector's stress is not in the VM
+# people run. The two are the same VM but for what watches it, so an object lost here is lost there.
 #
 # The program must still pass: exit code 0 and `all N tests passed` (compiler/tests/suite_program.sh;
 # a run that dies without its summary is run again one top-level group at a time, which names the
@@ -21,7 +24,8 @@
 # line for each folder, the failed tests below it; exits 1 when one did not pass.
 # What each run printed: <folder>/gc_stress.txt (gc_stress-nojit.txt with -nojit).
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SHARP=${SHARP:-${SHARP_WORK:-$HOME/sharp_work}/sharp_dev/sharp}
+source "$HERE/debug_vm.sh"
+SHARP=$DEBUG_VM
 SUITE=${SUITE:-${SHARP_WORK:-$HOME/sharp_work}/suite}
 source "$HERE/suite_program.sh"
 EVERY=${EVERY:-40}

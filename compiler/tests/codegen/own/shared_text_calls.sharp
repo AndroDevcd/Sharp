@@ -1,0 +1,73 @@
+mod main;
+
+import ( std.io )
+
+// output:
+// 10
+// 1
+// 10
+// 8
+// 8
+// 3
+// 10
+// 110
+
+/*
+ * A text literal handed to a function of the library that only READS it (the functions with `@reads_only`: string's `==`, `!=`,
+ * `find`, and `+`, which makes a new string) is the one shared string with -O (backend/optimizer/passes/calls/shared_literals.sharp):
+ * no string is made when the line runs. This program is run plain, with -O and without the JIT, and all must print the block; the
+ * compiler's own IR is looked at by codegen.sh: the literals of `compares_equal`, `compares_unequal`, `finds_text`, `adds_tail` and
+ * `adds_number` must say `(shared)`, and the one of `compare_and_keep` must not (it is kept in a global too). The literal on the LEFT
+ * of a `+` (`adds_head`) stays a new string on purpose: `s + ""` is `s` itself, so that literal could be what the sum gives back.
+ *
+ *      10      "Ada" == "Ada" is true, "Bob" == "Ada" is not
+ *      1       != the other way round
+ *      10      "Ada".find("da") is true, "Bob".find("da") is not
+ *      8       "Ada" + " tail" is "Ada tail"
+ *      8       "head " + "Ada" (the literal on the left)
+ *      3       "n=" + 7
+ *      10      ten runs of the same lines: the results do not drift, nothing wrote into a literal
+ *      110     a literal that is compared AND kept is a new string each time: both compare true, the two kept are two objects
+ */
+saved : string = "";
+
+def num(b: bool) : long {
+    if(b) { return 1; }
+    return 0;
+}
+
+def compares_equal(s: string) : bool { return s == "Ada"; }
+def compares_unequal(s: string) : bool { return s != "Ada"; }
+def finds_text(s: string) : bool { return s.find("da"); }
+def adds_tail(s: string) : string { return s + " tail"; }
+def adds_head(s: string) : string { return "head " + s; }
+def adds_number(n: long) : string { return "n=" + n; }
+
+def compare_and_keep(s: string) : bool {
+    twin : string = "twin";
+    saved = twin;
+    return s == twin;
+}
+
+def main() {
+    show(num(compares_equal("Ada")) * 10 + num(compares_equal("Bob")));
+    show(num(compares_unequal("Ada")) * 10 + num(compares_unequal("Bob")));
+    show(num(finds_text("Ada")) * 10 + num(finds_text("Bob")));
+    show(sizeof(adds_tail("Ada").data));
+    show(sizeof(adds_head("Ada").data));
+    show(sizeof(adds_number(7).data));
+
+    count : long = 0;
+    for(i : long = 0; i < 10; i++) {
+        if(compares_equal("Ada") && !compares_equal("Bob") && adds_tail("x") == "x tail" && adds_head("y") == "head y" && adds_number(5) == "n=5") {
+            count++;
+        }
+    }
+    show(count);
+
+    a : bool = compare_and_keep("twin");
+    first : string = saved;
+    b : bool = compare_and_keep("twin");
+    second : string = saved;
+    show(num(a) * 100 + num(b) * 10 + num((first as object) == (second as object)));
+}

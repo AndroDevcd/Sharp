@@ -70,6 +70,7 @@ def analyse_increment(context: analysis_context, node: long, is_postfix: long) :
     }
 
     check_const(context, target, node);
+    check_with_name(context, target.storage, node);
     made := new bound_increment(context.unit, node, target.storage!!, operation == P_DEC, is_postfix);
     made.getter = target.getter;
     made.setter = target.setter;

@@ -79,10 +79,14 @@ struct jit_compiled_function {
     // arguments, everything is already in the CPU registers the backend
     // reserves. Null when the backend has no direct calls.
     void* directEntry;
-    void** jumpTable;               // machine code address of each bytecode instruction, by pc
+    void** jumpTable;              // machine code address of each bytecode instruction, by pc
     size_t jumpTableSize;
     size_t codeSize;
     bool isCompiled;
+    // [LAZY-RECORD] (x64) Can this function's own code leave register mode - call the VM's C++, or make a
+    // call that does? Then the record of a call of it is read, and its callers write it at the call.
+    // false: its code only computes and calls functions like itself, and a call of it writes no record.
+    bool leavesRegisterMode;
     sharp_function* originalFunction;
 };
 
@@ -91,7 +95,7 @@ struct jit_compiled_function {
  * handler AsmJit silently drops the instruction and the rest of the function is
  * still emitted: code that runs but does the wrong thing. A backend attaches
  * one of these and refuses to install a function when `failed` is set.
- * Build with -DJIT_DEBUG to see which instruction was rejected.
+ * The debug VM (SHARP_DEBUG_VM) says which instruction was rejected.
  */
 #ifdef SHARP_HAS_ASMJIT
 class JitErrorHandler : public asmjit::ErrorHandler {
@@ -99,7 +103,7 @@ public:
     bool failed = false;
     void handleError(asmjit::Error err, const char* message, asmjit::BaseEmitter* origin) override {
         failed = true;
-#ifdef JIT_DEBUG
+#ifdef SHARP_DEBUG_VM
         fprintf(stderr, "jit: assembler error: %s\n", message);
 #endif
     }

@@ -1,0 +1,72 @@
+mod main;
+
+import ( std.io )
+
+// list (Are We Fast Yet): three singly linked lists of 15, 10 and 6 elements, and the Takeuchi function written
+// on lists (`tail`), RUNS times a round. The result is the length of the list the last call gave (10), times the
+// number of runs.
+
+RUNS : long = 20000;
+
+class element {
+    val : long = 0;
+    next : element? = null;
+
+    element(val: long) { self->val = val; }
+}
+
+def make_list(length: long) : element? {
+    if(length == 0) { return null; }
+    e := new element(length);
+    e.next = make_list(length - 1);
+    return e;
+}
+
+def length(node: element?) : long {
+    if(node == null) { return 0; }
+    return 1 + length(node!!.next);
+}
+
+def is_shorter_than(x: element?, y: element?) : bool {
+    x_tail : element? = x;
+    y_tail : element? = y;
+    while(y_tail != null) {
+        if(x_tail == null) { return true; }
+        x_tail = x_tail!!.next;
+        y_tail = y_tail!!.next;
+    }
+    return false;
+}
+
+def tail(x: element?, y: element?, z: element?) : element? {
+    if(is_shorter_than(y, x)) {
+        return tail(tail(x!!.next, y, z), tail(y!!.next, z, x), tail(z!!.next, x, y));
+    }
+    return z;
+}
+
+def one_run() : long {
+    x := make_list(15);
+    y := make_list(10);
+    z := make_list(6);
+    return length(tail(x, y, z));
+}
+
+def one_round() : long {
+    total : long = 0;
+    for(n : long = 0; n < RUNS; n++) { total += one_run(); }
+    return total;
+}
+
+def main(args: string[]) : int {
+    rounds : long = 1;
+    if(sizeof(args) > 0) { rounds = io_strings.parse_int(args[0]) as long; }
+    result : long = 0;
+    for(r : long = 1; r <= rounds; r++) {
+        started : long = nano_time();
+        result = one_round();
+        println("round " + r + ": " + ((nano_time() - started) / 1000));
+    }
+    println("result: " + result);
+    return 0;
+}

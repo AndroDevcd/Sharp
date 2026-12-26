@@ -9,14 +9,27 @@
 // loop cost about 3.
 //
 // THE DIRECT WAY (this file)
-// The caller's machine code does what prepare_method() does - record how to get
-// back (a `frame` in task->frames), point fp / sp / pc at the callee - and then
-// calls the callee's machine code itself. RET does what return_method() does.
+// The caller's machine code does what prepare_method() does - point fp / sp at
+// the callee - and then calls the callee's machine code itself. RET does what
+// return_method() does.
 //
-// The list of callers (task->frames) and the stack slots end up EXACTLY as the
-// slow way leaves them. Stack traces, exceptions, the garbage collector and
-// continuing a fiber therefore need no change, and a direct call can be mixed
-// freely with the slow way and the interpreter.
+// THE RECORD OF HOW TO GET BACK (a `frame` in task->frames) IS NOT WRITTEN BY A
+// DIRECT CALL: tag [LAZY-RECORD]. It was five fields, about fifteen instructions,
+// for a list that is read only when C++ pops a frame, for a stack trace, by an
+// exception going up and when a fiber is continued. A direct call leaves two
+// things instead, both free:
+//      - the machine call puts the address it returns to into the callee's
+//        machine frame, and the seven bytes at that address are a MARK
+//        (call_site_mark): an instruction that does nothing and holds a number,
+//        which names the calling function and the calling instruction
+//      - how far the caller's fp is below sp (FRAME_FP_BELOW_SP), which the
+//        caller keeps for its own return anyway
+// When compiled code leaves register mode (save_frame_state, x64_generator.cpp)
+// the records that are missing are written from those: jit_rt_fill_frames, at
+// the end of this file. So the list of callers and the stack slots are EXACTLY
+// as the slow way leaves them whenever anything else can look. Stack traces,
+// exceptions, the garbage collector and continuing a fiber need no change, and
+// a direct call can be mixed freely with the slow way and the interpreter.
 //
 // What the slow way also keeps - which function runs NOW and where its frame
 // is: task->current, rom, pc, fp, sp - a direct call does not write, neither on
@@ -29,12 +42,16 @@
 // known when the caller is compiled (the callee, its frame size, both pcs).
 //
 // Kept on the slow way: CALLD and INVOKE_DELEGATE (the callee is not known),
-// RET with an exception, and builds with SAFE_EXECUTION or SHARP_TELEMETRY
-// (prepare_method() checks and counts things there).
+// RET with an exception, and builds with SAFE_EXECUTION or SHARP_TYPE_CHECK
+// (prepare_method() checks things there).
 //
 
 #include "../x64_generator.h"
 #include "../../../memory/function_value.h"
+#include "../../../multitasking/thread/stack_limits.h"
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
 
 using namespace asmjit;
 
@@ -42,6 +59,225 @@ namespace x64jit {
 
 static_assert(sizeof(::frame) == 40, "x64 jit: direct calls index task->frames by 40 bytes");
 static_assert(sizeof(opcode_instr) == 4, "x64 jit: an instruction word is 4 bytes");
+static_assert(FRAME_OF_CALLER == FRAME_SIZE + 8, "x64 jit: a caller's machine frame lies behind ours and the return address");
+
+// ---------------------------------------------------------------------------------
+// [LAZY-RECORD] THE CALL SITES: what the mark after a direct call names
+// ---------------------------------------------------------------------------------
+
+/** one direct call in compiled code: what the frame record of that call says, as far as it is known when the code is written */
+struct jit_call_site {
+    int32_t caller;         // frame.returnAddress: the address of the function that calls
+    opcode_instr *pc;       // frame.pc: the calling instruction (its last word)
+};
+
+// The sites are kept in blocks that never move, so a number stays good while other functions are
+// compiled: a block is made by the compiling thread (which holds the jit lock, jit_try_compile) before
+// any code with a number in it can run, and read by any thread without a lock.
+static const uint32_t SITE_BLOCK = 4096, SITE_BLOCKS = 65536;
+static std::atomic<jit_call_site*> siteBlocks[SITE_BLOCKS];
+static std::atomic<uint32_t> siteCount{0};
+
+/** the number of a new call site */
+static uint32_t new_call_site(int32_t caller, opcode_instr *pc) {
+    const uint32_t number = siteCount.load(std::memory_order_relaxed);
+    if(number / SITE_BLOCK >= SITE_BLOCKS) {
+        fprintf(stderr, "sharp: the machine-code compiler has no room for another call site\n");
+        abort();
+    }
+    jit_call_site *block = siteBlocks[number / SITE_BLOCK].load(std::memory_order_acquire);
+    if(block == nullptr) {
+        block = (jit_call_site*) calloc(SITE_BLOCK, sizeof(jit_call_site));
+        if(block == nullptr) { fprintf(stderr, "sharp: out of memory (call sites)\n"); abort(); }
+        siteBlocks[number / SITE_BLOCK].store(block, std::memory_order_release);
+    }
+    block[number % SITE_BLOCK].caller = caller;
+    block[number % SITE_BLOCK].pc = pc;
+    siteCount.store(number + 1, std::memory_order_release);
+    return number;
+}
+
+/** the three bytes a mark begins with: `nop dword ptr [rax + a 32-bit number]` */
+static const uint8_t CALL_MARK[3] = { 0x0F, 0x1F, 0x80 };
+
+/**
+ * The mark of a direct call: it must be the very next thing after the machine call, because the
+ * address the callee returns to is how the mark is found.
+ *
+ *      // (runs nothing: the processor skips it)
+ *      nop [rax + number];         number = new_call_site(this function, callPc)
+ */
+void X64Generator::call_site_mark(opcode_instr *callPc) {
+    const uint32_t number = new_call_site((int32_t)function->address, callPc);
+    a.embed(CALL_MARK, sizeof(CALL_MARK));
+    a.embed(&number, sizeof(number));
+}
+
+/**
+ * The most records a list of callers may hold: fiber::frameLimit, which is the same for every
+ * fiber (fiber.cpp). A direct call tests the callee's place against it - a number in the code,
+ * nothing read from memory - so a recursion without end still ends as a stack_overflow_exception
+ * on the slow way (prepare_method), also for a function that uses no stack slot at all.
+ */
+static int32_t frame_limit() {
+    const size_t limit = virtualStackSize - (size_t)vm.mf.threadLocals;
+    return limit > (size_t)INT32_MAX ? INT32_MAX : (int32_t)limit;
+}
+
+static_assert(sizeof(jit_call_site) == 16 && offsetof(jit_call_site, pc) == 8, "x64 jit: fillFrames reads a call site by 16 bytes");
+static_assert(SITE_BLOCK == 4096, "x64 jit: fillFrames divides a site's number by 4096 with a shift");
+static_assert(sizeof(std::atomic<jit_call_site*>) == sizeof(jit_call_site*), "x64 jit: fillFrames reads a block's address as a plain pointer");
+
+// ---------------------------------------------------------------------------------
+// [LAZY-RECORD] WHICH CALLS STILL WRITE THE RECORD THEMSELVES
+//
+// Writing a record late costs more than writing it at the call: it is only cheaper when it is
+// never written. So a call whose record WILL be read writes it as it always did. That is a call
+// of a small function that is one call of the VM - an interrupt (INT): comparing two texts,
+// joining them, a list's primitive; the library's `asm` functions, which are never pasted into
+// their callers - or of a small function that wraps one. Their record is read on every call,
+// because the VM's own code is entered on every call.
+//
+// A wrong "yes" costs a record nobody read, which is what every direct call cost before; a wrong
+// "no" costs the longer way of writing it (fillFrames). Neither is a mistake.
+// ---------------------------------------------------------------------------------
+static const int32_t WANTS_RECORD_MOST_WORDS = 96;
+
+/** levels: how many calls deep to look (1: the function itself and what it calls) */
+static bool wants_record(const sharp_function *f, int levels) {
+    if(f->bytecode == nullptr || f->bytecodeSize <= 0 || f->bytecodeSize > WANTS_RECORD_MOST_WORDS) return false;
+    for(Int at = 0; at < f->bytecodeSize; at += instruction_length(GET_OP(f->bytecode[at]))) {
+        const uint32_t word = f->bytecode[at];
+        const int o = GET_OP(word);
+        if(o == Opcode::INT) return true;
+        if(o == Opcode::CALL && levels > 0) {
+            const Int address = GET_Da(word);
+            if(address > 0 && address < (Int) vm.mf.methods && vm.methods + address != f
+               && wants_record(vm.methods + address, levels - 1)) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * [LAZY-RECORD] fillFrames: writes the frame records that direct calls left out, from this
+ * function's machine frame up to the first frame whose record is written. Once a function, placed
+ * behind its code; reached by a machine call from where the function leaves register mode
+ * (save_frame_state) and from a call that writes its record itself (direct_call), in the middle
+ * of whatever the instruction was doing: EVERY register is as it was when it returns.
+ *
+ *      uintptr_t *m = our machine frame;                       // r8
+ *      sharp_function *callee = this function;                 // r9
+ *      stack_item *calleeFp = fp;                              // r10
+ *      if(m.place >= task->frameSize) return the_long_way();   // the list is too short: C++ makes it longer
+ *      while(!m.recorded) {
+ *          uint8_t *mark = m.return_address;                   // behind the machine call that entered `callee`
+ *          if(mark is not a call's mark) return the_long_way();        // (which stops the program with a message)
+ *          jit_call_site *site = siteBlocks[mark.number / 4096] + mark.number % 4096;
+ *          frame *f = task->frames + m.place;
+ *          f->returnAddress = site->caller;   f->pc = site->pc;
+ *          stack_item *spAtCall = calleeFp + callee->fpOffset;
+ *          stack_item *callerFp = spAtCall - caller_machine_frame(m).fp_below_sp;
+ *          f->sp = (spAtCall - callee->spOffset) - stack;
+ *          f->fp = callerFp - stack;
+ *          f->native = true;                                   // the caller is machine code
+ *          m.recorded = 1;
+ *          callee = vm.methods + site->caller;   calleeFp = callerFp;   m = caller_machine_frame(m);
+ *      }
+ *
+ * The long way is jit_rt_fill_frames, the same in C++ (below): it also makes the list longer.
+ */
+void X64Generator::emit_fill_frames() {
+    static const x86::Gp used[] = { x86::rax, x86::rcx, x86::rdx, x86::r8, x86::r9, x86::r10, x86::r11 };
+    const int usedCount = (int)(sizeof(used) / sizeof(used[0]));
+    const x86::Gp m = x86::r8, callee = x86::r9, calleeFp = x86::r10, r11 = x86::r11;
+    Label next = a.newLabel(), done = a.newLabel(), longWay = a.newLabel();
+
+    a.bind(fillFrames);
+    for(int i = 0; i < usedCount; i++) a.push(used[i]);
+    a.lea(m, x86::qword_ptr(x86::rsp, 8 * usedCount + 8));              // our machine frame: behind the pushes and the return address
+    a.mov(callee, (uint64_t)function);
+    a.mov(calleeFp, FP);
+    a.mov(x86::ecx, x86::dword_ptr(m, FRAME_INDEX));                    // the deepest place is ours: room for all of them?
+    a.cmp(rcx, fiber_field(offsetof(fiber, frameSize)));
+    a.jae(longWay);
+
+    a.bind(next);
+    a.cmp(x86::dword_ptr(m, FRAME_RECORDED), 0);
+    a.jne(done);
+    a.mov(x86::ecx, x86::dword_ptr(m, FRAME_INDEX));                    // rcx: the place
+    // ---- the call site      (rax)
+    a.mov(rax, x86::qword_ptr(m, FRAME_RETURN));
+    a.cmp(x86::word_ptr(rax), 0x1F0F);                                  // the mark's first two bytes ...
+    a.jne(longWay);
+    a.cmp(x86::byte_ptr(rax, 2), 0x80);                                 // ... and its third
+    a.jne(longWay);
+    a.mov(x86::eax, x86::dword_ptr(rax, (int32_t)sizeof(CALL_MARK)));   // the number
+    a.mov(x86::edx, x86::eax);
+    a.shr(x86::edx, 12);
+    a.mov(r11, (uint64_t)siteBlocks);
+    a.mov(rdx, x86::qword_ptr(r11, rdx, 3));
+    a.and_(x86::eax, (int32_t)(SITE_BLOCK - 1));
+    a.shl(rax, 4);
+    a.add(rax, rdx);
+    // ---- the record      (rdx)
+    a.lea(rdx, x86::qword_ptr(rcx, rcx, 2));                            // * 5
+    a.shl(rdx, 3);                                                      // * 8  -> * sizeof(frame)
+    a.add(rdx, fiber_field(offsetof(fiber, frames)));
+    a.movsxd(rcx, x86::dword_ptr(rax, offsetof(jit_call_site, caller)));        // rcx: the calling function's address
+    a.mov(x86::dword_ptr(rdx, offsetof(::frame, returnAddress)), x86::ecx);
+    a.mov(r11, x86::qword_ptr(rax, offsetof(jit_call_site, pc)));
+    a.mov(x86::qword_ptr(rdx, offsetof(::frame, pc)), r11);
+    // sp at the call (rax), the caller's fp (r11)
+    a.movsxd(rax, x86::dword_ptr(callee, offsetof(sharp_function, fpOffset)));
+    a.shl(rax, 4);
+    a.add(rax, calleeFp);
+    a.mov(r11, rax);
+    a.sub(r11, x86::qword_ptr(m, FRAME_OF_CALLER + FRAME_FP_BELOW_SP));
+    a.movsxd(calleeFp, x86::dword_ptr(callee, offsetof(sharp_function, spOffset)));     // (calleeFp is free: a scratch for a moment)
+    a.shl(calleeFp, 4);
+    a.sub(rax, calleeFp);
+    a.sub(rax, fiber_field(offsetof(fiber, stack)));
+    a.sar(rax, 4);                                                      // bytes -> slots
+    a.mov(x86::qword_ptr(rdx, offsetof(::frame, sp)), rax);
+    a.mov(calleeFp, r11);                                               // the next frame's callee is this caller
+    a.sub(r11, fiber_field(offsetof(fiber, stack)));
+    a.sar(r11, 4);
+    a.mov(x86::qword_ptr(rdx, offsetof(::frame, fp)), r11);
+    a.mov(x86::byte_ptr(rdx, offsetof(::frame, native)), 1);
+    a.mov(x86::dword_ptr(m, FRAME_RECORDED), 1);
+    // ---- one frame up
+    a.imul(rcx, rcx, (int32_t)sizeof(sharp_function));
+    a.mov(callee, (uint64_t)vm.methods);
+    a.add(callee, rcx);
+    a.add(m, FRAME_OF_CALLER);
+    a.jmp(next);
+
+    a.bind(done);
+    for(int i = usedCount - 1; i >= 0; i--) a.pop(used[i]);
+    a.ret();
+
+    // ---- the long way: jit_rt_fill_frames(task, the frame we stopped at, its function, its fp).
+    // C++ may change every register it need not keep: the rest of them, and the two decimals an instruction may hold.
+    static const x86::Gp more[] = { x86::rsi, x86::rdi };
+    a.bind(longWay);
+    a.push(more[0]);
+    a.push(more[1]);                                                    // 9 pushes + the return address = 80 bytes
+    a.sub(x86::rsp, 32);                                                // rsp is a multiple of 16 at the call
+    a.movups(x86::xmmword_ptr(x86::rsp), xmm0);
+    a.movups(x86::xmmword_ptr(x86::rsp, 16), xmm1);
+    a.mov(rdi, TASK);
+    a.mov(rsi, m);
+    a.mov(rdx, callee);
+    a.mov(rcx, calleeFp);
+    call_runtime(reinterpret_cast<void*>(jit_rt_fill_frames));
+    a.movups(xmm0, x86::xmmword_ptr(x86::rsp));
+    a.movups(xmm1, x86::xmmword_ptr(x86::rsp, 16));
+    a.add(x86::rsp, 32);
+    a.pop(more[1]);
+    a.pop(more[0]);
+    a.jmp(done);
+}
 
 /** rcx = task->frames + rcx   (rcx is an index) */
 static void frame_address(x86::Assembler &a) {
@@ -53,15 +289,29 @@ static void frame_address(x86::Assembler &a) {
 /**
  * CALL address        (see prepare_method() in virtual_machine.cpp)
  *
- *      if(!callee->isHighFrequency || no room on the stack || no room in frames
- *              || the thread's machine stack is nearly used up)
- *          -> the slow way                                  (slow_call)
- *      frame *f = task->frames + (our place in the list + 1);     (task->calls, callFramePtr: not written - [LAZY-STATE])
- *      f->returnAddress = this function;  f->pc = this CALL;
- *      f->sp = (sp - callee->spOffset) - stack;  f->fp = fp - stack;  f->native = true;
- *      fp = sp - callee->fpOffset;   sp += callee->frameStackOffset;       (in the registers only)
- *      (task->current, rom, pc, fp: not written - [LAZY-STATE])
- *      call the callee's direct door                        (sections/entry.cpp)
+ *      Int place = (our place in the list of callers) + 1;         // the callee's; ours is in our machine frame
+ *      if(!callee->isHighFrequency                                 // not compiled yet
+ *              || sp + callee->stackSize > task->growAt            // no room on the stack
+ *              || place >= frame_limit()                           // deeper than a fiber may go
+ *              || rsp < thread->nativeStackFloor)                  // the thread's machine stack is nearly used up
+ *          goto slow_call;                                         // prepare_method(): it grows, or raises
+ *      our_machine_frame.fp_below_sp = sp - fp;                    // for our own return, and for a record written later
+ *      // (no frame record: task->frames[place] is written when someone asks - [LAZY-RECORD])
+ *      // EXCEPT for a callee that is sure to enter the VM's own code (wants_record): its record is read on every
+ *      // call, so this call writes it, as every direct call once did -
+ *      //      if(!our_machine_frame.recorded) fillFrames();       // ours first, and those above it
+ *      //      if(place >= task->frameSize) goto slow_call;        // (in place of the test against frame_limit())
+ *      //      frame *f = task->frames + place;
+ *      //      f->returnAddress = this function;  f->pc = this CALL;
+ *      //      f->sp = (sp - callee->spOffset) - stack;  f->fp = fp - stack;  f->native = true;
+ *      //      place |= RECORDED;                                  // the callee's machine frame says so
+ *      // (task->calls, callFramePtr, current, rom, pc, fp, sp: not written - [LAZY-STATE])
+ *      fp = sp - callee->fpOffset;   sp += callee->frameStackOffset;       // in the registers only
+ *      code = callee->jfunc->directEntry(place);                   // sections/entry.cpp; `place` travels in rcx
+ *      MARK(this function, this CALL);                             // call_site_mark: runs nothing
+ *      if(code != JIT_OK) goto callNotFinished;
+ *      sp = fp + callee->fpOffset;   fp = sp - our_machine_frame.fp_below_sp;   sp -= callee->spOffset;   // the short way back
+ *      if(thread->signal != 0) goto slow_after_call;
  *
  * Nothing is passed: thread, task, sp, fp, ptr and the VM registers are in the
  * CPU registers both functions agree on. Only rax, rcx and rdx are used as
@@ -90,11 +340,31 @@ void X64Generator::direct_call(Int address) {
     a.cmp(rcx, fiber_field(offsetof(fiber, growAt)));
     a.jae(slowCall);
 
-    // if((task->callFramePtr + 1) >= task->frameSize) task->growFrame();      (rcx: the callee's place in the list)
-    a.mov(rcx, machine_frame_slot(FRAME_INDEX));
-    a.inc(rcx);
-    a.cmp(rcx, fiber_field(offsetof(fiber, frameSize)));
-    a.jae(slowCall);
+    // [LAZY-RECORD] does this call write its record itself? Yes when the callee's code can leave register mode, for then
+    // the record is read. A callee that is compiled says so itself (leavesRegisterMode); for one that is not yet, and
+    // for a call of ourselves (our own answer is not known before our last instruction), its instructions are looked at.
+    const bool writesRecord = (calleeIsCompiled && callee != function) ? callee->jfunc->leavesRegisterMode : wants_record(callee, 1);
+    if(writesRecord) {
+        leavesRegisterMode = true;      // ... and then OUR record is read too (below): our callers write it at their calls
+        // our own record first: a written record with an unwritten one above it would end fillFrames' walk too early
+        Label mine = a.newLabel();
+        a.cmp(x86::dword_ptr(x86::rsp, FRAME_RECORDED), 0);
+        a.jne(mine);
+        a.call(fillFrames);
+        a.bind(mine);
+        // if((task->callFramePtr + 1) >= task->frameSize) -> the slow way: it makes the list longer, or raises      (rcx: the callee's place)
+        a.mov(x86::ecx, x86::dword_ptr(x86::rsp, FRAME_INDEX));        // (the low half: the place; the high half of rcx is 0)
+        a.inc(x86::ecx);
+        a.cmp(rcx, fiber_field(offsetof(fiber, frameSize)));
+        a.jae(slowCall);
+    } else {
+        // if(the callee's place in the list >= the most a list may hold) -> the slow way, which raises      (rcx: that place)
+        // (the list need not have ROOM here: nothing is written into it. It is made longer when records are.)
+        a.mov(x86::ecx, x86::dword_ptr(x86::rsp, FRAME_INDEX));
+        a.inc(x86::ecx);
+        a.cmp(x86::ecx, frame_limit());
+        a.jae(slowCall);
+    }
 
     // if(rsp < thread->nativeStackFloor) -> the slow way, which raises
     // stack_overflow_exception: the call below is a real machine call, and the
@@ -105,25 +375,30 @@ void X64Generator::direct_call(Int address) {
     // our numbers into our frame while fp is still ours: the callee takes over the home registers
     flush_slot_homes();   // [HOMES-OWN]
 
-    // ---- record how to get back      (rdx: the record; rcx stays the callee's place in the list)
-    a.mov(rax, SP);                                    // (for us: see "the short way back" below)
+    // ---- how to get back. Most calls write no record ([LAZY-RECORD]): what it would say is found again when someone
+    // asks - the call's mark below, and how far our fp is below sp, which we also need ourselves ("the short way back").
+    a.mov(rax, SP);
     a.sub(rax, FP);
     a.mov(machine_frame_slot(FRAME_FP_BELOW_SP), rax);
-    a.lea(rdx, x86::qword_ptr(rcx, rcx, 2));            // * 5
-    a.shl(rdx, 3);                                      // * 8  -> * sizeof(frame)
-    a.add(rdx, fiber_field(offsetof(fiber, frames)));
-    a.mov(x86::dword_ptr(rdx, offsetof(::frame, returnAddress)), (int32_t)function->address);
-    a.mov(rax, (uint64_t)(code + pc));
-    a.mov(x86::qword_ptr(rdx, offsetof(::frame, pc)), rax);
-    a.lea(rax, x86::qword_ptr(SP, (int32_t)(-callee->spOffset * 16)));
-    a.sub(rax, fiber_field(offsetof(fiber, stack)));
-    a.sar(rax, 4);                                      // bytes -> slots
-    a.mov(x86::qword_ptr(rdx, offsetof(::frame, sp)), rax);
-    a.mov(rax, FP);
-    a.sub(rax, fiber_field(offsetof(fiber, stack)));
-    a.sar(rax, 4);
-    a.mov(x86::qword_ptr(rdx, offsetof(::frame, fp)), rax);
-    a.mov(x86::byte_ptr(rdx, offsetof(::frame, native)), 1);   // the caller is machine code
+    if(writesRecord) {
+        // ... and this one writes it now      (rdx: the record; rcx stays the callee's place in the list)
+        a.lea(rdx, x86::qword_ptr(rcx, rcx, 2));            // * 5
+        a.shl(rdx, 3);                                      // * 8  -> * sizeof(frame)
+        a.add(rdx, fiber_field(offsetof(fiber, frames)));
+        a.mov(x86::dword_ptr(rdx, offsetof(::frame, returnAddress)), (int32_t)function->address);
+        a.mov(rax, (uint64_t)(code + pc));
+        a.mov(x86::qword_ptr(rdx, offsetof(::frame, pc)), rax);
+        a.lea(rax, x86::qword_ptr(SP, (int32_t)(-callee->spOffset * 16)));
+        a.sub(rax, fiber_field(offsetof(fiber, stack)));
+        a.sar(rax, 4);                                      // bytes -> slots
+        a.mov(x86::qword_ptr(rdx, offsetof(::frame, sp)), rax);
+        a.mov(rax, FP);
+        a.sub(rax, fiber_field(offsetof(fiber, stack)));
+        a.sar(rax, 4);
+        a.mov(x86::qword_ptr(rdx, offsetof(::frame, fp)), rax);
+        a.mov(x86::byte_ptr(rdx, offsetof(::frame, native)), 1);   // the caller is machine code
+        a.bts(rcx, 32);                                     // "the record is written" travels with the place (FRAME_RECORDED)
+    }
 
     // ---- the callee's frame: fp and sp, in the registers ([LAZY-STATE]: the fiber is told when someone asks)
     a.lea(FP, x86::qword_ptr(SP, (int32_t)(-callee->fpOffset * 16)));
@@ -142,6 +417,8 @@ void X64Generator::direct_call(Int address) {
         a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
         a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
     }
+    // [LAZY-RECORD] the mark, right behind the call, whichever it was (not where the record is written: nobody looks for it)
+    if(!writesRecord) call_site_mark(code + pc);
 
     // Anything but JIT_OK: sections/dispatch.cpp sorts it out (the fiber holds the state).
     a.test(x86::eax, x86::eax);
@@ -279,8 +556,19 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.lea(rcx, x86::qword_ptr(SP, rcx, 0, -16));
     a.cmp(rcx, fiber_field(offsetof(fiber, growAt)));
     a.jae(slowCall);
-    a.mov(rcx, machine_frame_slot(FRAME_INDEX));        // [LAZY-STATE] (as in direct_call: the place in the list from our frame)
-    a.inc(rcx);
+    // [LAZY-RECORD] Which function this calls is not known when the code is written, so neither is whether its record
+    // will be read: this call WRITES the record, as every direct call once did (direct_call's "writesRecord" way) -
+    // our own first, if it is not written (fillFrames keeps every register: rax is still the callee).
+    leavesRegisterMode = true;
+    {
+        Label mine = a.newLabel();
+        a.cmp(x86::dword_ptr(x86::rsp, FRAME_RECORDED), 0);
+        a.jne(mine);
+        a.call(fillFrames);
+        a.bind(mine);
+    }
+    a.mov(x86::ecx, x86::dword_ptr(x86::rsp, FRAME_INDEX));            // [LAZY-STATE] (as in direct_call: the place in the list from our frame)
+    a.inc(x86::ecx);
     a.cmp(rcx, fiber_field(offsetof(fiber, frameSize)));
     a.jae(slowCall);
     a.cmp(x86::rsp, x86::qword_ptr(THREAD, offsetof(sharp_thread, nativeStackFloor)));
@@ -320,8 +608,9 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
 
     // ---- run it      (rcx: its place in the list, which its direct door keeps)
     to_agreed_registers();   // [SIX-HOMES]
-    a.mov(rcx, machine_frame_slot(FRAME_INDEX));
-    a.inc(rcx);
+    a.mov(x86::ecx, x86::dword_ptr(x86::rsp, FRAME_INDEX));
+    a.inc(x86::ecx);
+    a.bts(rcx, 32);                                     // [LAZY-RECORD] "the record is written" travels with the place
     a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
     a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
     a.test(x86::eax, x86::eax);
@@ -444,6 +733,76 @@ void X64Generator::return_to_cpp() {
     call_runtime(reinterpret_cast<void*>(jit_rt_leave));
 
     a.bind(done);
+}
+
+/** something this code relies on is not so: say what, and stop - going on would run on a wrong list of callers */
+static void fill_frames_failed(const char *what, uintptr_t value) {
+    fprintf(stderr, "sharp: the list of callers could not be written (%s: %llx). Please report this.\n",
+            what, (unsigned long long) value);
+    fflush(stderr);
+    abort();
+}
+
+/**
+ * [LAZY-RECORD] The long way of fillFrames (emit_fill_frames, above): the same walk in C++, for
+ * what machine code does not do - making the list longer, and saying what is wrong when a machine
+ * frame is not what is expected. `machineFrame` is the machine frame to start at, `callee` the
+ * function that runs in it and `calleeFp` that function's fp.
+ *
+ * It goes from that frame towards the callers and stops at the first frame whose record is
+ * written - the function C++ entered at the latest, since prepare_method wrote that one. Each
+ * record is what the direct call itself used to write (direct_call):
+ *
+ *      f->returnAddress = the calling function;   f->pc = the calling instruction;      // the call's mark
+ *      f->sp = (sp at the call - callee->spOffset) - stack;                             // sp at the call = the callee's fp + callee->fpOffset
+ *      f->fp = the caller's fp - stack;                                                 // = sp at the call - the caller's FRAME_FP_BELOW_SP
+ *      f->native = true;                                                                // the caller is machine code
+ *
+ * The collector cannot run in here, and nothing is thrown: a list that cannot be made long enough
+ * or a machine frame that is not what is expected stops the program with a message.
+ */
+void jit_rt_fill_frames(fiber *task, uintptr_t *machineFrame, sharp_function *callee, stack_item *calleeFp) {
+    const size_t placeSlot = FRAME_INDEX / 8, belowSlot = FRAME_FP_BELOW_SP / 8;
+    const size_t returnSlot = FRAME_RETURN / 8, callerSlot = FRAME_OF_CALLER / 8;
+    const uintptr_t RECORDED = (uintptr_t) 1 << 32;
+
+    // the deepest place is the first one: room for all of them
+    const Int deepest = (int32_t) machineFrame[placeSlot];
+    while(deepest >= (Int) task->frameSize) {
+        const uInt before = task->frameSize;
+        task->growFrame();
+        if(task->frameSize == before) fill_frames_failed("the list is as long as it may be, the place is", (uintptr_t) deepest);
+    }
+
+    for(uintptr_t *frameOf = machineFrame; (frameOf[placeSlot] >> 32) == 0; frameOf += callerSlot) {
+        const Int place = (int32_t) frameOf[placeSlot];
+        if(place < 0 || place >= (Int) task->frameSize) fill_frames_failed("a place outside the list", (uintptr_t) place);
+
+        // which call: the mark at the address the callee returns to
+        const uint8_t *mark = (const uint8_t*) frameOf[returnSlot];
+        if(mark[0] != CALL_MARK[0] || mark[1] != CALL_MARK[1] || mark[2] != CALL_MARK[2])
+            fill_frames_failed("no call mark at the return address", (uintptr_t) mark);
+        uint32_t number;
+        memcpy(&number, mark + sizeof(CALL_MARK), sizeof(number));
+        if(number >= siteCount.load(std::memory_order_acquire)) fill_frames_failed("an unknown call site", number);
+        const jit_call_site &site = siteBlocks[number / SITE_BLOCK].load(std::memory_order_acquire)[number % SITE_BLOCK];
+
+        // where the caller's frame is: from the callee's, by distances (the stack may have moved since the call)
+        const uintptr_t *callerFrame = frameOf + callerSlot;
+        stack_item *spAtCall = calleeFp + callee->fpOffset;
+        stack_item *callerFp = (stack_item*) ((char*) spAtCall - (intptr_t) callerFrame[belowSlot]);
+
+        ::frame *f = task->frames + place;
+        f->returnAddress = site.caller;
+        f->pc = site.pc;
+        f->sp = (spAtCall - callee->spOffset) - task->stack;
+        f->fp = callerFp - task->stack;
+        f->native = true;
+        frameOf[placeSlot] |= RECORDED;
+
+        callee = vm.methods + site.caller;
+        calleeFp = callerFp;
+    }
 }
 
 } // namespace x64jit
