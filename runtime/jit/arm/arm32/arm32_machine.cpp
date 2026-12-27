@@ -15,7 +15,7 @@
 //      r9 r10 r2                                         pointer scratch (PA PB PC)
 //      r11:r12   lr:r3                                   value scratch (V0, V1): low half : high half
 //      d4 d5                                             decimal scratch (D0 D1)
-//      d8 d9 d10 d11                                     the four locals the function uses most as decimals
+//      d8 .. d15                                         the eight locals the function uses most as decimals
 //      r0 r1                                             this file's own - and where C++ returns things
 //      r0 .. r3, d0, d1, the stack                       arguments of C++
 //
@@ -23,16 +23,17 @@
 //
 // LOCAL DECIMALS THAT LIVE IN REGISTERS ("homes"). The floating point unit has registers to spare
 // (and C++ hands d8 .. d15 back), the processor has none: so the locals a function uses most as
-// DECIMALS get a register each, and whole numbers stay in memory. A home is a COPY that saves the
-// reads: every write goes to the home and to memory, and the homes are read again whenever FP is
-// loaded or the generator says a local may have changed (arm_machine.h, home_locals).
+// DECIMALS get a register each, and whole numbers stay in memory. THE HOME OWNS THE DECIMAL: a write
+// goes to the home only, and memory gets it when the home is written back ("THE HOME OWNS THE
+// DECIMAL" below says where). The homes are read again whenever FP is loaded or the generator says
+// a local may have changed (arm_machine.h, home_locals).
 // Decimal arithmetic and jumps on locals work in the homes directly (slot_decimal_...()).
 // SHARP_ARM_HOMES=0 or 1 in the environment: none (to compare).
 //
 // THE STACK (it must be at a multiple of 8 whenever C++ is called)
-//      the door     push r4-r11, lr (36 bytes), d8-d11 (32 bytes) and 12 more:   [sp] = thread
-//      the body     push lr (4 bytes) and 20 more:            [sp], [sp+4], [sp+8] = the three slots of
-//                                                             frame_store(),  [sp+12] = thread
+//      the door     push r4-r11, lr (36 bytes), d8-d15 (64 bytes) and 12 more:   [sp] = thread
+//      the body     push lr (4 bytes) and 28 more:            "THE BODY'S FRAME" below says what is where
+//                                                             ([sp+12] = thread)
 // A body gets the thread in r0 from whoever calls it - the door, or the body of another compiled
 // function (call_label, call_compiled) - and keeps it in its own frame.
 //
@@ -45,8 +46,13 @@
 
 #ifdef SHARP_JIT_ARM32
 
+#include "../../../multitasking/fiber/fiber.h"
+#include "../../../memory/vm_stack.h"
+#include "../../../types/sharp_function.h"
 #include <cstring>
 #include <mutex>
+#include <shared_mutex>
+#include <unordered_map>
 #include <sys/mman.h>
 
 namespace armjit {
@@ -218,7 +224,10 @@ int Arm32Machine::label() {
     return (int) places.size() - 1;
 }
 
-void Arm32Machine::bind(int which) { places[(size_t) which] = (int) words.size(); }
+void Arm32Machine::bind(int which) {
+    places[(size_t) which] = (int) words.size();
+    clean = 0;          // code jumps here: which homes memory is behind is not known
+}
 void Arm32Machine::jump(int which) { branch_to(ALWAYS, which); }
 
 // ---------------------------------------------------------------------------------
@@ -230,18 +239,35 @@ void Arm32Machine::v_constant(VReg to, int64_t value) {
     constant(hi(to), (uint32_t) ((uint64_t) value >> 32));
 }
 
+/**
+ *      a local whose decimal lives in a register:      to = the bits of its home    (memory may be behind)
+ *      anything else:                                  to = the 8 bytes at base + offset
+ */
 void Arm32Machine::v_load(VReg to, PReg base, int32_t offset) {
+    int home = decimal_home(base, offset);
+    if(home >= 0) {
+        word(ALWAYS, 0x0C500B10u | ((uint32_t) hi(to) << 16) | ((uint32_t) lo(to) << 12) | (uint32_t) home);       // vmov low, high, home
+        return;
+    }
     int reg = base_for(base, offset, 4091, false, lo(to));
     memory(true, false, hi(to), reg, offset + 4);       // (the high half first: `reg` may be the low half's register)
     memory(true, false, lo(to), reg, offset);
 }
 
+/**
+ *      a local whose decimal lives in a register:      its home = the bits   (memory too when the homes do not own the numbers)
+ *      anything else:                                  the 8 bytes at base + offset = from
+ */
 void Arm32Machine::v_store(VReg from, PReg base, int32_t offset) {
     int home = decimal_home(base, offset);
+    if(home >= 0) {
+        word(ALWAYS, 0x0C400B10u | ((uint32_t) hi(from) << 16) | ((uint32_t) lo(from) << 12) | (uint32_t) home);     // vmov home, low, high
+        home_written(home);
+        if(owning) return;
+    }
     int reg = base_for(base, offset, 4091, false, T1);
     memory(false, false, lo(from), reg, offset);
     memory(false, false, hi(from), reg, offset + 4);
-    if(home >= 0) word(ALWAYS, 0x0C400B10u | ((uint32_t) hi(from) << 16) | ((uint32_t) lo(from) << 12) | (uint32_t) home);     // vmov home, low, high
 }
 
 void Arm32Machine::v_operation(VOp op, VReg to, VReg left, VReg right) {
@@ -416,7 +442,11 @@ void Arm32Machine::d_load(DReg to, PReg base, int32_t offset) {
 
 void Arm32Machine::d_store(DReg from, PReg base, int32_t offset) {
     int home = decimal_home(base, offset);
-    if(home >= 0) decimal_move(home, d(from));
+    if(home >= 0) {                     // (a local with a home is written in the home)
+        decimal_move(home, d(from));
+        home_written(home);
+        if(owning) return;
+    }
     int reg = base_for(base, offset, 1020, true, T1);
     memory_decimal(false, d(from), reg, offset);
 }
@@ -483,14 +513,43 @@ void Arm32Machine::d_from_whole(DReg to, VReg from) {
 // Local decimals that live in registers (the top of this file)
 // ---------------------------------------------------------------------------------
 
-static const int DECIMAL_HOME[4] = { 8, 9, 10, 11 };
+static const int DECIMAL_HOME[8] = { 8, 9, 10, 11, 12, 13, 14, 15 };
 
 /** (a local far up the frame is left out: reading it again would need a register to build its address in) */
 void Arm32Machine::home_locals(const std::vector<int32_t> &, const std::vector<int32_t> &decimal) {
     const char *text = DEBUG_VM_SETTING("SHARP_ARM_HOMES");
     if(text != nullptr && (text[0] == '0' || text[0] == '1')) return;
     for(int32_t offset : decimal)
-        if(offset >= 0 && offset <= 1020 && decimal_homes.size() < 4) decimal_homes.push_back(offset);
+        if(offset >= 0 && offset <= 1020 && decimal_homes.size() < 8) decimal_homes.push_back(offset);
+    const char *through = DEBUG_VM_SETTING("SHARP_ARM_WRITE_THROUGH");
+    owning = through == nullptr || through[0] != '1';
+}
+
+// THE HOME OWNS THE DECIMAL (as on the 64-bit machine: arm64/arm64_machine.cpp, "THE HOME OF A LOCAL OWNS THE NUMBER").
+// A write goes to the home only, and memory gets the number when the home is WRITTEN BACK: before C++ runs (call()
+// does it by itself between instructions_begin() and instructions_end()), before a direct call (write_homes_back) and
+// the result slot at RET (write_home_back). A home nothing has written since it was last read or written back - as
+// far as that is known in a straight line of code: at a label nothing is known - is not written again.
+// SHARP_ARM_WRITE_THROUGH=1 in the environment: every write goes to memory too, nothing is written back (to compare).
+
+/**
+ *      for(each home that may hold a decimal memory has not got yet) fp[its local] = the home;
+ */
+void Arm32Machine::write_homes_back() {
+    if(!owning) return;
+    for(size_t i = 0; i < decimal_homes.size(); i++)
+        if((clean & (1u << i)) == 0) memory_decimal(false, DECIMAL_HOME[i], p(FP), decimal_homes[i]);
+    clean = ~0u;
+}
+
+/** the home of the local at this offset, when it has one */
+void Arm32Machine::write_home_back(int32_t offset) {
+    if(!owning) return;
+    for(size_t i = 0; i < decimal_homes.size(); i++)
+        if(decimal_homes[i] == offset && (clean & (1u << i)) == 0) {
+            memory_decimal(false, DECIMAL_HOME[i], p(FP), offset);
+            clean |= 1u << i;
+        }
 }
 
 int Arm32Machine::decimal_home(PReg base, int32_t offset) {
@@ -503,6 +562,7 @@ int Arm32Machine::decimal_home(PReg base, int32_t offset) {
 void Arm32Machine::reload_decimal_homes() {
     for(size_t i = 0; i < decimal_homes.size(); i++)
         memory_decimal(true, DECIMAL_HOME[i], p(FP), decimal_homes[i]);
+    clean = ~0u;
 }
 
 void Arm32Machine::stack_numbers_changed() { reload_decimal_homes(); }
@@ -516,10 +576,14 @@ int Arm32Machine::decimal_local(int32_t offset, int scratch) {
     return scratch;
 }
 
-/** a local's new decimal is in `from`: memory gets it, and its home when it was not computed there */
+/** a local's new decimal is in `from`: its home gets it when it was not computed there, else (or as well: `owning`) memory */
 void Arm32Machine::decimal_local_written(int32_t offset, int from) {
     int home = decimal_home(FP, offset);
-    if(home >= 0) decimal_move(home, from);
+    if(home >= 0) {
+        decimal_move(home, from);
+        home_written(home);
+        if(owning) return;
+    }
     int reg = base_for(FP, offset, 1020, true, T1);
     memory_decimal(false, from, reg, offset);
 }
@@ -703,6 +767,11 @@ void Arm32Machine::item_store(VReg from, PReg base, PReg index, int bytes) {
 // ---------------------------------------------------------------------------------
 
 void Arm32Machine::call(void *function, const std::vector<Arg> &arguments) {
+    cppCallsMade++;
+    if(frame_live) {
+        write_homes_back();                     // C++ reads the frame from memory (no register an argument is in is used for it)
+        if(lazy_state) make_fiber_state_right();    // ... and the fiber, to know what runs and who called
+    }
     // where each argument goes: bytes from the start of the block (0..15 are r0..r3)
     std::vector<int> where(arguments.size(), -1);
     int next_register = 0, stack_bytes = 0, next_decimal = 0;
@@ -775,7 +844,7 @@ void Arm32Machine::result_to_decimal(DReg to) { word(ALWAYS, 0x0EB00B40u | ((uin
 void Arm32Machine::door_enter() {
     in_body = false;
     word(ALWAYS, 0x092D4FF0u);                  // push r4-r11, lr
-    word(ALWAYS, 0x0D2D8B08u);                  // push d8-d11 (the homes of the local decimals)
+    word(ALWAYS, 0x0D2D8B10u);                  // push d8-d15 (the homes of the local decimals)
     add_constant(STACK, STACK, -12);
     memory(false, false, R0, STACK, 0);         // thread
     move(4, R2);                                // registers
@@ -783,33 +852,260 @@ void Arm32Machine::door_enter() {
 
 void Arm32Machine::door_leave() {
     add_constant(STACK, STACK, 12);
-    word(ALWAYS, 0x0CBD8B08u);                  // pop d8-d11
+    word(ALWAYS, 0x0CBD8B10u);                  // pop d8-d15
     word(ALWAYS, 0x08BD8FF0u);                  // pop r4-r11, and the return address into the program counter
 }
+
+// THE BODY'S FRAME: 32 bytes (a multiple of 8, as C++ wants the stack when it is called)
+//      [sp], [sp+4], [sp+8]    the three slots of frame_store()
+//      [sp+12]                 the thread
+//      [sp+16]                 FRAME_STATE_RIGHT   "the fiber's current / rom / fp, depth and callers are this function's"
+//      [sp+20]                 FRAME_CALL_INDEX    the index of this call + 1, and RECORDED in the top bit
+//      [sp+24]                 (unused)
+//      [sp+28]                 where to return to (lr)
+static const int FRAME_STATE_RIGHT = 16, FRAME_CALL_INDEX = 20, FRAME_RETURNS_TO = 28, BODY_FRAME = 32;
+static const uint32_t RECORDED = 0x80000000u;
 
 void Arm32Machine::body_enter() {
     in_body = true;                             // (everything written from here on is the body)
     word(ALWAYS, 0x092D4000u);                  // push lr
-    add_constant(STACK, STACK, -20);
+    add_constant(STACK, STACK, -(BODY_FRAME - 4));
     memory(false, false, R0, STACK, 12);        // the thread, from whoever called
+    // the index of this call, as a direct call hands it over in r1 (hand_over_call_index; a body C++ entered writes
+    // its own over it right away: fiber_state_is_right)
+    if(lazy_state) memory(false, false, R1, STACK, FRAME_CALL_INDEX);
 }
 
 void Arm32Machine::body_return() {
-    add_constant(STACK, STACK, 20);
+    add_constant(STACK, STACK, BODY_FRAME - 4);
     word(ALWAYS, 0x08BD8000u);                  // pop the return address into the program counter
 }
 
 void Arm32Machine::call_label(int which) {
+    hand_over_call_index();
     memory(true, false, R0, STACK, thread_offset());            // the body is handed the thread in r0
     branch_to(ALWAYS, which, true);
+    note_call_site();
 }
 
 void Arm32Machine::frame_store(int slot, PReg from) { memory(false, false, p(from), STACK, slot * 4); }
 void Arm32Machine::frame_load(PReg to, int slot) { memory(true, false, p(to), STACK, slot * 4); }
 
 void Arm32Machine::call_compiled(PReg target) {
+    hand_over_call_index();
     memory(true, false, R0, STACK, thread_offset());
     word(ALWAYS, 0x012FFF30u | (uint32_t) p(target));           // blx target
+    note_call_site();
+}
+
+// ---------------------------------------------------------------------------------
+// WHAT RUNS IS BEHIND, AND SO IS THE LIST OF CALLERS (the 64-bit machine says it all: arm64/arm64_machine.cpp, "THE
+// FIBER'S STATE IS BEHIND" and "THE LIST OF CALLERS IS BEHIND"; this is the same, in this processor's instructions).
+// A direct call writes nothing into the fiber: not what runs (task->current, rom, fp), not how deep the call is
+// (task->callFramePtr, calls), not the record of its caller (task->frames). Every body's frame keeps the index of its
+// call (handed over in r1 by a direct call, taken from the fiber in a body C++ entered) and two marks - "the fiber's
+// state is this function's" and "the record of my caller is written" - and all of it is written before a call into
+// C++ made from the instructions, when it is not right already (make_fiber_state_right). The records are written by
+// walking the body frames upward (arm32_fill_frames): each is 32 bytes, the callee's saved lr names the call.
+// SHARP_ARM_LAZY_STATE=0 in the environment: every direct call writes all of it, as it did (to compare).
+// ---------------------------------------------------------------------------------
+
+namespace {
+struct site_record { sharp_function *function; opcode_instr *pc; };
+std::unordered_map<uintptr_t, site_record> &sites_by_return() { static std::unordered_map<uintptr_t, site_record> all; return all; }
+std::shared_mutex &sites_lock() { static std::shared_mutex lock; return lock; }
+}
+
+void arm32_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc) {
+    std::unique_lock<std::shared_mutex> guard(sites_lock());
+    site_record site;
+    site.function = static_cast<sharp_function*>(function);
+    site.pc = reinterpret_cast<opcode_instr*>(pc);
+    sites_by_return()[returnAddress] = site;
+}
+
+/**
+ * The records of the callers that are not written yet, from the frame at `frameBase` (the body of `function`, whose
+ * fp is `fp`) upward - Arm64Machine's arm64_fill_frames with this machine's frame:
+ *
+ *      while(the frame does not say RECORDED) {
+ *          caller = the call site its saved lr returns to;
+ *          sp before the call = fp + function->fpOffset;
+ *          the caller's fp = that sp - the distance in the caller's frame (FRAME_FP_BELOW_SP);
+ *          task->frames[the frame's index] = { sp before the call - function->spOffset, the caller's fp,
+ *                                              the caller's address, the calling instruction, native };
+ *          the frame says RECORDED;   go on with the caller's frame, 32 bytes above
+ *      }
+ */
+static void arm32_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *function, stack_item *fp) {
+    for(;;) {
+        uint32_t word;
+        memcpy(&word, frameBase + FRAME_CALL_INDEX, 4);
+        if((word & RECORDED) != 0) return;
+        const Int index = (Int) (word & ~RECORDED) - 1;
+        uint32_t returnsTo;
+        memcpy(&returnsTo, frameBase + FRAME_RETURNS_TO, 4);
+        site_record site;
+        {
+            std::shared_lock<std::shared_mutex> guard(sites_lock());
+            auto found = sites_by_return().find((uintptr_t) returnsTo);
+            if(found == sites_by_return().end()) return;        // (cannot happen: every direct call is registered before its code runs)
+            site = found->second;
+        }
+        uint8_t *callerBase = frameBase + BODY_FRAME;
+        stack_item *spBefore = fp + function->fpOffset;
+        int32_t below;
+        memcpy(&below, callerBase + 4 * FRAME_FP_BELOW_SP, 4);
+        stack_item *callerFp = reinterpret_cast<stack_item*>(reinterpret_cast<uint8_t*>(spBefore) - below);
+
+        frame *record = task->frames + index;
+        record->sp = (Int) ((spBefore - function->spOffset) - task->stack);
+        record->fp = (Int) (callerFp - task->stack);
+        record->returnAddress = (int32_t) site.function->address;
+        record->pc = site.pc;
+        record->native = true;
+
+        word |= RECORDED;
+        memcpy(frameBase + FRAME_CALL_INDEX, &word, 4);
+        frameBase = callerBase;
+        function = site.function;
+        fp = callerFp;
+    }
+}
+
+bool Arm32Machine::keeps_fiber_state(const FiberPlaces &places) {
+    state = places;
+    const char *text = DEBUG_VM_SETTING("SHARP_ARM_LAZY_STATE");
+    lazy_state = text == nullptr || text[0] != '0';
+    return lazy_state;
+}
+
+/**
+ * In a body C++ entered: the fiber says what runs, how deep, and the caller's record is written.
+ *      frame.call_index = (task->callFramePtr + 1) | RECORDED;   frame.state_right = 1;
+ */
+void Arm32Machine::fiber_state_is_right() {
+    if(!lazy_state) return;
+    memory(true, false, T0, p(TASK), state.callFramePtr);       // (its low half: the number is small)
+    add_constant(T0, T0, 1);
+    constant(T1, RECORDED);
+    data(ALWAYS, O_ORR, false, T0, T0, T1);
+    memory(false, false, T0, STACK, FRAME_CALL_INDEX);
+    constant(T0, 1);
+    memory(false, false, T0, STACK, FRAME_STATE_RIGHT);
+}
+
+/** (r1, not r0: this is said right behind a direct call, whose return code is still in r0) */
+void Arm32Machine::fiber_state_is_behind() {
+    if(!lazy_state) return;
+    constant(T1, 0);
+    memory(false, false, T1, STACK, FRAME_STATE_RIGHT);
+}
+
+/** to = what task->callFramePtr is while this function runs: frame.call_index without its top bit, less 1 */
+void Arm32Machine::frame_index(VReg to) {
+    memory(true, false, lo(to), STACK, FRAME_CALL_INDEX);
+    data(ALWAYS, O_MOV, false, lo(to), 0, lo(to), LSL, 1);
+    data(ALWAYS, O_MOV, false, lo(to), 0, lo(to), LSR, 1);
+    add_constant(lo(to), lo(to), -1);
+    data(ALWAYS, O_MOV, false, hi(to), 0, lo(to), ASR, 31);
+}
+
+/**
+ * r1 = the index + 1 of the call about to be made: ours + 1 - and RECORDED when the generator wrote the callee's
+ * record itself (next_call_is_recorded). The callee's body_enter puts it in its frame. (r0 is free: the thread goes
+ * into it right after.)
+ */
+void Arm32Machine::hand_over_call_index() {
+    if(!lazy_state || !in_body) return;         // (the C++ door's calls: the body takes its index from the fiber)
+    memory(true, false, R1, STACK, FRAME_CALL_INDEX);
+    data(ALWAYS, O_MOV, false, R1, 0, R1, LSL, 1);
+    data(ALWAYS, O_MOV, false, R1, 0, R1, LSR, 1);
+    add_constant(R1, R1, 1);
+    if(next_recorded) {
+        constant(R0, RECORDED);
+        data(ALWAYS, O_ORR, false, R1, R1, R0);
+    }
+    next_recorded = false;
+}
+
+/** right behind the call instruction: this is where the callee returns to (its saved lr) */
+void Arm32Machine::note_call_site() {
+    if(!lazy_state || !in_body) return;
+    call_site site;
+    site.behind = words.size();
+    site.pc = next_call_pc;
+    sites.push_back(site);
+}
+
+void Arm32Machine::fiber_state_wanted() {
+    if(lazy_state) make_fiber_state_right();
+}
+
+/**
+ *      if(!frame.state_right) {
+ *          task->current = this function;  task->rom = its bytecode;  task->fp = fp;
+ *          if(!(frame.call_index & RECORDED)) arm32_fill_frames(task, this frame, this function, fp);
+ *          task->callFramePtr = the call's index;  task->calls = that + 2;         // (64-bit numbers: two halves)
+ *          frame.state_right = 1;
+ *      }
+ * r0 and r1 only on the usual way: the scratch registers may hold the arguments of the call that follows. Where the
+ * records have to be written (once for a frame), C++ is called with every scratch register kept around it.
+ */
+void Arm32Machine::make_fiber_state_right() {
+    int right = label();
+    memory(true, false, T0, STACK, FRAME_STATE_RIGHT);
+    data_constant(ALWAYS, O_CMP, true, 0, T0, 0);
+    branch_to(C_NE, right);
+    constant(T0, (uint32_t) state.function);
+    memory(false, false, T0, p(TASK), state.current);
+    constant(T0, (uint32_t) state.code);
+    memory(false, false, T0, p(TASK), state.rom);
+    memory(false, false, p(FP), p(TASK), state.fp);
+
+    callers_wanted();
+    memory(true, false, T0, STACK, FRAME_CALL_INDEX);
+    data(ALWAYS, O_MOV, false, T0, 0, T0, LSL, 1);
+    data(ALWAYS, O_MOV, false, T0, 0, T0, LSR, 1);
+    add_constant(T0, T0, -1);                   // the index
+    data(ALWAYS, O_MOV, false, T1, 0, T0, ASR, 31);
+    memory(false, false, T0, p(TASK), state.callFramePtr);
+    memory(false, false, T1, p(TASK), state.callFramePtr + 4);
+    add_constant(T0, T0, 2);
+    data(ALWAYS, O_MOV, false, T1, 0, T0, ASR, 31);
+    memory(false, false, T0, p(TASK), state.calls);
+    memory(false, false, T1, p(TASK), state.calls + 4);
+    constant(T0, 1);
+    memory(false, false, T0, STACK, FRAME_STATE_RIGHT);
+    bind_quietly(right);
+}
+
+/**
+ *      if(!(frame.call_index & RECORDED)) arm32_fill_frames(task, this frame, this function, fp);
+ *
+ * The record of this function's caller, and of those above it that are not written - before a call into C++, and
+ * before a direct call that writes the record of ITS callee itself (Arm64Machine::callers_wanted says why). r0 only
+ * when the record is there; where C++ has to write it (once for a frame) every scratch register is kept around it.
+ */
+void Arm32Machine::callers_wanted() {
+    if(!lazy_state) return;
+    int recorded = label();
+    uint32_t top;
+    if(!as_constant(RECORDED, top)) { bad = true; return; }
+    memory(true, false, T0, STACK, FRAME_CALL_INDEX);
+    data_constant(ALWAYS, O_TST, true, 0, T0, top);
+    branch_to(C_NE, recorded);
+    word(ALWAYS, 0x092D5E0Eu);                  // push r1-r3, r9-r12, lr (the scratch registers; r1: to keep the stack at a multiple of 8)
+    word(ALWAYS, 0x0D2D4B04u);                  // push d4, d5
+    move(R0, p(TASK));
+    add_constant(R1, STACK, 32 + 16);           // this body's frame: above what was just pushed
+    constant(R2, (uint32_t) state.function);
+    move(R3, p(FP));
+    constant(R12, (uint32_t) (uintptr_t) reinterpret_cast<void*>(arm32_fill_frames));
+    word(ALWAYS, 0x012FFF30u | (uint32_t) R12);                 // blx r12
+    word(ALWAYS, 0x0CBD4B04u);                  // pop d4, d5
+    word(ALWAYS, 0x08BD5E0Eu);                  // pop r1-r3, r9-r12, lr
+    bind_quietly(recorded);
 }
 void Arm32Machine::return_code(int code) { constant(R0, (uint32_t) code); }
 

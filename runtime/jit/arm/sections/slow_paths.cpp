@@ -21,12 +21,15 @@ void ArmGenerator::emit_slow_paths() {
                 m.jump(path.back);
                 break;
             case slow_null:
+                if(path.objectSlot >= 0) m.p_add(PTR, FP, slot_object(path.objectSlot));     // (as `movl` would have)
                 set_current_instruction(path.pc);
                 save_stack_registers();
                 m.call(reinterpret_cast<void*>(jit_rt_null_pointer), { Arg::pointer(THREAD) });
                 m.jump(exception);
                 break;
-            case slow_bounds:       // the index is in V1
+            case slow_bounds:       // the index is in V1, or still in its slot
+                if(path.indexSlot >= 0) m.v_load(V1, FP, slot_number(path.indexSlot));
+                if(path.objectSlot >= 0) m.p_add(PTR, FP, slot_object(path.objectSlot));     // (the message names its size)
                 set_current_instruction(path.pc);
                 save_stack_registers();
                 m.call(reinterpret_cast<void*>(jit_rt_out_of_bounds), { Arg::pointer(THREAD), Arg::value(V1) });
@@ -83,6 +86,13 @@ void ArmGenerator::emit_slow_paths() {
                 m.call(reinterpret_cast<void*>(jit_rt_call_dynamic), { Arg::constant(GET_Da(code[path.pc])) });
                 check_after_runtime_call(true);
                 m.jump(path.back);
+                break;
+            case slow_resume:
+                // a direct call came back and a signal is pending: the fiber is told what runs and where (path.pc: the
+                // instruction to go on with) - what the direct call left out - and the resume check looks at the signal
+                write_fiber_state(path.pc);
+                m.fiber_state_wanted();     // (how deep the call is and the callers' records too, where the machine keeps those)
+                m.jump(resumeCheck);
                 break;
             case slow_barrier:
                 m.p_load(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));

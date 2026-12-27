@@ -19,14 +19,40 @@ bool ArmCompiler::compileFunction(sharp_function* function, jit_compiled_functio
     if(!should_compile_function(function))
         return false;
 
+    // THE FUNCTION IS WRITTEN TWICE. Machine code is written front to back, and what the machine would like to know
+    // at the first instruction is only known at the last (Arm64Facts, arm64_machine.h: which homes are ever written,
+    // which VM registers are ever read). So a first pass writes the function only to look - its code is thrown away -
+    // and the second, the one that is installed, is handed what the first found.
+    Arm64Facts found;
+    bool selfLeaves = false;        // (ArmGenerator::selfLeaves: what the function's calls of itself go by)
+    {
+        CodeHolder lookHolder;
+        lookHolder.init(runtime.environment(), runtime.cpuFeatures());
+        JitErrorHandler lookErrors;
+        lookHolder.setErrorHandler(&lookErrors);
+        a64::Assembler lookAssembler(&lookHolder);
+        Arm64Machine lookMachine(lookAssembler, lookErrors);
+        ArmGenerator look(lookMachine, function, output, true);
+        if(!look.generate()) {
+            // an instruction the JIT does not handle: the function stays interpreted
+            TELEMETRY(telemetry_jit_blocked(function, look.blockedBy);)
+            return false;
+        }
+        if(lookErrors.failed)
+            return false;
+        found = lookMachine.facts();
+        selfLeaves = look.leavesRegisterMode;
+    }
+
     CodeHolder holder;
     holder.init(runtime.environment(), runtime.cpuFeatures());
     JitErrorHandler errors;
     holder.setErrorHandler(&errors);
     a64::Assembler assembler(&holder);
-    Arm64Machine machine(assembler, errors);
+    Arm64Machine machine(assembler, errors, found);
 
     ArmGenerator generator(machine, function, output);
+    generator.selfLeaves = selfLeaves;
     if(!generator.generate()) {
         // an instruction the JIT does not handle: the function stays interpreted
         TELEMETRY(telemetry_jit_blocked(function, generator.blockedBy);)
@@ -50,6 +76,10 @@ bool ArmCompiler::compileFunction(sharp_function* function, jit_compiled_functio
     }
 
     const uint8_t *base = reinterpret_cast<const uint8_t*>(entry);
+    // every direct call this function makes, by the address its callee returns to: what the record of a caller is
+    // made from when it is written late (arm64_machine.cpp, "THE LIST OF CALLERS IS BEHIND") - before the code can run
+    for(const Arm64Machine::call_site &site : machine.call_sites())
+        arm64_register_call_site((uintptr_t) (base + holder.labelOffsetFromBase(site.behind)), function, site.pc, machine.body_frame_bytes());
     void *declineAddress = (void*)(base + holder.labelOffsetFromBase(machine.place(generator.decline)));
     for(Int pc = 0; pc < generator.count; pc++) {
         output->jumpTable[pc] = generator.starts[pc]
@@ -94,8 +124,23 @@ bool ArmCompiler::compileFunction(sharp_function* function, jit_compiled_functio
     if(!should_compile_function(function))
         return false;
 
+    // A first pass that only looks (its code is thrown away), as on the 64-bit machine - here for one fact: whether the
+    // function's own instructions enter C++, which its calls of itself go by (ArmGenerator::selfLeaves).
+    bool selfLeaves = false;
+    {
+        Arm32Machine lookMachine;
+        ArmGenerator look(lookMachine, function, output, true);
+        if(!look.generate()) {
+            // an instruction the JIT does not handle: the function stays interpreted
+            TELEMETRY(telemetry_jit_blocked(function, look.blockedBy);)
+            return false;
+        }
+        selfLeaves = look.leavesRegisterMode;
+    }
+
     Arm32Machine machine;
     ArmGenerator generator(machine, function, output);
+    generator.selfLeaves = selfLeaves;
     if(!generator.generate()) {
         // an instruction the JIT does not handle: the function stays interpreted
         TELEMETRY(telemetry_jit_blocked(function, generator.blockedBy);)
@@ -116,6 +161,11 @@ bool ArmCompiler::compileFunction(sharp_function* function, jit_compiled_functio
         output->jumpTable = nullptr;
         return false;
     }
+
+    // every direct call this function makes, by the address its callee returns to (arm32_machine.cpp, "WHAT RUNS IS
+    // BEHIND") - before the code can run
+    for(const Arm32Machine::call_site &site : machine.call_sites())
+        arm32_register_call_site((uintptr_t) (base + 4 * site.behind), function, site.pc);
 
     // The jump table: the machine code address of every instruction. Words that are not the start
     // of one (the second word of a two word instruction) lead to the "decline" exit.

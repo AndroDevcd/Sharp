@@ -69,6 +69,7 @@ void ArmGenerator::emit_entry() {
     m.body_enter();
     m.p_constant(PA, 0);
     m.frame_store(FRAME_DIRECT, PA);        // C++ is the caller: return the whole way
+    m.fiber_state_is_right();               // (C++ wrote what runs)
     m.jump(resumeCheck);
 
     // ---------------------------------------------------------------- the direct door, for the C++ door above
@@ -76,6 +77,7 @@ void ArmGenerator::emit_entry() {
     m.body_enter();
     m.p_constant(PA, 0);
     m.frame_store(FRAME_DIRECT, PA);
+    m.fiber_state_is_right();
     m.jump(labels[0]);
 
     // ---------------------------------------------------------------- the direct door
@@ -84,7 +86,11 @@ void ArmGenerator::emit_entry() {
     m.body_enter();
     m.p_constant(PA, 1);
     m.frame_store(FRAME_DIRECT, PA);        // compiled code is the caller: it puts its own state back
-    m.stack_numbers_changed();              // (the caller had its own locals in the registers of ours)
+    m.fiber_state_is_behind();              // (the fiber still says the caller runs, or nothing we know: arm_machine.h)
+    // (the caller had its own locals in the registers of ours. Only the parameters have a value yet - the slots up to
+    //  fpOffset, which the caller filled (fp = sp - fpOffset, prepare_method()): the function writes every other
+    //  local before it reads it)
+    m.parameters_arrived(slot_number(function->fpOffset));
 }
 
 } // namespace armjit

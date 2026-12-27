@@ -49,7 +49,7 @@ emit_result ArmGenerator::emit_integer_math() {
         case Opcode::IMOD:
             load_register(V0, single);
             m.v_constant(V1, (int64_t) raw);
-            remainder_into_v0();
+            remainder_into_v0((int64_t) raw);
             store_register(single, V0);
             return emitted;
         case Opcode::INC:

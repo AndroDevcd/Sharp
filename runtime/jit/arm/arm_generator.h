@@ -63,7 +63,8 @@ enum emit_result { emitted, not_mine, cannot_compile };
 
 /** rare code that is placed after the function (sections/slow_paths.cpp) */
 enum slow_kind { slow_grow, slow_null, slow_bounds, slow_safepoint, slow_barrier,
-                 slow_call, slow_virtual_call, slow_found_call, slow_function_value_call };
+                 slow_call, slow_virtual_call, slow_found_call, slow_function_value_call,
+                 slow_resume };     // a direct call came back with a signal pending: the fiber's state written, then the resume check
 
 struct slow_path_request {
     slow_kind kind;
@@ -71,6 +72,8 @@ struct slow_path_request {
     int back;           // slow_grow, slow_barrier: where the fast path continues (-1: nowhere)
     Int pc;             // the instruction (slow_safepoint: the jump's target)
     void *data;         // slow_virtual_call: the place's cache
+    Int objectSlot;     // slow_null, slow_bounds of a slot form: the frame slot whose object it was (-1: none)
+    Int indexSlot;      // slow_bounds: the frame slot the index is read from (-1: it is in V1 already)
 };
 
 /** how many words an instruction takes (1 or 2): opcode/opcode.h keeps the list */
@@ -81,7 +84,9 @@ int64_t bits_of(double value);
 
 class ArmGenerator {
 public:
-    ArmGenerator(ArmMachine &machine, sharp_function *fn, jit_compiled_function *record);
+    // survey: this pass is only to LOOK (its code is thrown away - arm_compiler.cpp writes a function twice where the
+    // machine learns from a first pass): nothing that outlives the pass is made (a call site's cache)
+    ArmGenerator(ArmMachine &machine, sharp_function *fn, jit_compiled_function *record, bool survey = false);
 
     /** the whole function; false = it cannot be compiled (see blockedBy) */
     bool generate();
@@ -93,12 +98,25 @@ public:
     int directEntry = -1;               // the direct door: what other compiled code calls
     Int count;                          // number of bytecode words
     int blockedBy = -1;                 // the opcode that could not be compiled
+    // An instruction's own code calls C++ (a slow path does not count: it is the rare way), or calls a function whose
+    // record it writes: the record of this function's caller is then read on every call, and callers compiled after
+    // this write it at their calls (jit_compiled_function::leavesRegisterMode; opcode/direct_calls.cpp). Known after
+    // generate() - a pass that only looked hands it to the one that follows as selfLeaves, for a function's calls of itself.
+    bool leavesRegisterMode = false;
+    bool selfLeaves = false;
 
 private:
     ArmMachine &m;
     sharp_function *function;
     jit_compiled_function *record;
     uint32_t *code;
+    bool survey;
+    // the machine writes task->current / rom / fp itself, when somebody looks (arm_machine.h, keeps_fiber_state): a
+    // direct call then writes none of them, nor task->pc and task->sp (opcode/direct_calls.cpp)
+    bool lazyState = false;
+    // ... and how deep the call is and the records of the callers (arm_machine.h, keeps_call_depth): a direct call
+    // then writes no record and counts nothing, RET counts nothing down
+    bool lazyDepth = false;
 
     // ---- the instruction being compiled (set by decode())
     Int pc = 0;
@@ -122,6 +140,25 @@ private:
     bool emit_instruction();
     void pick_local_homes();
 
+    // ---- WHAT THE LAST INSTRUCTIONS ALREADY TESTED (arm_generator.cpp, "A TEST IS NOT MADE TWICE")
+    bool remembering = false;                   // this function: nothing in it writes a local behind the generator's back
+    bool usesWhatIsKnown = false;               // the instruction being written is the one in line: it may leave out what is known
+    std::vector<Int> knownObjects;              // the slots whose object is known not to be null
+    std::vector<std::pair<Int, Int>> knownElements;     // (array slot, index slot): the index is known to be inside the array
+    std::vector<Int> checkedTwins;              // the instructions whose full form is written behind the function (their label is there)
+    bool object_is_known(Int slot) const;
+    bool element_is_known(Int array, Int index) const;
+    bool is_plain_slot_form() const;            // the instruction at pc: one whose every effect on a local remember_after_instruction knows
+    void remember_after_instruction();          // what the instruction just written tested, and what it changed
+    void forget_number(Int slot);
+    void forget_object(Int slot);
+
+    // ---- [PROVEN-ELEMENT] (opcode/opcode.h): the element instructions behind a PROVEN_ELEMENT nop need no null test
+    // and no length test - the compiler proved both. SHARP_ARM_UNCHECKED=0 in the environment: every element is tested.
+    std::vector<bool> provenElement;            // per pc
+    void find_proven_elements();
+    bool is_proven_element() const { return (size_t) pc < provenElement.size() && provenElement[(size_t) pc]; }
+
     // ---- sections/
     void emit_entry();
     void emit_dispatch();
@@ -142,7 +179,8 @@ private:
     emit_result emit_console();
     emit_result emit_slot_forms();                              // opcode/slot_forms.cpp
     void slot_object_or_throw(Int slot, PReg to);               // ptr on the slot; to = its object
-    void slot_element_or_throw(Int array, Int index, PReg to);  // ... and V1 = the index, inside the array
+    // ... and the index in slot `index` is inside the array. indexInV1: V1 = the index as well (else it is only tested, where it lives)
+    void slot_element_or_throw(Int array, Int index, PReg to, bool indexInV1);
 
     // ---- opcode/direct_calls.cpp: compiled code calls compiled code
     void direct_call(Int address);                              // CALL
@@ -151,9 +189,11 @@ private:
     void direct_return();                                       // RET without an exception
     void call_found_function(Int instructionWords, int slowCall, int afterCall);
     void jump_unless_room_for_a_frame(int slowCall);
-    void record_the_way_back(Int lastWord);
+    void record_the_way_back(Int lastWord, bool writesRecord);
+    int cppCallsBefore = 0;                                     // the machine's count when the instructions began
     void run_the_callee();
     void continue_after_call(Int continueAt, int afterCall);
+    void write_fiber_state(Int at);                             // task->sp, fp, current, rom, pc = ours, at this instruction
 
     // ---- where things are (arm_generator.cpp)
     static int32_t vm_register(Int n) { return (int32_t) (n * 8); }            // offset from REGS
@@ -225,8 +265,17 @@ private:
     void decimal_compare(Int left, Int right, Int out, Cond how);
     void local_decimal_operation(DOp how, Int local, Int n);
     void local_decimal_operation_with_constant(DOp how, Int local, double value);
-    void remainder_into_v0(void);                   // V0 = vm_remainder(V0, V1), or the exception section
-    void quotient_into_v0(void);                    // V0 = vm_quotient(V0, V1), or the exception section
+    // V0 = vm_remainder(V0, V1) / vm_quotient(V0, V1), or the exception section. `divisor`: what V1 holds when the
+    // instruction names it (not 0: then nothing is tested), 0 when it is only known as the code runs
+    void remainder_into_v0(int64_t divisor = 0);
+    void quotient_into_v0(int64_t divisor = 0);
+    void divide_into_v0(bool remainder, int64_t divisor);
+
+    // ---- what an object is, read off its header (arm_generator.cpp)
+    void jump_unless_has_class(PReg header, PReg scratch, int none);
+    void jump_unless_string(PReg object, PReg scratch, int no);
+    void class_relation_bit(Int row);               // PA: a class number in, bit 0 = "is or inherits class `row`" out
+    bool emit_new_class_inline(Int classAddress, int slow, int done);       // opcode/allocation.cpp
 };
 
 } // namespace armjit

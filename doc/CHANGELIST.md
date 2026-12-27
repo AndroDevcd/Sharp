@@ -22,6 +22,55 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.8.10 (December 26, 2026)
+    # Virtual machine: the machine-code compiler on ARM
+        * THE ARM MACHINE-CODE COMPILER CATCHES UP WITH THE x86-64 ONE (a Raspberry Pi and every other ARM machine; 64-bit ARM gets
+          all of it, 32-bit ARM the parts marked "both"). Nothing changes in what a program does.
+            - both: A NEW OBJECT IS MADE BY THE COMPILED CODE ITSELF (`new` of a class of up to 32 words of fields): a block off
+              the thread's free list, the header, the fields zeroed - the runtime is asked only when the list is empty.
+            - both: A CAST THAT IS RIGHT AND `is` ARE ANSWERED WITHOUT A CALL, from the object's header and the table of class
+              relations; so is the class of an object (`when` on a class).
+            - both: THE HASH OF A STRING AND `==` OF TWO STRINGS WITHOUT A CALL in the usual cases: the hash a string keeps in
+              its header, the same object, different lengths, texts of up to 8 characters, two different kept hashes.
+            - both: AN ELEMENT THE COMPILER PROVED SAFE IS NOT TESTED AGAIN (no null test, no length test: the loops `-O` copies
+              and guards once), and reading a field or an element no longer sets the object pointer up first.
+            - both: A FUNCTION THAT CALLS ITSELF, AND A CALL OF A FUNCTION THAT IS COMPILED ALREADY, go straight to the code:
+              nothing is asked or looked up as the call is made.
+            - 64-bit: `/` AND `%` ON WHOLE NUMBERS ARE THE PROCESSOR'S OWN DIVISION, and a decimal becomes a whole number with
+              the processor's own conversion (both gave the same answers through the runtime before).
+            - both: A LOCAL NUMBER KEPT IN A REGISTER IS WRITTEN IN THE REGISTER ONLY (on 32-bit ARM those are the local
+              decimals). Memory gets it when something else is about to read the frame (before the runtime is called, before
+              a call, the result at a return), where it used to be written to memory with every change. On 64-bit ARM a
+              local nothing writes is never written back.
+            - both: A CALL NO LONGER TELLS THE FIBER WHAT RUNS, HOW DEEP IT IS OR WHO CALLED. A call from compiled code to
+              compiled code wrote which function runs and where its frame is on the way in, counted the depth, wrote its
+              caller down, and wrote the caller's own state again on the way back. Now that is written when something else
+              can look: before the runtime is called. A call of a function whose own code calls the runtime still writes
+              its caller down itself, since that is sure to be read.
+            - both: A TEST IS NOT MADE TWICE. What an instruction found out (this object is not null, this is its class) is
+              remembered for the instructions that follow, up to the next place another path joins.
+            - 64-bit: THE OBJECT A LOCAL HOLDS STAYS IN A REGISTER in a function that calls nothing: the array a loop walks,
+              the object whose fields it reads.
+            - 64-bit: UP TO TWELVE LOCAL WHOLE NUMBERS AND EIGHT LOCAL DECIMALS LIVE IN REGISTERS (four and four before); a field
+              or an array element is read straight into the register its local lives in, and written straight from it; at
+              the start of a call only the parameters are read into their registers.
+            - 64-bit: THE REGISTERS OF THE VM (ebx, adx ...) ARE ONLY READ BACK WHERE THE FUNCTION USES THEM. After every call
+              all ten were read from memory again; a function is now written twice, and the second time it is known which
+              of them it reads at all - mostly none. The processor registers that frees are the ones the extra local
+              whole numbers live in.
+          Not possible on 32-bit ARM: local whole numbers in registers (a whole number is two registers there, and there
+          are too few) and the processor's own division of whole numbers. Tried and left out: `/` and `%` by a number written in the program without dividing
+          (shifts, a multiplication) - what x86-64 does, where a division is slow; 64-bit ARM divides in a few cycles and
+          the replacement ran more instructions for no time won.
+          The ARM compiler is tested under an emulator only. There the twenty programs of benchmark/compute run 1.47 times as
+          fast on 64-bit ARM (every one faster, 1.03 to 3.03) and 1.13 times as fast on 32-bit ARM (fifteen faster, five up
+          to a tenth slower), which follows how many instructions run; what a Raspberry Pi gains has still to be measured
+          on one.
+
+    runtime version: 4.1.16r21
+    compiler version: 0.8.10
+    debugger (sdb) version: 0.3.5
+
 ##### Version 0.8.9 (December 26, 2026)
     # Installing and updating
         * FIXED: ON LINUX, 0.8.8 INSTALLED BY THE `hone` OF 0.8.5 OR OLDER DID NOT RUN (`hone sharp update`, `hone sharp install`):
