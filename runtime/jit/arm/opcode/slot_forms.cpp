@@ -15,19 +15,53 @@
 
 namespace armjit {
 
-/** ptr on the object slot (as `movl` does); `to` = its object, or the null exception */
+/**
+ * `to` = the object in the slot, or the null exception. The interpreter puts the object pointer on the slot first
+ * (as `movl` does); here that is done only on the way to an exception - the one place that reads it
+ * (sections/slow_paths.cpp) - and not on every access.
+ *
+ *      to = fp[slot].obj;
+ *      if(to == null) { ptr = &fp[slot].obj; throw nullptr_exception; }     // not where an instruction right before
+ *                                                                           // tested this slot (arm_generator.cpp,
+ *                                                                           // "A TEST IS NOT MADE TWICE")
+ */
 void ArmGenerator::slot_object_or_throw(Int slot, PReg to) {
-    m.p_add(PTR, FP, slot_object(slot));
-    load_object_or_throw(to);
+    m.p_load(to, FP, slot_object(slot));
+    if(object_is_known(slot)) return;
+    int null = request_slow_path(slow_null, pc);
+    slowPaths.back().objectSlot = slot;
+    m.p_jump_if_zero(to, null);
 }
 
-/** ... and V1 = the index in slot `index`, inside the array or the bounds exception (PB is used) */
-void ArmGenerator::slot_element_or_throw(Int array, Int index, PReg to) {
+/**
+ * ... and the index in slot `index` is inside the array, or the bounds exception (PB is used).
+ * indexInV1: V1 = the index as well, for the caller; else the index is tested where it lives (the machine's
+ * slot_jump_if_not_below) and the caller reads it there too (slot_item_load, slot_item_store).
+ *
+ *      to = fp[array].obj;  if(indexInV1) V1 = fp[index];
+ *      if(this element is not [PROVEN-ELEMENT]) {
+ *          if(to == null) throw nullptr_exception;
+ *          if((unsigned) fp[index] >= to->size) throw out of bounds;
+ *      }
+ */
+void ArmGenerator::slot_element_or_throw(Int array, Int index, PReg to, bool indexInV1) {
+    // (nothing to test: the compiler proved the element, or an instruction right before tested this very one)
+    if(is_proven_element() || element_is_known(array, index)) {
+        m.p_load(to, FP, slot_object(array));
+        if(indexInV1) m.v_load(V1, FP, slot_number(index));
+        return;
+    }
     slot_object_or_throw(array, to);
-    int outside = request_slow_path(slow_bounds, pc);       // (it reads the index from V1)
-    m.v_load(V1, FP, slot_number(index));
+    int outside = request_slow_path(slow_bounds, pc);       // (it reads the index from V1, or from its slot)
+    slowPaths.back().objectSlot = array;
     m.p_load_32(PB, to, OBJECT_COUNT_OFFSET);
-    m.v_jump_if_not_below(V1, PB, outside);                 // (a negative index is a huge one)
+    if(indexInV1) {
+        m.v_load(V1, FP, slot_number(index));
+        m.v_jump_if_not_below(V1, PB, outside);             // (a negative index is a huge one)
+    } else {
+        slowPaths.back().indexSlot = index;
+        m.slot_jump_if_not_below(slot_number(index), PB, outside);
+    }
 }
 
 emit_result ArmGenerator::emit_slot_forms() {
@@ -61,10 +95,12 @@ emit_result ArmGenerator::emit_slot_forms() {
         case Opcode::I2D_S:
             m.slot_whole_to_decimal(slot_number(triple1), slot_number(triple2));
             return emitted;
-        case Opcode::D2I_S:     // (the runtime's own conversion, as D2I)
+        case Opcode::D2I_S:     // fp[a] = decimal_to_integer(fp[b]): the processor's conversion where it answers the same, else the runtime's
             m.d_load(D0, FP, slot_number(triple2));
-            m.call(reinterpret_cast<void*>(jit_rt_decimal_to_integer), { Arg::decimal(D0) });
-            m.result_to_value(V0);
+            if(!m.v_from_decimal(V0, D0)) {
+                m.call(reinterpret_cast<void*>(jit_rt_decimal_to_integer), { Arg::decimal(D0) });
+                m.result_to_value(V0);
+            }
             m.v_store(V0, FP, slot_number(triple1));
             return emitted;
 
@@ -89,33 +125,45 @@ emit_result ArmGenerator::emit_slot_forms() {
             int bytes = op == Opcode::ALOAD8_S || op == Opcode::ALOADU8_S ? 1 : op == Opcode::ALOAD16_S || op == Opcode::ALOADU16_S ? 2
                       : op == Opcode::ALOAD32_S || op == Opcode::ALOADU32_S ? 4 : 8;
             bool is_signed = op == Opcode::ALOAD8_S || op == Opcode::ALOAD16_S || op == Opcode::ALOAD32_S;
-            slot_element_or_throw(triple2, triple3, PA);
+            // (a machine that keeps whole numbers in homes tests and uses the index where it lives; one that does
+            //  not reads it once, into V1)
+            const bool inHomes = m.keeps_whole_homes();
+            slot_element_or_throw(triple2, triple3, PA, !inHomes);
             m.p_add(PA, PA, OBJECT_ELEMENTS_OFFSET);            // where the elements start: right behind the header
-            m.v_to_pointer(PB, V1);
-            m.item_load(V0, PA, PB, bytes, is_signed);
-            m.v_store(V0, FP, slot_number(triple1));
+            if(inHomes) m.slot_item_load(slot_number(triple1), PA, slot_number(triple3), bytes, is_signed);
+            else {
+                m.v_to_pointer(PB, V1);
+                m.item_load(V0, PA, PB, bytes, is_signed);
+                m.v_store(V0, FP, slot_number(triple1));
+            }
             return emitted;
         }
         case Opcode::ASTORE8_S: case Opcode::ASTORE16_S: case Opcode::ASTORE32_S: case Opcode::ASTORE64_S: {
             int bytes = op == Opcode::ASTORE8_S ? 1 : op == Opcode::ASTORE16_S ? 2 : op == Opcode::ASTORE32_S ? 4 : 8;
-            slot_element_or_throw(triple1, triple2, PA);
+            const bool inHomes = m.keeps_whole_homes();
+            slot_element_or_throw(triple1, triple2, PA, !inHomes);
             m.p_add(PA, PA, OBJECT_ELEMENTS_OFFSET);
-            m.v_to_pointer(PB, V1);
-            m.v_load(V0, FP, slot_number(triple3));
-            m.item_store(V0, PA, PB, bytes);
+            if(inHomes) m.slot_item_store(slot_number(triple3), PA, slot_number(triple2), bytes);
+            else {
+                m.v_to_pointer(PB, V1);
+                m.v_load(V0, FP, slot_number(triple3));
+                m.item_store(V0, PA, PB, bytes);
+            }
             return emitted;
         }
 
         // ---- number fields
         case Opcode::GETF_S:    // fp[a] = (fp[b].obj).<field c>
             slot_object_or_throw(triple2, PA);
-            load_field(V0, PA, (int32_t) (OBJECT_FIELDS_OFFSET + fieldOffset));     // the field: right behind the header
-            m.v_store(V0, FP, slot_number(triple1));
+            // the field: right behind the header; of the kind the instruction says, widened coming in
+            if(fieldKind == FK_CELL) m.slot_load(slot_number(triple1), PA, (int32_t) (OBJECT_FIELDS_OFFSET + fieldOffset));
+            else m.slot_narrow_load(slot_number(triple1), PA, (int32_t) (OBJECT_FIELDS_OFFSET + fieldOffset), field_size(fieldKind),
+                                    fieldKind == FK_INT8 || fieldKind == FK_INT16 || fieldKind == FK_INT32);
             return emitted;
         case Opcode::PUTF_S:    // (fp[a].obj).<field b> = fp[c]
             slot_object_or_throw(triple1, PA);
-            m.v_load(V0, FP, slot_number(triple3));
-            store_field(V0, PA, (int32_t) (OBJECT_FIELDS_OFFSET + fieldOffset));
+            if(fieldKind == FK_CELL) m.slot_store(slot_number(triple3), PA, (int32_t) (OBJECT_FIELDS_OFFSET + fieldOffset));
+            else m.slot_narrow_store(slot_number(triple3), PA, (int32_t) (OBJECT_FIELDS_OFFSET + fieldOffset), field_size(fieldKind));
             return emitted;
         case Opcode::SIZEOF_S: {    // fp[a] = the length of fp[b].obj, 0 for null
             int done = m.label();
@@ -136,7 +184,7 @@ emit_result ArmGenerator::emit_slot_forms() {
         // ---- references out of an array and out of an object, into a slot (a stack slot is a root
         // of the collector: no write barrier, as PUSHL and POPL have none)
         case Opcode::AGETOBJ_S:
-            slot_element_or_throw(triple2, triple3, PA);
+            slot_element_or_throw(triple2, triple3, PA, true);
             m.v_to_pointer(PB, V1);
             m.p_add_scaled(PA, PA, PB, 3);
             m.p_load(PA, PA, OBJECT_ELEMENTS_OFFSET);                  // element i: right behind the header
@@ -228,7 +276,7 @@ emit_result ArmGenerator::emit_slot_forms() {
         case Opcode::IDIV_S: case Opcode::IMOD_S:      // fp[a] = fp[b] / <second word>, and the remainder
             m.v_load(V0, FP, slot_number(triple2));
             m.v_constant(V1, (int64_t) raw);
-            if(op == Opcode::IDIV_S) quotient_into_v0(); else remainder_into_v0();
+            if(op == Opcode::IDIV_S) quotient_into_v0((int64_t) raw); else remainder_into_v0((int64_t) raw);
             m.v_store(V0, FP, slot_number(triple1));
             return emitted;
         case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
@@ -277,32 +325,117 @@ emit_result ArmGenerator::emit_slot_forms() {
             return emitted;
         }
         // ---- fp[d] = the class number of the object in fp[<second word>], -1 when it has none
-        //      (the runtime reads the header: jit_rt_class_of)
-        case Opcode::CLASSOF_S:
+        //      read off the header (sharp_object::has_class says which objects have one):
+        //          V0 = -1;  PA = fp[b].obj
+        //          if(PA != null && it has a class) V0 = its header & OBJECT_CLASS_ID_MASK
+        //          fp[d] = V0
+        case Opcode::CLASSOF_S: {
+            int done = m.label();
+            m.v_constant(V0, -1);
             m.p_load(PA, FP, slot_object(raw));
-            m.call(reinterpret_cast<void*>(jit_rt_class_of), { Arg::pointer(PA) });
-            m.result_to_value(V0);
+            m.p_jump_if_zero(PA, done);
+            m.p_load_32(PA, PA, OBJECT_CLASS_OFFSET);
+            jump_unless_has_class(PA, PB, done);
+            m.p_and(PA, OBJECT_CLASS_ID_MASK);
+            m.v_from_pointer(V0, PA);
+            m.bind(done);
             m.v_store(V0, FP, slot_number(single));
             return emitted;
-        // ---- STRHASH: regs[a] = the hash of the text of the object in slot b; STREQ: regs[a] = 1 when the objects
-        //      of slots b and c hold the same characters. The runtime does both (the header and the characters are
-        //      read there, null and non-strings handled once).
-        case Opcode::STRHASH:
+        }
+        // ---- STRHASH: regs[a] = the hash of the text of the object in slot b (what string.hash_code() gives).
+        //      A string keeps the hash in its header once it is worked out (sharp_object::kept_hash; 0 is "not
+        //      yet"): the header is read here, and the runtime is asked only the first time, for null, and for
+        //      an object that is no string. The 32 bits are the signed number they were.
+        //          PA = fp[b].obj
+        //          if(PA != null && PA is a string && PA->hash != 0) regs[a] = (int32) PA->hash
+        //          else regs[a] = jit_rt_text_hash(PA)
+        case Opcode::STRHASH: {
+            int slow = m.label(), done = m.label();
+            m.p_load(PA, FP, slot_object(dual2));
+            m.p_jump_if_zero(PA, slow);
+            jump_unless_string(PA, PB, slow);
+            m.p_load_32(PB, PA, object_layout::hash);
+            m.p_jump_if_zero(PB, slow);
+            m.v_from_pointer(V0, PB);
+            m.v_extend(V0, 32, true);
+            store_register(dual1, V0);
+            m.jump(done);
+            m.bind(slow);
             // (prepare_runtime_call first: it uses PA to write the instruction's address into the fiber)
             prepare_runtime_call();
             m.p_load(PA, FP, slot_object(dual2));
             call_checked(reinterpret_cast<void*>(jit_rt_text_hash), { Arg::pointer(PA) });
             m.result_to_value(V0);
             store_register(dual1, V0);
+            m.bind(done);
             return emitted;
-        case Opcode::STREQ:
+        }
+        // ---- STREQ: regs[a] = 1 when the objects of slots b and c hold the same characters.
+        //      In this order, each step ending the matter when it can (jit/x64/opcode/slot_forms.cpp, the same steps):
+        //          the same object (or both null)                  -> 1
+        //          a null against a text                           -> the runtime ("" equals null)
+        //          different lengths                               -> 0
+        //          no characters                                   -> 1
+        //          up to 8 characters                              -> one 8-byte read of each (the data starts on a
+        //                                                             multiple of 8 in a block that is a multiple of
+        //                                                             8), the bytes past the end shifted out
+        //          two strings with different hashes, both known   -> 0
+        //          anything else                                   -> the runtime (memcmp)
+        case Opcode::STREQ: {
+            int same = m.label(), differ = m.label(), slow = m.label(), done = m.label();
+            int longer = m.label(), store = m.label();
+            m.p_load(PA, FP, slot_object(triple2));
+            m.p_load(PB, FP, slot_object(triple3));
+            m.p_jump_if(PA, PB, P_EQ, same);
+            m.p_jump_if_zero(PA, slow);
+            m.p_jump_if_zero(PB, slow);
+            m.p_load_32(PC, PB, OBJECT_COUNT_OFFSET);
+            m.v_from_pointer(V1, PC);
+            m.p_load_32(PC, PA, OBJECT_COUNT_OFFSET);       // PC = the count of the first
+            m.v_from_pointer(V0, PC);
+            m.v_jump_if(V0, V1, NE, true, differ);
+            m.p_jump_if_zero(PC, same);
+            m.v_constant(V1, 8);
+            m.v_jump_if(V0, V1, GT, true, longer);
+            m.v_load(V0, PA, OBJECT_ELEMENTS_OFFSET);
+            m.v_load(V1, PB, OBJECT_ELEMENTS_OFFSET);
+            m.v_operation(V_XOR, V0, V0, V1);
+            m.p_constant(PA, 0);                            // PC = (64 - 8 * count) mod 64: how far to shift the bytes past the end out
+            m.p_add_scaled(PC, PA, PC, 3);
+            m.p_subtract(PC, PA, PC);
+            m.p_low_bits(PC, 6);
+            m.v_from_pointer(V1, PC);
+            m.v_operation(V_SHL, V0, V0, V1);
+            m.v_jump_if_zero(V0, same);
+            m.jump(differ);
+            m.bind(longer);
+            jump_unless_string(PA, PC, slow);
+            jump_unless_string(PB, PC, slow);
+            m.p_load_32(PC, PA, object_layout::hash);
+            m.p_jump_if_zero(PC, slow);                     // (not worked out yet: look at the characters)
+            m.v_from_pointer(V0, PC);
+            m.p_load_32(PC, PB, object_layout::hash);
+            m.p_jump_if_zero(PC, slow);
+            m.v_from_pointer(V1, PC);
+            m.v_jump_if(V0, V1, EQ, true, slow);
+            m.bind(differ);
+            m.v_constant(V0, 0);
+            m.jump(store);
+            m.bind(same);
+            m.v_constant(V0, 1);
+            m.bind(store);
+            store_register(triple1, V0);
+            m.jump(done);
+            m.bind(slow);
             prepare_runtime_call();
             m.p_load(PA, FP, slot_object(triple2));
             m.p_load(PB, FP, slot_object(triple3));
             call_checked(reinterpret_cast<void*>(jit_rt_text_same), { Arg::pointer(PA), Arg::pointer(PB) });
             m.result_to_value(V0);
             store_register(triple1, V0);
+            m.bind(done);
             return emitted;
+        }
         // ---- a number looked up: on to the (fp[a] - low)-th of the `count` jumps that follow, or behind them.
         //      The jumps are instructions, and the function's jump table (sections/dispatch.cpp) already
         //      holds the address of every instruction: one indexed jump through it.

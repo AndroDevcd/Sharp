@@ -26,13 +26,37 @@ namespace armjit {
 
 static int32_t of_fiber(size_t offset) { return (int32_t) offset; }
 
+// A function that is sure to enter the VM's own code, seen from its instructions (jit/x64/opcode/direct_calls.cpp,
+// wants_record: the same question): a small function that is one call of the VM - an interrupt (INT) - or that wraps
+// one. Asked of a callee that is not compiled yet. A wrong "yes" costs a record nobody read, a wrong "no" the longer
+// way of writing it; neither is a mistake.
+static const int32_t WANTS_RECORD_MOST_WORDS = 96;
+
+/** levels: how many calls deep to look (1: the function itself and what it calls) */
+static bool wants_record(const sharp_function *f, int levels) {
+    if(f->bytecode == nullptr || f->bytecodeSize <= 0 || f->bytecodeSize > WANTS_RECORD_MOST_WORDS) return false;
+    for(Int at = 0; at < f->bytecodeSize; at += instruction_length(GET_OP(f->bytecode[at]))) {
+        const uint32_t word = f->bytecode[at];
+        const int o = GET_OP(word);
+        if(o == Opcode::INT) return true;
+        if(o == Opcode::CALL && levels > 0) {
+            const Int address = GET_Da(word);
+            if(address > 0 && address < (Int) vm.mf.methods && vm.methods + address != f
+               && wants_record(vm.methods + address, levels - 1)) return true;
+        }
+    }
+    return false;
+}
+
 /**
  * if((task->callFramePtr + 1) >= task->frameSize  ||  the thread's machine stack is nearly used up)
  *      -> the slow way (it grows the frame list; or raises stack_overflow_exception: the call
  *         below is a real machine call - sharp_thread.nativeStackFloor)
  */
 void ArmGenerator::jump_unless_room_for_a_frame(int slowCall) {
-    m.v_load(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
+    // (how deep we are: the fiber says it, or - where the machine keeps the depth itself - the body's frame)
+    if(lazyDepth) m.frame_index(V0);
+    else m.v_load(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
     m.v_constant(V1, 1);
     m.v_operation(V_ADD, V0, V0, V1);
     m.v_load(V1, TASK, of_fiber(offsetof(fiber, frameSize)));
@@ -52,17 +76,33 @@ void ArmGenerator::jump_unless_room_for_a_frame(int slowCall) {
  *      f->sp = PA - stack;  f->fp = fp - stack;             // in slots
  *      f->returnAddress = this function;  f->pc = the calling instruction;  f->native = true;
  */
-void ArmGenerator::record_the_way_back(Int lastWord) {
+void ArmGenerator::record_the_way_back(Int lastWord, bool writesRecord) {
     m.p_subtract(PB, SP, FP);
     m.frame_store(FRAME_FP_BELOW_SP, PB);
-
-    m.v_load(V0, TASK, of_fiber(offsetof(fiber, calls)));
-    m.v_constant(V1, 1);
-    m.v_operation(V_ADD, V0, V0, V1);
-    m.v_store(V0, TASK, of_fiber(offsetof(fiber, calls)));
-    m.v_load(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
-    m.v_operation(V_ADD, V0, V0, V1);
-    m.v_store(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
+    m.next_call_is((uintptr_t) (code + lastWord));
+    // A machine that keeps the depth and the callers itself (arm_machine.h, keeps_call_depth) writes the record when
+    // somebody looks - from the distance just kept, the callee's fp and the place the call returns to - and counts
+    // nothing here. EXCEPT where the record is sure to be read (writesRecord: the callee's own instructions enter
+    // C++): then it is written now, without the counting -
+    //      if(our own record is not written) write it, and those above;       // (callers_wanted)
+    //      frame *f = task->frames + (our index + 1);   f->... as below;   the callee's frame says RECORDED
+    if(lazyDepth) {
+        if(!writesRecord) return;
+        m.write_homes_back();               // (C++ may run in callers_wanted: it reads the frame from memory)
+        m.callers_wanted();
+        m.frame_index(V0);
+        m.v_constant(V1, 1);
+        m.v_operation(V_ADD, V0, V0, V1);
+        m.next_call_is_recorded();
+    } else {
+        m.v_load(V0, TASK, of_fiber(offsetof(fiber, calls)));
+        m.v_constant(V1, 1);
+        m.v_operation(V_ADD, V0, V0, V1);
+        m.v_store(V0, TASK, of_fiber(offsetof(fiber, calls)));
+        m.v_load(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
+        m.v_operation(V_ADD, V0, V0, V1);
+        m.v_store(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
+    }
 
     m.v_to_pointer(PB, V0);                                 // PB = f
     m.p_multiply(PB, (uint32_t) sizeof(::frame));
@@ -92,29 +132,45 @@ void ArmGenerator::run_the_callee() {
     m.p_load(PA, PA, (int32_t) offsetof(sharp_function, jfunc));
     m.p_load(PA, PA, (int32_t) offsetof(jit_compiled_function, directEntry));
     m.call_compiled(PA);
+    m.fiber_state_is_behind();              // (the callee, or what it called, may have written its own)
     m.result_to_pointer(PA);
     m.p_jump_if_not_zero(PA, callNotFinished);
 }
 
 /**
- * The end of "the short way back": sp and fp are ours again (in the registers).
+ * What the fiber says runs, written for the function we are in and the instruction at `at` - what a direct call that
+ * has come back owes the fiber before anything else looks (sp and fp are ours again, in the registers):
  *      task->sp = sp;  task->fp = fp;
- *      task->current / rom / pc = this function, its code, the instruction at continueAt
- *      if(thread->signal) -> the resume check                  (check_state after a call)
+ *      task->current / rom / pc = this function, its code, the instruction at `at`
  */
-void ArmGenerator::continue_after_call(Int continueAt, int afterCall) {
+void ArmGenerator::write_fiber_state(Int at) {
     m.p_store(SP, TASK, of_fiber(offsetof(fiber, sp)));
     m.p_store(FP, TASK, of_fiber(offsetof(fiber, fp)));
     m.p_constant(PA, (uintptr_t) function);
     m.p_store(PA, TASK, of_fiber(offsetof(fiber, current)));
     m.p_constant(PA, (uintptr_t) code);
     m.p_store(PA, TASK, of_fiber(offsetof(fiber, rom)));
-    m.p_constant(PA, (uintptr_t) (code + continueAt));
+    m.p_constant(PA, (uintptr_t) (code + at));
     m.p_store(PA, TASK, of_fiber(offsetof(fiber, pc)));
-    jump_if_signal(resumeCheck);
+}
 
-    m.bind(afterCall);                      // the slow way joins here
-    m.stack_numbers_changed();              // the callee had its own locals in the machine's registers
+/**
+ * The end of "the short way back": sp and fp are ours again (in the registers).
+ *      if(the machine keeps the fiber's state itself) {            // arm_machine.h, keeps_fiber_state
+ *          if(thread->signal) { write the fiber's state; -> the resume check }      (kept out of line: slow_resume)
+ *      } else {
+ *          write the fiber's state
+ *          if(thread->signal) -> the resume check                  (check_state after a call)
+ *      }
+ */
+void ArmGenerator::continue_after_call(Int continueAt, int afterCall) {
+    if(!lazyState) write_fiber_state(continueAt);
+    // the callee had its own locals in the machine's registers: ours are read again - before the signal is looked at,
+    // so that the code the resume check leads on to finds them whichever way it goes
+    m.stack_numbers_changed();
+    jump_if_signal(lazyState ? request_slow_path(slow_resume, continueAt) : resumeCheck);
+
+    m.bind(afterCall);                      // the slow way joins here (it loaded fp, and the homes with it)
 }
 
 /**
@@ -138,31 +194,67 @@ void ArmGenerator::direct_call(Int address) {
     int afterCall = m.label();
     int slowCall = request_slow_path(slow_call, pc, afterCall);
 
-    // compiled yet? (it gets compiled by prepare_method on the slow way)
-    m.p_constant(PA, (uintptr_t) callee);
-    m.p_load_8(PB, PA, (int32_t) offsetof(sharp_function, isHighFrequency));
-    m.p_jump_if_zero(PB, slowCall);
+    // Compiled yet? (it gets compiled by prepare_method on the slow way.) Not asked when the answer is known now:
+    // the function calls itself, or the callee was compiled before this code was written - compiled code is never
+    // taken away again.
+    const bool calleeIsCompiled = callee == function || (callee->isHighFrequency && callee->jfunc != nullptr
+                                                         && callee->jfunc->directEntry != nullptr);
+    if(!calleeIsCompiled) {
+        m.p_constant(PA, (uintptr_t) callee);
+        m.p_load_8(PB, PA, (int32_t) offsetof(sharp_function, isHighFrequency));
+        m.p_jump_if_zero(PB, slowCall);
+    }
     // grow_stack_for(callee->stackSize): sp + stackSize must stay below the end
     m.p_add(PB, SP, (int32_t) ((callee->stackSize - 1) * 16));
     m.p_load(PC, TASK, of_fiber(offsetof(fiber, growAt)));
     m.p_jump_if(PB, PC, P_HIGHER_OR_SAME, slowCall);
     jump_unless_room_for_a_frame(slowCall);
 
+    // Does this call write its record itself? (record_the_way_back) Yes when the callee's code enters C++, for then
+    // the record is read. A callee that is compiled says so itself; for one that is not yet its instructions are
+    // looked at; for a call of ourselves, what is known of us so far.
+    const bool writesRecord = lazyDepth
+            && ((calleeIsCompiled && callee != function) ? callee->jfunc->leavesRegisterMode
+                : callee == function ? (selfLeaves || leavesRegisterMode || m.cppCallsMade > cppCallsBefore || wants_record(callee, 1))
+                : wants_record(callee, 1));
+    if(writesRecord) leavesRegisterMode = true;     // ... and then OUR record is read too: our callers write it
+
     m.p_add(PA, SP, (int32_t) (-callee->spOffset * 16));
-    record_the_way_back(pc);
+    record_the_way_back(pc, writesRecord);
 
     // ---- the callee's frame
-    m.p_constant(PA, (uintptr_t) callee);
-    m.p_store(PA, TASK, of_fiber(offsetof(fiber, current)));
+    m.write_homes_back();                   // (while fp is ours: the callee has its own locals in the same registers)
+    // (what the fiber says runs: not written where the machine writes it itself when somebody looks - the callee's
+    //  code does it for the callee, before its first call into C++)
+    if(!lazyState) {
+        m.p_constant(PA, (uintptr_t) callee);
+        m.p_store(PA, TASK, of_fiber(offsetof(fiber, current)));
+    }
     m.p_add(FP, SP, (int32_t) (-callee->fpOffset * 16));
-    m.p_store(FP, TASK, of_fiber(offsetof(fiber, fp)));
+    if(!lazyState) m.p_store(FP, TASK, of_fiber(offsetof(fiber, fp)));
     if(callee->frameStackOffset != 0)
         m.p_add(SP, SP, (int32_t) (callee->frameStackOffset * 16));
-    m.p_constant(PB, (uintptr_t) callee->bytecode);
-    m.p_store(PB, TASK, of_fiber(offsetof(fiber, rom)));
-    m.p_store(PB, TASK, of_fiber(offsetof(fiber, pc)));
+    if(!lazyState) {
+        m.p_constant(PB, (uintptr_t) callee->bytecode);
+        m.p_store(PB, TASK, of_fiber(offsetof(fiber, rom)));
+        m.p_store(PB, TASK, of_fiber(offsetof(fiber, pc)));
+    }
 
-    run_the_callee();
+    if(callee == function) {                // ourselves: the door is right here
+        m.call_compiled_label(directEntry);
+        m.fiber_state_is_behind();
+        m.result_to_pointer(PA);
+        m.p_jump_if_not_zero(PA, callNotFinished);
+    } else if(calleeIsCompiled) {           // its door is known now
+        m.p_constant(PA, (uintptr_t) callee->jfunc->directEntry);
+        m.call_compiled(PA);
+        m.fiber_state_is_behind();
+        m.result_to_pointer(PA);
+        m.p_jump_if_not_zero(PA, callNotFinished);
+    } else {
+        m.p_constant(PA, (uintptr_t) callee);
+        run_the_callee();
+    }
 
     // ---- the short way back
     m.p_add(SP, FP, (int32_t) (callee->fpOffset * 16));
@@ -199,21 +291,27 @@ void ArmGenerator::call_found_function(Int instructionWords, int slowCall, int a
     m.p_add_scaled(PB, SP, PB, 4);
     m.p_subtract(PB, PB, SP);                               // spOffset, in bytes
     m.p_subtract(PA, SP, PB);
-    record_the_way_back(pc + instructionWords - 1);
+    // (which function this calls is not known when the code is written, so neither is whether its record will be
+    //  read: this call writes it, as every direct call once did)
+    leavesRegisterMode = true;
+    record_the_way_back(pc + instructionWords - 1, true);
 
     // ---- the callee's frame
+    m.write_homes_back();                   // (as in direct_call: while fp is ours)
     m.frame_load(PA, FRAME_KEPT);
-    m.p_store(PA, TASK, of_fiber(offsetof(fiber, current)));
+    if(!lazyState) m.p_store(PA, TASK, of_fiber(offsetof(fiber, current)));     // (as in direct_call)
     m.p_load_int(PB, PA, (int32_t) offsetof(sharp_function, fpOffset));
     m.p_add_scaled(PB, SP, PB, 4);
     m.p_subtract(PB, PB, SP);                               // fpOffset, in bytes
     m.p_subtract(FP, SP, PB);
-    m.p_store(FP, TASK, of_fiber(offsetof(fiber, fp)));
+    if(!lazyState) m.p_store(FP, TASK, of_fiber(offsetof(fiber, fp)));
     m.p_load_int(PB, PA, (int32_t) offsetof(sharp_function, frameStackOffset));
     m.p_add_scaled(SP, SP, PB, 4);
-    m.p_load(PB, PA, (int32_t) offsetof(sharp_function, bytecode));
-    m.p_store(PB, TASK, of_fiber(offsetof(fiber, rom)));
-    m.p_store(PB, TASK, of_fiber(offsetof(fiber, pc)));
+    if(!lazyState) {
+        m.p_load(PB, PA, (int32_t) offsetof(sharp_function, bytecode));
+        m.p_store(PB, TASK, of_fiber(offsetof(fiber, rom)));
+        m.p_store(PB, TASK, of_fiber(offsetof(fiber, pc)));
+    }
 
     run_the_callee();
 
@@ -243,7 +341,9 @@ void ArmGenerator::call_found_function(Int instructionWords, int slowCall, int a
  *      -> the slow way (it looks the function up, puts it into the cache, calls it)
  */
 void ArmGenerator::virtual_call(Int argumentCount) {
-    uint64_t *cache = jit_new_virtual_call_cache();
+    // (a pass that only looks gets a cache nobody uses: its code is thrown away, a real cache would stay for good)
+    static uint64_t nobodys[VIRTUAL_CALL_CACHE_ENTRIES];
+    uint64_t *cache = survey ? nobodys : jit_new_virtual_call_cache();
     int afterCall = m.label(), found = m.label();
     int slowCall = request_slow_path(slow_virtual_call, pc, afterCall);
     slowPaths.back().data = cache;
@@ -340,13 +440,16 @@ void ArmGenerator::direct_return() {
     int theWholeWay = m.label();
     m.frame_load(PA, FRAME_DIRECT);
     m.p_jump_if_zero(PA, theWholeWay);
-    m.v_constant(V1, 1);
-    m.v_load(V0, TASK, of_fiber(offsetof(fiber, calls)));
-    m.v_operation(V_SUB, V0, V0, V1);
-    m.v_store(V0, TASK, of_fiber(offsetof(fiber, calls)));
-    m.v_load(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
-    m.v_operation(V_SUB, V0, V0, V1);
-    m.v_store(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
+    m.write_home_back(slot_number(0));      // the result: the caller reads it from memory (every other local ends here)
+    if(!lazyDepth) {                        // (a machine that keeps the depth itself counts nothing: the caller's frame knows its own)
+        m.v_constant(V1, 1);
+        m.v_load(V0, TASK, of_fiber(offsetof(fiber, calls)));
+        m.v_operation(V_SUB, V0, V0, V1);
+        m.v_store(V0, TASK, of_fiber(offsetof(fiber, calls)));
+        m.v_load(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
+        m.v_operation(V_SUB, V0, V0, V1);
+        m.v_store(V0, TASK, of_fiber(offsetof(fiber, callFramePtr)));
+    }
     m.p_store(PTR, TASK, of_fiber(offsetof(fiber, ptr)));   // the object pointer survives a return
     m.return_code(JIT_OK);
     m.jump(leave);

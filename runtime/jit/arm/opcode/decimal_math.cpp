@@ -22,11 +22,13 @@ emit_result ArmGenerator::emit_decimal_math() {
             store_decimal(dual1, D0);
             return emitted;
         case Opcode::D2I:       // regs[a] = decimal_to_integer(regs[b])
-            // (the runtime's own conversion, for every value: what it does with a decimal no whole
-            //  number can hold is then the same on every processor)
+            // (the processor's own conversion where it answers as decimal_to_integer() does for EVERY value - not a
+            //  number, too large, too small - and the runtime's where it does not: the same on every processor)
             load_decimal(D0, dual2);
-            m.call(reinterpret_cast<void*>(jit_rt_decimal_to_integer), { Arg::decimal(D0) });
-            m.result_to_value(V0);
+            if(!m.v_from_decimal(V0, D0)) {
+                m.call(reinterpret_cast<void*>(jit_rt_decimal_to_integer), { Arg::decimal(D0) });
+                m.result_to_value(V0);
+            }
             store_register(dual1, V0);
             return emitted;
         case Opcode::DADD:      // regs[c] = regs[a] + regs[b]

@@ -88,6 +88,7 @@ emit_result ArmGenerator::emit_stack_and_locals() {
             m.stack_numbers_changed();          // (that slot may be one of this function's locals)
             return emitted;
         case Opcode::LOAD_ABS:  // regs[EBX] = (task->stack+a)->var
+            m.write_homes_back();               // (that slot may be one of this function's locals: memory must have it)
             m.p_load(PA, TASK, (int32_t) offsetof(fiber, stack));
             m.v_load(V0, PA, slot_number(single));
             store_register(EBX, V0);
@@ -128,7 +129,7 @@ emit_result ArmGenerator::emit_stack_and_locals() {
         case Opcode::IMODL:
             m.v_load(V0, FP, slot_number(single));
             m.v_constant(V1, (int64_t) raw);
-            remainder_into_v0();
+            remainder_into_v0((int64_t) raw);
             m.v_store(V0, FP, slot_number(single));
             return emitted;
         case Opcode::DADDL:     // (fp+b)->var.d += regs[a].d

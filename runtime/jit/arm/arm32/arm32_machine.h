@@ -10,6 +10,10 @@
 
 namespace armjit {
 
+/** where a direct call returns to -> the function that made it and the calling instruction's last word: what the record
+    of a caller is made from when it is written late (arm32_machine.cpp, "WHAT RUNS IS BEHIND") */
+void arm32_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc);
+
 class Arm32Machine : public ArmMachine {
 public:
     /**
@@ -99,6 +103,25 @@ public:
 
     void home_locals(const std::vector<int32_t> &whole, const std::vector<int32_t> &decimal) override;
     void stack_numbers_changed() override;
+    void instructions_begin() override { frame_live = true; clean = 0; }
+    void instructions_end() override { frame_live = false; }
+    void write_homes_back() override;
+    void write_home_back(int32_t offset) override;
+    int most_decimal_homes() override { return 8; }
+    bool keeps_fiber_state(const FiberPlaces &places) override;
+    void fiber_state_is_right() override;
+    void fiber_state_is_behind() override;
+    bool keeps_call_depth() override { return lazy_state; }
+    void frame_index(VReg to) override;
+    void next_call_is(uintptr_t pc) override { next_call_pc = pc; }
+    void fiber_state_wanted() override;
+    void callers_wanted() override;
+    void next_call_is_recorded() override { next_recorded = true; }
+
+    /** a direct call this function makes: the word right behind it (where the callee returns to) and the address of the
+        calling instruction's last word; the compiler registers them once the code has its place (arm32_register_call_site) */
+    struct call_site { size_t behind; uintptr_t pc; };
+    const std::vector<call_site> &call_sites() const { return sites; }
     void slot_decimal_operation(DOp op, int32_t to, int32_t left, int32_t right) override;
     void slot_decimal_jump_if(int32_t left, int32_t right, Cond how, bool holds, int label) override;
     void slot_decimal_jump_if_constant(int32_t left, double right, Cond how, bool holds, int label) override;
@@ -141,9 +164,26 @@ private:
     void decimal_jump_if(int left, int right, Cond how, bool holds, int label);
 
     // ---- homes (arm32_machine.cpp, "LOCAL DECIMALS THAT LIVE IN REGISTERS")
-    std::vector<int32_t> decimal_homes;     // the FP offsets of the locals in d8 .. d11
+    std::vector<int32_t> decimal_homes;     // the FP offsets of the locals in d8 .. d15
     int decimal_home(PReg base, int32_t offset);        // the home's register, -1: none
     void reload_decimal_homes();
+    // THE HOME OWNS THE DECIMAL (arm32_machine.cpp, "LOCAL DECIMALS THAT LIVE IN REGISTERS"): written back before C++
+    // runs, before a direct call, the result at RET
+    bool owning = true;                     // false (SHARP_ARM_WRITE_THROUGH=1): every write goes to memory too
+    bool frame_live = false;                // between instructions_begin() and instructions_end()
+    uint32_t clean = 0;                     // bit i: home i is KNOWN to hold what memory holds, at the place being written
+    void home_written(int home_register) { clean &= ~(1u << (home_register - 8)); }
+
+    // ---- the fiber's state and the list of callers, written when somebody looks (arm32_machine.cpp, "WHAT RUNS IS BEHIND")
+    bool lazy_state = false;
+    FiberPlaces state = {};
+    uintptr_t next_call_pc = 0;
+    bool next_recorded = false;             // next_call_is_recorded(): the generator wrote that call's record itself
+    std::vector<call_site> sites;
+    void make_fiber_state_right();
+    void hand_over_call_index();            // r1 = the index of the call about to be made, for the callee's frame
+    void note_call_site();                  // right behind a `bl` / `blx` to a direct door
+    void bind_quietly(int label) { places[(size_t) label] = (int) words.size(); }      // (a label inside one straight piece: nothing about the homes changes)
     int decimal_local(int32_t offset, int scratch);     // the register a local decimal is read from
     void decimal_local_written(int32_t offset, int from);
 };
