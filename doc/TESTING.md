@@ -22,6 +22,8 @@ EVERY run ends with how long it took, as its very last line (`took ...`).
 
 THE OPTIMIZER'S PROOFS (array guards, bounds checks) take the null test and the length test out of the x64 machine code. A wrong proof is memory read or written outside an array, which shows nowhere. Test 24 (`test.py only 24`, part of `vm full` and the nightly) runs the suite's -O program with `SHARP_X64_UNCHECKED=check`: the tests stay in the code and a wrong proof is a crash (SIGILL, with the stack). The same switch by hand: `SHARP_X64_UNCHECKED=check test.py suite suite.jit O` (on Windows also `WSLENV=SHARP_X64_UNCHECKED`).
 
+THE OPTIMIZING COMPILER'S CODE is given to the functions a program spends its time in, and which ones those are changes with the machine and the moment: a fault in it shows in one run and not in the next. Test 26 (`test.py only 26`, part of `vm full`, and of a release on GitHub) runs the suite's -O program on the debug VM with `SHARP_OPTIMIZE=all`: every function gets that code as soon as it can, and runs it from its next call on. A test of it has to call its function more than once.
+
 Options of `check`: `--linux`, `--windows`, `--both`, `--all-groups`, `--plan` (say what would run, run nothing),
 `--files a b` (as if these files were the changed ones), `--groups` (list every group), or group names
 (`test.py check suite.library.net`). It prints the changed files, the groups picked and why, the estimate and the memory plan,
@@ -91,4 +93,4 @@ exceeded. On a short machine do not start two heavy things at once: a full run c
 four ways, 9 and 10 kind checks, 11 repository programs, 12 driver, 13 self-hosting, 14 editor files, 15 native interface, 16 debugger,
 17 ARM JIT (whole suite under qemu, time limit `ARM_SECONDS`), 18 collector stress, 19 accessor machine code,
 20 the chain, 21 compatibility, 22 annotation stress, 23 the ARM smoke (a few groups under qemu in fast mode; 17 does not start when it fails),
-24 the proof check (the -O program of 8 with `SHARP_X64_UNCHECKED=check`).
+24 the proof check (the -O program of 8 with `SHARP_X64_UNCHECKED=check`), 26 every function optimized (the -O program of 8 with `SHARP_OPTIMIZE=all`).

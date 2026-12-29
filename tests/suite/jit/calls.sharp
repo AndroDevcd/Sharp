@@ -66,6 +66,30 @@ def sum_with_catches(count: long) : long {
     return total;
 }
 
+/** as risky, asked through a function value: a function that calls one is never put into its caller, so it stays a call */
+@unoptimized
+def risky_asked(n: long, is_bad: (long)(bool)) : long {
+    if(is_bad(n)) { throw new illegal_state_exception("five"); }
+    return n;
+}
+
+/** `spare` and `who` are read by the handler only: no way on from the call reads them, and they are new every round */
+def sum_read_by_the_handler_only(zoo: animal[], count: long) : long {
+    fifth : (long)(bool) = { n: long -> (bool) return n % 5 == 0; };
+    total : long = 0;
+    at : long = 0;
+    rolling : long = 7;
+    for(i : long = 1; i <= count; i++) {
+        spare : long = rolling;                 // (what `rolling` and `at` held is gone two lines on: only these two know)
+        who : animal = zoo[at];
+        rolling = (rolling * 31 + i) % 1009;
+        at++;
+        if(at == sizeof(zoo)) { at = 0; }
+        try { total += risky_asked(i, fifth); } catch(e: illegal_state_exception) { total += spare + who.legs(); }
+    }
+    return total + rolling;
+}
+
 /** seven classes for one place (it remembers four): every one must still get its own function */
 def make_zoo() : animal[] {
     zoo := new animal?[7];
@@ -120,5 +144,12 @@ tests "suite.jit.calls" {
 
     // ---- exceptions that cross a call, in a hot loop
     test "every fifth call throws" { expect(sum_with_catches(50000)).should_be(1010000000); }
+    test "the handler reads a number and an object nothing else reads" {
+        // (called again and again: a function gets its optimized code while it runs, and is in it from its next call on)
+        zoo := make_zoo();
+        total : long = 0;
+        for(round : long = 0; round < 2000; round++) { total += sum_read_by_the_handler_only(zoo, 100); }
+        expect(total).should_be(28588000);
+    }
 
 }

@@ -84,6 +84,15 @@ not know the language: what can be done now, or what behaves differently.
               decimals. With so few registers they are handed out differently there: the values that live for
               an operation or two take turns in the first registers, and a value that goes round a loop keeps
               one place all the way round.
+            - A `catch` OR `finally` FINDS EVERY LOCAL AS IT WAS. The optimized code writes a local to memory only
+              where something still reads it, and it followed the jumps of the function to find that out - a
+              handler is reached by none. In a function with handlers (and in one built into it) every local is
+              now kept up to date wherever the first compiler's code can take over.
+            - A TEST THAT PUTS EVERY FUNCTION INTO THE OPTIMIZED CODE (test 26, `test.py only 26`): the suite's -O
+              program on the debug VM with `SHARP_OPTIMIZE=all`. A plain run optimizes the functions it happens
+              to spend its time in, so a fault there shows in one run and not in the next; this one shows it
+              every time. A release on GitHub runs it before anything is packed, and the jobs and steps of that
+              workflow say what they do (Build Linux binaries, Build Windows binaries, Package release archives).
             - THE 32-BIT ARM INSTRUCTIONS HAVE NAMES. No library writes them (the one behind the other two
               processors does not know this one), so both compilers share one assembler, and in it every kind
               of instruction is a named pattern with a line saying what it is; nowhere else is an instruction
