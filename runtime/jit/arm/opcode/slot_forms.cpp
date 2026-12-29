@@ -273,6 +273,25 @@ emit_result ArmGenerator::emit_slot_forms() {
             m.slot_operation_constant(operations[op - Opcode::IAND_S], slot_number(triple1), slot_number(triple2), (int64_t) raw);
             return emitted;
         }
+        // ---- ATOMIC_S a, b, c; first, second: one step on the atomic number in the array of slot b (opcode.h).
+        //      The runtime does the step (and raises for a cell that is none): the processor's own instructions
+        //      for it are not written here yet.
+        //          V0 = fp[first];  V1 = fp[second];  PA = fp[b].obj
+        //          V0 = jit_rt_atomic(PA, c, V0, V1)
+        //          if(a >= 0) fp[a] = V0
+        case Opcode::ATOMIC_S: {
+            const Int first = GET_Ba((uint32_t) raw), second = GET_Bb((uint32_t) raw);
+            m.v_load(V0, FP, slot_number(first));
+            m.v_load(V1, FP, slot_number(second));
+            // (prepare_runtime_call first: it uses PA to write the instruction's address into the fiber)
+            prepare_runtime_call();
+            m.p_load(PA, FP, slot_object(triple2));
+            call_checked(reinterpret_cast<void*>(jit_rt_atomic),
+                         { Arg::pointer(PA), Arg::constant((int64_t) triple3), Arg::value(V0), Arg::value(V1) });
+            m.result_to_value(V0);
+            if(triple1 >= 0) m.v_store(V0, FP, slot_number(triple1));
+            return emitted;
+        }
         case Opcode::IDIV_S: case Opcode::IMOD_S:      // fp[a] = fp[b] / <second word>, and the remainder
             m.v_load(V0, FP, slot_number(triple2));
             m.v_constant(V1, (int64_t) raw);

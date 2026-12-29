@@ -142,6 +142,13 @@ def instruction_text_at(words: number_list, pc: long) : string {
         text.append("" + signed_field(word, 11, 0x7f, 8) + ", " + signed_field(word, 18, 0x7f, 9) + ", "
                     + raw_number(words.at(pc + 1)));
     }
+    else if(form == 'A') {
+        // atomic_s: the answer's slot, the array's, the step; the second word holds the slots of the two values
+        values : long = words.at(pc + 1);
+        text.append("" + signed_field(word, 11, 0x7f, 8) + ", " + signed_field(word, 18, 0x7f, 9) + ", step "
+                    + signed_field(word, 25, 0x7f, 10) + "; " + signed_field(values, 11, 0x7f, 8) + ", "
+                    + signed_field(values, 18, 0x7f, 9));
+    }
     else if(form == 'J') {
         text.append("" + signed_field(word, 11, 0x7f, 8) + ", " + signed_field(word, 18, 0x7f, 9) + " is "
                     + signed_field(word, 25, 0x7f, 10) + " -> " + raw_number(words.at(pc + 1)));

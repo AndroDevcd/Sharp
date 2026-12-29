@@ -42,7 +42,7 @@ static std::map<sharp_function*, tm_jit_function> tm_jit_functions;
 static const char* tm_opcode_names[] = {
     "NOP", "INT", "MOVI", "RET", "HLT", "NEWARRAY", "CAST", "MOV8", "MOV16", "MOV32", "MOV64", "MOVU8",
     "MOVU16", "MOVU32", "MOVU64", "RSTORE", "ADD", "SUB", "MUL", "DDIV", "MOD", "IADD", "ISUB", "IMUL",
-    "DIDIV", "IMOD", "POP", "INC", "DEC", "MOVR", "BRH", "IFE", "IFNE", "LT", "GT", "LTE", "GTE", "MOVL",
+    "DIDIV", "IMOD", "POP", "INC", "DEC", "MOVR", "ATOMIC_S", "IFE", "IFNE", "LT", "GT", "LTE", "GTE", "MOVL",
     "MOVSL", "SIZEOF", "PUT", "PUTC", "CHECKLEN", "JMP", "LOADPC", "PUSHOBJ", "DEL", "CALL", "NEWCLASS",
     "MOVN", "SLEEP", "TEST", "TNE", "LOCK", "ULOCK", "MOVG", "MOVND", "NEWOBJARRAY", "NOT", "SKIP",
     "LOADVAL", "SHL", "SHR", "SKPE", "SKNE", "AND", "UAND", "OR", "XOR", "THROW", "CHECKNULL",

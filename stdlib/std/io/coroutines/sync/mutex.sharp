@@ -1,6 +1,7 @@
 mod std.io.coroutines.sync;
 
 import (
+    std.io,
     std.io.fiber,
     std.io.coroutines
 )
@@ -23,8 +24,18 @@ import (
  *   lock(obj) is for a few instructions. A fiber that sleeps (delay, channel,
  *   join ...) while it holds lock(obj) keeps everybody else out, and an
  *   exception that leaves a lock block does not release it. A mutex may be
- *   held across suspension points, waiting for it can be cancelled, and it is
- *   handed over in the order the waiters arrived.
+ *   held across suspension points, and waiting for it can be cancelled.
+ *
+ * WHO GETS IT NEXT
+ *   A mutex that is given back is FREE: whoever asks first has it. The
+ *   coroutine that has waited longest is woken to ask again - but one that
+ *   is running and asks at that moment is faster, and the woken one then
+ *   waits again. So waiters are woken in the order they arrived, and that
+ *   order is not a promise of who holds the mutex next: a coroutine that
+ *   gives the mutex back and takes it again at once can keep it from the
+ *   others for as long as it goes on doing so. (Handing the mutex straight to
+ *   the waiter, as it once did, put every coroutine to sleep at every take
+ *   when many wanted it.)
  *
  * It is NOT reentrant: a coroutine that calls acquire() while it holds the
  * mutex waits for itself for ever (try_acquire() returns false).
@@ -35,13 +46,15 @@ import (
  * C++ equivalent: std::mutex whose lock() suspends a fiber.
  *
  * LOCKING DISCIPLINE
- *   `lk` (a stripe of lock_stripes, picked once) guards held, owner and
- *   waiters, and is the guard of every waiter queued here. No other lock is
- *   taken while it is held, nothing throws and no user code runs inside a lock
- *   block.
- *   release() with waiters does not unlock: it hands the mutex straight to the
- *   oldest waiter (held stays 1, owner becomes that fiber), so nobody can jump
- *   the queue.
+ *   `state` is one atomic number: 0 free, 1 taken and nobody waits, 2 taken
+ *   and somebody may wait. Taking a free mutex (0 -> 1) and giving back one
+ *   nobody waits for (1 -> 0) are one atomic step each, with no lock.
+ *   `lk` (a stripe of lock_stripes, picked once) guards the waiters and
+ *   `waking`, and is the guard of every waiter queued here; `state` becomes 2,
+ *   and leaves 2, only inside lock(lk). No other lock is taken while it is
+ *   held, nothing throws and no user code runs inside a lock block.
+ *   release() wakes ONE waiter and no second one until that one has asked
+ *   again (`waking`): a second would only find the mutex taken.
  *
  * Suspends: acquire(), with_lock(). Cancellation: acquire() is a cancellation
  * point; a cancelled wait does not get the mutex.
@@ -49,8 +62,11 @@ import (
 class mutex {
 
     private lk : object = lock_stripes.next();
-    private held : long = 0;
+    // 0 free, 1 taken and nobody waits, 2 taken and somebody may wait. 0 <-> 1 happens without `lk`; 2 is set, and
+    // left, only inside lock(lk)
+    private state : atomic_int = new atomic_int();
     private owner : fiber?;
+    private waking : long = 0;          // 1 from the moment release() wakes a waiter until that fiber asks again
     private waiters : wait_queue = new wait_queue();
 
     /** an unlocked mutex */
@@ -68,27 +84,42 @@ class mutex {
         ensure_active();
 
         me := fiber.current();
-        w : waiter? = null;
-        lock(lk) {
-            if(held == 0) {
-                held = 1;
-                owner = me;
-            } else {
-                w = new waiter(lk);
-                waiters.add(w!!);
-            }
-        }
-
-        if(w == null) {
+        if(state.compare_and_set(0, 1)) {
+            owner = me;
             return;
         }
 
-        // RESUMED means release() made this fiber the owner already
-        if(await_waiter(w!!, -1) != 1) {
+        woken : long = 0;
+        for( ;; ) {
+            w : waiter? = null;
             lock(lk) {
-                waiters.remove(w!!);
+                // the fiber release() woke has arrived: the next release() may wake another
+                if(woken != 0) {
+                    waking = 0;
+                    woken = 0;
+                }
+                // 2 from here on: whoever holds the mutex comes through lock(lk) to give it back, and finds the waiter
+                if(state.exchange(2) == 0) {
+                    owner = me;
+                } else {
+                    w = new waiter(lk);
+                    waiters.add(w!!);
+                }
             }
-            throw_cancellation();
+
+            if(w == null) {
+                return;
+            }
+
+            // RESUMED means release() left the mutex free and woke this fiber: it asks again, and waits again
+            // when a fiber that was awake took the mutex first
+            if(await_waiter(w!!, -1) != 1) {
+                lock(lk) {
+                    waiters.remove(w!!);
+                }
+                throw_cancellation();
+            }
+            woken = 1;
         }
     }
 
@@ -98,39 +129,43 @@ class mutex {
      * Never suspends, not a cancellation point. Kotlin: Mutex.tryLock()
      */
     def try_acquire() : bool {
-        me := fiber.current();
-        got : long = 0;
-        lock(lk) {
-            if(held == 0) {
-                held = 1;
-                owner = me;
-                got = 1;
-            }
+        if(state.compare_and_set(0, 1)) {
+            owner = fiber.current();
+            return true;
         }
-        return got != 0;
+        return false;
     }
 
     /**
-     * Give the mutex back; the coroutine that has waited longest gets it.
+     * Give the mutex back: it is free, and the coroutine that has waited longest is woken to ask for it again.
      * Never suspends. Any fiber may release (hand-over patterns are allowed),
      * holds_lock() tells who holds it.
      * @throws illegal_state_exception when the mutex is not held
      * Kotlin: Mutex.unlock()
      */
     def release() {
+        // nobody waits: free it without lock(lk)
+        owner = null;
+        if(state.compare_and_set(1, 0)) {
+            return;
+        }
+
         next_owner : waiter? = null;
         was_free : long = 0;
 
         lock(lk) {
-            if(held == 0) {
+            if(state.read() == 0) {
                 was_free = 1;
             } else {
-                next_owner = waiters.pop_waiting(1);        // waiter.RESUMED
-                if(next_owner != null) {
-                    owner = next_owner!!.fib;
-                } else {
-                    held = 0;
-                    owner = null;
+                // the mutex is free from here on: whoever asks first has it - a fiber that is awake, or the one
+                // that has waited longest, which is woken to ask again
+                state.write(0);
+                // one woken fiber at a time: while it is on its way, a second one would only find the mutex taken
+                if(waking == 0) {
+                    next_owner = waiters.pop_waiting(1);        // waiter.RESUMED
+                    if(next_owner != null) {
+                        waking = 1;
+                    }
                 }
             }
         }
@@ -178,7 +213,7 @@ class mutex {
 
     /** true while somebody holds the mutex. Kotlin: Mutex.isLocked */
     def is_locked() : bool {
-        return held != 0;
+        return state.read() != 0;
     }
 
     /** true when the calling fiber is the one that holds the mutex. Kotlin: Mutex.holdsLock(owner) */
@@ -186,7 +221,7 @@ class mutex {
         me := fiber.current();
         mine : long = 0;
         lock(lk) {
-            if(held != 0 && owner != null) {
+            if(state.read() != 0 && owner != null) {
                 if((owner as object) == (me as object)) {
                     mine = 1;
                 }

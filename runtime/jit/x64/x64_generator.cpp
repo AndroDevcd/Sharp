@@ -841,6 +841,10 @@ void X64Generator::pick_slot_homes() {
                 break;
             case Opcode::JTAB_S: use(GET_Da(word), 1); break;
             case Opcode::CLASSOF_S: use(GET_Da(word), 1); break;
+            case Opcode::ATOMIC_S:      // the answer, and the two values of the second word
+                use(GET_Ba(word), 1);
+                if(at + 1 < count) { use(GET_Ba(code[at + 1]), 1); use(GET_Bb(code[at + 1]), 1); }
+                break;
             case Opcode::STRHASH: case Opcode::STREQ: throughRegisters += now; break;
             case Opcode::VTAB_S: use(GET_Da(word), 1); if(at + 1 < count) use((int32_t)code[at + 1], 1); break;
             case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
@@ -1329,7 +1333,7 @@ bool X64Generator::before_conditional_jump(Int target) {
     return true;
 }
 
-/** goto the instruction whose pc is in the adx register (BRH / IFE / IFNE) */
+/** goto the instruction whose pc is in the adx register (IFE / IFNE) */
 void X64Generator::jump_to_computed_instruction() {
     set_current_instruction(pc);                        // [LAZY-STATE] a pc that is no instruction declines: the interpreter takes this jump again
     load_vm_register(rax, ADX);

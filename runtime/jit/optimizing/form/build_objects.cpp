@@ -122,6 +122,26 @@ form_builder::built form_builder::build_slot_elements() {
 }
 
 /**
+ *      ATOMIC_S d, cell, step; first, second       fp[d] = one step on the atomic number in fp[cell].obj (opcode.h)
+ * The step tests its cell itself (null, or an array without an item: it falls back before anything is done), so it
+ * has a frame state. Only the x86-64 writer writes it yet: on the others the first compiler's code goes on from here.
+ */
+form_builder::built form_builder::build_atomic_step() {
+#ifdef SHARP_OPTIMIZING_X64
+    const int into = GET_Ba(word), step = GET_Bc(word);
+    const uint32_t values = (uint32_t) second_word();
+    const value_id cell = reference_in_slot(GET_Bb(word));
+    const value_id made = make(ATOMIC_STEP, WHOLE, cell, whole_in_slot(GET_Ba(values)), whole_in_slot(GET_Bb(values)));
+    form.of(made).detail = step;
+    form.of(made).state = state_here();
+    if(into >= 0) number_to_slot(into, made);
+    return BUILT;
+#else
+    return NOT_BUILT;
+#endif
+}
+
+/**
  *      ISNULL_S d, a       fp[d] = fp[a].obj is null
  *      MOVOBJ_S d, a       fp[d].obj = fp[a].obj
  *      SIZEOF_S d, a, 1    fp[d] = how many elements the array fp[a].obj has, 0 for null

@@ -22,6 +22,7 @@
 #include "jit/optimizing/hot_functions.h"
 #include "interrupts/native/math_functions.h"
 #include "interrupts/text_support.h"
+#include "interrupts/atomics.h"
 #include "interrupts/native/random_numbers.h"
 #include "vm_initializer.h"
 #include "util/File.h"
@@ -300,11 +301,16 @@ void main_vm_loop(sharp_function *frame)
                 TC(TC_RT(dual_arg1) = TC_RT(dual_arg2);)
                 regs[dual_arg1] = regs[dual_arg2];
                 branch
-            BRH:
-                TC(TC_REG_INT(ADX))
-                SDB_BEFORE_JUMP(task, task->rom + (Int)regs[ADX].i)
-                task->pc = task->rom + (Int)regs[ADX].i;
-                check_state(0)
+            ATOMIC_S: {  // one step on the atomic number in the array of slot b; its values are in the second word's slots
+                const opcode_instr values = *(task->pc + 1);
+                const Int answer = atomic_whole_step((task->fp + triple_arg2)->obj.o, (Int)triple_arg3,
+                                                     SLOT(GET_Ba(values)).i, SLOT(GET_Bb(values)).i);
+                if(triple_arg1 >= 0) {
+                    TC(TC_ST(task->fp + triple_arg1) = tk_int;)
+                    SLOT(triple_arg1).i = answer;
+                }
+                branch_for(2)
+            }
             IFE:
                 TC(TC_REG_INT(CMT) TC_REG_INT(ADX))
                 if(regs[CMT].i) {

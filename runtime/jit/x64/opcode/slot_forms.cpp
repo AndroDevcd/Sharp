@@ -489,6 +489,63 @@ emit_result X64Generator::emit_slot_forms() {
             store_slot(triple1, rax);
             return emitted;
         }
+        // ---- ATOMIC_S a, b, c; first, second: one step on the atomic number in the array of slot b (opcode.h).
+        //      Each step is the processor's own instruction; the runtime is asked - and raises - for null, for
+        //      an array without an item and for a step that is none.
+        //          load                mov  rax, [item]
+        //          store, exchange     xchg [item], rax                 (an xchg with memory locks by itself)
+        //          compare_and_set     lock cmpxchg [item], second      (rax: the expected value; "equal": it was)
+        //          add                 lock xadd [item], rax            (rax: the value before)
+        case Opcode::ATOMIC_S: {
+            const Int first = GET_Ba((uint32_t)raw), second = GET_Bb((uint32_t)raw);
+            Label slow = a.newLabel(), done = a.newLabel();
+            a.mov(rdx, local_object(triple2));
+            a.test(rdx, rdx);
+            a.jz(slow);
+            a.cmp(x86::dword_ptr(rdx, OBJECT_COUNT_OFFSET), 0);
+            a.je(slow);
+            const x86::Mem item = x86::qword_ptr(rdx, OBJECT_ELEMENTS_OFFSET);
+            switch(triple3) {
+                case step_load:
+                    a.mov(rax, item);
+                    break;
+                case step_store: case step_exchange:
+                    a.emit(x86::Inst::kIdMov, rax, slot_operand(first));
+                    a.xchg(item, rax);
+                    if(triple3 == step_store) a.xor_(x86::eax, x86::eax);
+                    break;
+                case step_compare_and_set: {
+                    a.emit(x86::Inst::kIdMov, rax, slot_operand(first));
+                    x86::Gp wanted = slot_in_register(second, rcx);
+                    a.lock().cmpxchg(item, wanted);
+                    a.sete(x86::al);
+                    a.movzx(x86::eax, x86::al);
+                    break;
+                }
+                case step_add:
+                    a.emit(x86::Inst::kIdMov, rax, slot_operand(first));
+                    a.mov(rcx, rax);
+                    a.lock().xadd(item, rax);
+                    a.add(rax, rcx);
+                    break;
+                default:
+                    a.jmp(slow);
+                    break;
+            }
+            if(triple1 >= 0) store_slot(triple1, rax);
+            a.jmp(done);
+            a.bind(slow);
+            prepare_runtime_call();
+            a.mov(rdi, local_object(triple2));
+            a.mov(rsi, (int64_t)triple3);
+            a.mov(rdx, local_number(first));
+            a.mov(rcx, local_number(second));
+            call_runtime_checked(reinterpret_cast<void*>(jit_rt_atomic));
+            load_vm_registers();
+            if(triple1 >= 0) store_slot(triple1, rax);
+            a.bind(done);
+            return emitted;
+        }
         // ---- fp[a] = fp[b] / <second word>, and the remainder: no division for a number that is known
         //      (x64_generator.cpp, constant_remainder). 0 raises and -1 is special: those are the runtime's.
         case Opcode::IDIV_S: case Opcode::IMOD_S: {

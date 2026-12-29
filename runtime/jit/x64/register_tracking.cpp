@@ -35,7 +35,7 @@
 // fails it is `ud2` - a crash with a stack trace, never a wrong answer.
 //
 // LEFT OUT FOR NOW: functions with a `try` (the VM enters a handler in the middle of a run) and
-// functions with BRH / IFE / IFNE (a computed jump can land anywhere).
+// functions with IFE / IFNE (a computed jump can land anywhere).
 //
 // SWITCHES:
 //      SHARP_X64_REG_TRACK=0       off, to compare
@@ -126,7 +126,7 @@ void X64Generator::decide_tracking() {
 
     for(Int at = 0; at < count; at += instruction_length(GET_OP(code[at]))) {
         const int instruction = GET_OP(code[at]);
-        if(instruction == Opcode::BRH || instruction == Opcode::IFE || instruction == Opcode::IFNE) {
+        if(instruction == Opcode::IFE || instruction == Opcode::IFNE) {
             tracking = 0;                                               // a computed jump can land anywhere
             return;
         }

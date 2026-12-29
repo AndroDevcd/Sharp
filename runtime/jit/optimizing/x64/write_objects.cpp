@@ -12,6 +12,7 @@
 #ifdef SHARP_OPTIMIZING_X64
 
 #include "../../../memory/sharp_object.h"
+#include "../../../interrupts/atomics.h"
 #include "../../../virtual_machine.h"
 #include "../../../multitasking/thread/sharp_thread.h"
 
@@ -187,6 +188,61 @@ void code_writer::write_write_element(value_id id) {
     const operation &o = form.of(id);
     const x86::Mem element = element_of(o.inputs[0], o.inputs[1], o.detail / 8, rdx, rax);
     store_narrow(element, o.inputs[2], o.detail, rcx);
+}
+
+/**
+ *      v = one step on the atomic number in item 0 of array a, with the values b and c       (ATOMIC_STEP, form.h)
+ *
+ *      if(a == null || a has no item) fall back;       the first compiler's code raises what there is to raise
+ *      load                mov  rax, [item]
+ *      store, exchange     xchg [item], rax                (an xchg with memory locks by itself)
+ *      compare_and_set     lock cmpxchg [item], c          (rax: the expected value b; "equal": it was)
+ *      add                 lock xadd [item], rax           (rax: the value before)
+ */
+void code_writer::write_atomic_step(value_id id) {
+    const operation &o = form.of(id);
+    const Label back = fall_back_at(o.state);
+
+    const whole_register cell = whole_in(o.inputs[0], rdx);
+    a.test(cell, cell);
+    a.jz(back);
+    a.cmp(x86::dword_ptr(cell, OBJECT_COUNT_OFFSET), 0);
+    a.je(back);
+    const x86::Mem item = x86::qword_ptr(cell, OBJECT_ELEMENTS_OFFSET);
+
+    switch(o.detail) {
+        case step_load:
+            a.mov(rax, item);
+            break;
+        case step_store: case step_exchange: {
+            const whole_register value = whole_in(o.inputs[1], rax);
+            if(value.id() != rax.id()) a.mov(rax, value);
+            a.xchg(item, rax);
+            if(o.detail == step_store) a.xor_(x86::eax, x86::eax);
+            break;
+        }
+        case step_compare_and_set: {
+            const whole_register wanted = whole_in(o.inputs[2], rcx);
+            const whole_register expected = whole_in(o.inputs[1], rax);
+            if(expected.id() != rax.id()) a.mov(rax, expected);
+            a.lock().cmpxchg(item, wanted);
+            a.sete(x86::al);
+            a.movzx(x86::eax, x86::al);
+            break;
+        }
+        case step_add: {
+            const whole_register amount = whole_in(o.inputs[1], rax);
+            if(amount.id() != rax.id()) a.mov(rax, amount);
+            a.mov(rcx, rax);
+            a.lock().xadd(item, rax);
+            a.add(rax, rcx);
+            break;
+        }
+        default:            // a step that is none: the first compiler's code asks the runtime, which raises
+            a.jmp(back);
+            break;
+    }
+    set_whole(id, rax);
 }
 
 /**

@@ -298,6 +298,11 @@ Int jit_rt_quotient(Int left, Int right) {
     return 0;
 }
 
+Int jit_rt_atomic(sharp_object *cell, Int step, Int first, Int second) {
+    GUARDED( return atomic_whole_step(cell, step, first, second); )
+    return 0;
+}
+
 Int jit_rt_decimal_to_integer(double value) {
     return decimal_to_integer(value);
 }

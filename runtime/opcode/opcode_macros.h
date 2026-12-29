@@ -192,7 +192,7 @@ require( \
             &&INC,                   \
             &&DEC,                   \
             &&MOVR,                   \
-            &&BRH,                   \
+            &&ATOMIC_S,              \
             &&IFE,                   \
             &&IFNE,                   \
             &&LT,                   \

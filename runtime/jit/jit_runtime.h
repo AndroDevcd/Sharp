@@ -33,6 +33,7 @@
 
 #include "../stdimports.h"
 #include "../memory/sharp_object.h"
+#include "../interrupts/atomics.h"
 
 struct sharp_thread;
 struct jit_compiled_function;
@@ -117,6 +118,7 @@ Int jit_rt_text_same(sharp_object *left, sharp_object *right);   // 1 when the t
 // ---- numbers ----------------------------------------------------------------------
 Int jit_rt_remainder(Int left, Int right);                  // % : raises on a zero divisor
 Int jit_rt_quotient(Int left, Int right);                   // / on whole numbers: raises on a zero divisor
+Int jit_rt_atomic(sharp_object *cell, Int step, Int first, Int second);   // ATOMIC_S, when its own code will not do: raises for a cell that is none
 Int jit_rt_decimal_to_integer(double value);                // D2I for the values the CPU instruction cannot convert
 double jit_rt_power(double base, double exponent);          // **
 double jit_rt_floor(double value);                          // dfloor, where the processor has no instruction for it

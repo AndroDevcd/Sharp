@@ -48,7 +48,26 @@ public:
     static const uint8_t INC         = 0x1b;
     static const uint8_t DEC         = 0x1c;
     static const uint8_t MOVR        = 0x1d;
-    static const uint8_t BRH         = 0x1e;
+    // ---- one step on an atomic number ----------------------------------------------
+    //      ATOMIC_S a, b, c; first, second
+    //                          One step no other thread can get into, on the 8-byte whole number that is item 0
+    //                          of the array in fp[b] (what std.io's atomic_int keeps its value in). c says which
+    //                          step - the numbers of atomic_step (interrupts/atomics.h):
+    //                              0 load              the value
+    //                              1 store             becomes fp[first];                      gives 0
+    //                              2 exchange          becomes fp[first];                      gives the value it had
+    //                              3 compare_and_set   becomes fp[second] when it is fp[first]; gives 1 when it did
+    //                              4 add               fp[first] more;                         gives the value it has after
+    //                          The answer goes to fp[a]; a below 0: nobody wants it. `first` and `second` are the
+    //                          a and b of the second word (a class B word whose opcode byte is ILL); a step that
+    //                          does not read one of them has 0 there.
+    //                          Raises what `int 0x6b` raises: for null, and for an array that is not one of
+    //                          8-byte numbers with an item.
+    //                          The compiler writes it for a call of std.io's whole_load, whole_store,
+    //                          whole_exchange, whole_swap and whole_add; the JITs make it the processor's own
+    //                          instruction (`lock cmpxchg` ...). (0x1e was BRH, a jump to the pc in adx that the
+    //                          compiler never wrote: doc/ideas/legacy_instructions.md.)
+    static const uint8_t ATOMIC_S    = 0x1e;
     static const uint8_t IFE         = 0x1f;
     static const uint8_t IFNE        = 0x20;
     static const uint8_t LT          = 0x21;
@@ -445,7 +464,6 @@ public:
         static opcode_instr aload16(_register outRegister, _register indexRegister);
         static opcode_instr aloadu8(_register outRegister, _register indexRegister);
         static opcode_instr aload8(_register outRegister, _register indexRegister);
-        static opcode_instr brh();
         static opcode_instr ife();
         static opcode_instr ifne();
         static opcode_instr lt(_register leftRegister, _register rightRegister);
@@ -602,6 +620,7 @@ inline int instruction_length(int op) {
         case Opcode::DJEQ_K: case Opcode::DJNE_K:
         case Opcode::CLASSOF_S:
         case Opcode::IDIV_S: case Opcode::IMOD_S:
+        case Opcode::ATOMIC_S:
             return 2;
         case Opcode::JTAB_S:
             return 3;

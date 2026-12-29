@@ -122,6 +122,7 @@ struct narrower {
             case TEXT_SAME:
                 return ZERO_OR_ONE;
             case TEXT_HASH:         return range_of_width(32, true);
+            case ATOMIC_STEP:       return ANYTHING;
             case LENGTH_OF:         return range_of_width(32, false);
             case READ_FIELD:        return range_of_field(o.detail);
             case READ_ELEMENT:      return range_of_width(o.detail, o.number != 0);

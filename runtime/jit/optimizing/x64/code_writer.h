@@ -187,6 +187,7 @@ private:
     void write_length_of(value_id id);
     void write_read_element(value_id id);
     void write_write_element(value_id id);
+    void write_atomic_step(value_id id);
     void write_read_reference_element(value_id id);
     void write_statics_of(value_id id);
     void write_guard(value_id id);

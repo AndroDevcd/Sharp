@@ -21,6 +21,27 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Standard library
+        * A `mutex` MANY COROUTINES WANT IS MANY TIMES FASTER (`std.io.coroutines.sync`). A mutex that is given
+          back is free now: whoever asks first has it, and the coroutine that has waited longest is woken to ask
+          again. Before, it was handed straight to that coroutine, so with many coroutines after one mutex every
+          one of them slept at every take. Taking a mutex nobody else wants, and giving it back, is one atomic
+          step each. WHAT IS DIFFERENT: the order in which coroutines get the mutex is no longer the order in
+          which they asked - a coroutine that gives it back and takes it again at once can keep it from the
+          others for as long as it goes on doing so.
+    # Virtual machine
+        * ONE STEP ON AN ATOMIC NUMBER IS ONE INSTRUCTION OF THE PROCESSOR. Reading, writing, exchanging,
+          "compare and set" and adding on an `atomic_int` or an `atomic_bool` each left compiled code for the
+          VM before. The VM has an instruction for them now (`atomic_s`), the compiler writes it in the place
+          of the library's call, and the machine-code compilers on x86-64 make it the processor's own
+          (`lock cmpxchg` and its relatives). On ARM the instruction asks the runtime directly, without the
+          interrupt. A step on an atomic number takes about a third of the time it took.
+        * THE INSTRUCTION `brh` IS GONE: its number is `atomic_s` now. It jumped to the instruction whose number
+          was in a register; no compiler wrote it, and an `asm { }` block can no longer name it. The other
+          instructions nothing writes any more, and what would have to change for each to go, are listed in
+          `doc/ideas/legacy_instructions.md`.
+        * PROGRAM FILES ARE VERSION 10. A VM from before refuses a program compiled now (it would run the new
+          instruction as the old one); this VM still runs programs of version 9.
 
 ##### Version 0.8.11 (December 28, 2026)
     # Virtual machine: a second machine-code compiler

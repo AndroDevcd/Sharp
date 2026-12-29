@@ -439,7 +439,7 @@ in any order but each exactly once (the loader counts them: `HEADER_SIZE` is
 | `06` | int32 | entry function: the address of `platform.kernel#platform.srt_init` | (until stage 4 a test could name another with `-entry f`) |
 | `07` | int32 | number of functions (records in the data section) | |
 | `08` | int32 | number of classes | |
-| `09` | number text | file version; the VM takes 8 only (`min_file_vers` = `file_vers`), which this compiler writes (3.5, 3.7, 3.9) | `8` |
+| `09` | number text | file version; the VM takes `min_file_vers` .. `file_vers` (runtime/exe/exe_macros.h), and this compiler writes the newest (3.5, 3.7, 3.9). 10: instruction `1e` is `atomic_s` | `10` |
 | `0C` | int32 | number of strings | |
 | `0E` | number text | target platform; must be at most 3 (`alpha_cr4`) | `2` (`alpha`, the C++ default) or what `-target` says |
 | `0F` | int32 | number of source files (records in the meta section) | |
@@ -767,7 +767,7 @@ nothing in it says which, the compiler knows (section 4.3).
 
 | # | name | role in the VM | the bootstrap's use |
 |---|---|---|---|
-| 0 | `adx` | index for `movnd`, `checklen` and array elements; `brh` jumps to it; array sizes | array index and size |
+| 0 | `adx` | index for `movnd`, `checklen` and array elements; `ife` / `ifne` jump to it; array sizes | array index and size |
 | 1 | `cx` | free | free (optimizer) |
 | 2 | `cmt` | written by `lt gt lte gte` (and their `d` twins) and `cmp`; read by `je jne ife ifne` and `get` | comparisons, branch conditions |
 | 3 | `ebx` | written by `load_abs`, read by `mov_abs` | first operand, results |
@@ -1112,7 +1112,7 @@ optimizer may use more).
 | 1a | pop | E | | drop the top slot | yes |
 | 1b 1c | inc dec | D | r | integer `+= 1`, `-= 1` | yes |
 | 1d | movr | C | r1, r2 | `regs[r1] = regs[r2]` | yes |
-| 1e | brh | E | | `pc = regs[adx]` | no |
+| 1e | atomic_s | B + a word of two slots | d, array, step; first, second | one step on the atomic number in item 0 of `fp[array]`: load, store, exchange, compare and set, add; the answer in `fp[d]` (the number was `brh`, `pc = regs[adx]`, which no compiler wrote: doc/ideas/legacy_instructions.md) | yes: for a call of std.io's `whole_load` ... `whole_add`; not writable in an `asm` block |
 | 1f 20 | ife ifne | E | | `if (cmt) / if (!cmt) pc = adx` | no |
 | 21-24 | lt gt lte gte | C | r1, r2 | `cmt = regs[r1] ? regs[r2]` (integer) | yes |
 | 25 | movl | D | n | `ptr = &fp[n].obj` | yes |

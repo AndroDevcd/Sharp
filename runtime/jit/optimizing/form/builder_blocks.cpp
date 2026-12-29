@@ -43,7 +43,7 @@ bool form_builder::ends_block(int op) {
 bool form_builder::has_only_jumps_we_take(const sharp_function *of) {
     for(Int at = 0; at < (Int) of->bytecodeSize; at += instruction_length(GET_OP(of->bytecode[at]))) {
         const int o = GET_OP(of->bytecode[at]);
-        if(o == Opcode::BRH || o == Opcode::IFE || o == Opcode::IFNE
+        if(o == Opcode::IFE || o == Opcode::IFNE
            || o == Opcode::SKIP || o == Opcode::SKPE || o == Opcode::SKNE) return false;
     }
     return true;
@@ -121,7 +121,7 @@ bool form_builder::find_block_starts(int which) {
         const Int next = at + instruction_length(o);
         starts_instruction[(size_t) at] = true;
 
-        if(o == Opcode::BRH || o == Opcode::IFE || o == Opcode::IFNE
+        if(o == Opcode::IFE || o == Opcode::IFNE
            || o == Opcode::SKIP || o == Opcode::SKPE || o == Opcode::SKNE) {
             refused_because = "a jump through a register, or one of the old relative jumps";
             return false;

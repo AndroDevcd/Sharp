@@ -16,6 +16,7 @@ namespace optimizing {
 bool has_effect(operation_kind kind) {
     switch(kind) {
         case WRITE_FIELD: case WRITE_REFERENCE_FIELD: case WRITE_ELEMENT: case WRITE_REFERENCE_ELEMENT:
+        case ATOMIC_STEP:
         case GUARD_NOT_NULL: case GUARD_HOLDS_NUMBERS: case GUARD_INSIDE: case GUARD_NOT_ZERO:
         case GUARD_IS_OF_CLASS: case GUARD_IS_EXACTLY: case GUARD_IS_NUMBER_ARRAY: case GUARD_ROOM_FOR_CALLERS:
         case JUMP: case BRANCH: case SWITCH: case RETURN: case FALL_BACK: case SAFE_POINT: case CALL:

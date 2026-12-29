@@ -1,0 +1,116 @@
+mod suite.jit.atomic_instruction;
+import ( std.testing, std.io )
+
+/**
+ * `atomic_s`: one step on an atomic number as an instruction of the VM (runtime/opcode/opcode.h) - not an
+ * interrupt. The compiler writes it for the five steps atomic_int and atomic_bool are made of (load, store,
+ * exchange, compare and set, add), and the JITs make it the processor's own instruction. Every step must give
+ * what the interrupt gave, and no change may be lost between threads. Each function here is called often
+ * enough for both machine-code compilers to take it over.
+ */
+
+class tally {
+    value : long = 0;
+}
+
+/** add, and what is built on it: each gives the value AFTER */
+def adds(count: long) : long {
+    hits := new atomic_int(10);
+    seen : long = 0;
+    for(i : long = 0; i < count; i++) {
+        seen += hits.add(5) - hits.subtract(2);         // 5 more, then 2 less: the two answers differ by 2
+        hits.increment();
+        hits.increment();
+        hits.decrement();
+    }
+    return hits.read() * 100 + seen / count;            // 10 + 4 * count, and 2
+}
+
+/** compare and set: takes the value it expects, refuses any other, and says which happened */
+def swaps(count: long) : long {
+    held := new atomic_int();
+    took : long = 0;
+    refused : long = 0;
+    for(i : long = 0; i < count; i++) {
+        if(held.compare_and_set(i, i + 1)) { took++; }
+        if(!held.compare_and_set(i, 0 - 7)) { refused++; }      // it is i + 1 by now
+    }
+    return held.read() * 1000000 + took * 1000 + refused;
+}
+
+/** exchange gives the value it HAD; write gives nothing and read sees it */
+def exchanges(count: long) : long {
+    held := new atomic_int(0 - 1);
+    right : long = 0;
+    for(i : long = 0; i < count; i++) {
+        if(held.exchange(i) == i - 1) { right++; }
+        held.write(i);
+        if(held.read() == i) { right++; }
+    }
+    return right;
+}
+
+/** a bool is the same cell: 1 or 0 */
+def flags(count: long) : long {
+    busy := new atomic_bool();
+    got : long = 0;
+    for(i : long = 0; i < count; i++) {
+        if(busy.compare_and_set(false, true)) { got++; }
+        if(busy.compare_and_set(false, true)) { got += 1000; }      // never: it is true
+        if(busy.exchange(false)) { got++; }
+        if(busy.read()) { got += 1000; }                            // never: it is false
+        busy.toggle();
+        busy.write(false);
+    }
+    return got;
+}
+
+/** a thread of "many threads count": args = the counter, a gate made of one atomic_bool, the number it guards */
+def counting_thread(args: object[]) : int {
+    hits := args[0] as atomic_int;
+    gate := args[1] as atomic_bool;
+    guarded := args[2] as tally;
+    for(i : long = 0; i < 20000; i++) {
+        hits.increment();
+        while(!gate.compare_and_set(false, true)) { }       // in: one thread at a time
+        guarded.value = guarded.value + 1;                  // (a plain number: only the gate keeps it whole)
+        gate.write(false);
+    }
+    return 0;
+}
+
+tests "suite.jit.atomic_instruction" {
+    test "add gives the value after, every time" {
+        for(round : long = 0; round < 300; round++) {
+            expect(adds(40)).named("adds(40), round " + round).should_be(17002);
+        }
+    }
+    test "compare and set takes only the value it expects" {
+        for(round : long = 0; round < 300; round++) {
+            expect(swaps(50)).named("swaps(50), round " + round).should_be(50050050);
+        }
+    }
+    test "exchange gives the value it had, and a write is read back" {
+        for(round : long = 0; round < 300; round++) {
+            expect(exchanges(60)).named("exchanges(60), round " + round).should_be(120);
+        }
+    }
+    test "a bool goes through the same steps" {
+        for(round : long = 0; round < 300; round++) {
+            expect(flags(30)).named("flags(30), round " + round).should_be(60);
+        }
+    }
+    test "four threads lose no step" {
+        hits := new atomic_int();
+        gate := new atomic_bool();
+        guarded := new tally();
+        workers := new thread?[4];
+        for(i : long = 0; i < 4; i++) {
+            workers[i] = new thread("counter " + i, counting_thread);
+            workers[i]!!.start(new object[] { hits, gate, guarded });
+        }
+        for(i : long = 0; i < 4; i++) { workers[i]!!.join(); }
+        expect(hits.read()).named("increments").should_be(80000);
+        expect(guarded.value).named("the number behind the gate").should_be(80000);
+    }
+}

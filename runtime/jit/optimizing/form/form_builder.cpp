@@ -266,6 +266,8 @@ form_builder::built form_builder::build_instruction() {
         case Opcode::ASTORE8_S: case Opcode::ASTORE16_S: case Opcode::ASTORE32_S: case Opcode::ASTORE64_S:
         case Opcode::AGETOBJ_S:
             return build_slot_elements();
+        case Opcode::ATOMIC_S:
+            return build_atomic_step();
         case Opcode::ISNULL_S: case Opcode::MOVOBJ_S: case Opcode::SIZEOF_S: case Opcode::CLASSOF_S:
             return build_slot_references();
 
