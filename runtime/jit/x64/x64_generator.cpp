@@ -89,6 +89,7 @@ bool X64Generator::generate() {
     labels.resize(count);
     for(Int at = 0; at < count; at++)
         labels[at] = a.newLabel();
+    returnsHere.assign((size_t)count, Label());
     find_proven_elements();
     // [LOOP-ALIGN] where a loop begins: the target of a jump back (the same walk as pick_slot_homes' loop depths)
     loopHead.assign((size_t)count + 1, false);
@@ -117,6 +118,8 @@ bool X64Generator::generate() {
     declineFromRegisters = a.newLabel();
     callNotFinished = a.newLabel();
     fillFrames = a.newLabel();
+    fallBackEntry = a.newLabel();
+    toOptimized = a.newLabel();
 
     // FOR MEASURING: SHARP_X64_SHIFT=n puts n nops in front of everything, so every loop of the function lands n bytes further on
     // (where a loop lies in the fetch lines changes its speed by up to 20 %, whatever the code is: compare the average of several shifts)

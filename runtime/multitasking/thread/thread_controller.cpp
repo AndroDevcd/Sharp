@@ -115,6 +115,10 @@ vm_thread_entry(void *arg)
         if(reserve > size / 4) reserve = size / 4;
         thread->nativeStackFloor = size != 0 && (uintptr_t) &here > size
                 ? (uintptr_t) &here - size + reserve : 0;
+        // (the optimizing compiler's code: the first part of the stack only - sharp_thread.h)
+        uintptr_t part = (uintptr_t) &here - size / OPTIMIZED_STACK_PART;
+        thread->optimizedStackFloor = thread->nativeStackFloor == 0 ? 0
+                : part > thread->nativeStackFloor ? part : thread->nativeStackFloor;
     }
     tgc_leave_safe(thread);     // this thread touches objects from here on (waits if a collection is running)
     TELEMETRY(telemetry_thread_begin(thread);)

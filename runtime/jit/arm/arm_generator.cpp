@@ -52,6 +52,7 @@ bool ArmGenerator::generate() {
     directEntry = m.label();
     doorEntry = m.label();
     callNotFinished = m.label();
+    fallBackEntry = m.label();
     resumeEntry = m.label();
     resumeCheck = m.label();
     dispatch = m.label();

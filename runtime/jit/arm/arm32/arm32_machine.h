@@ -4,26 +4,57 @@
 #pragma once
 
 #include "../arm_machine.h"
+#include "arm32_assembler.h"
 #include "../../jit_compiler.h"
+#include "../../../multitasking/fiber/fiber.h"
+#include "../../../memory/vm_stack.h"
 
 #ifdef SHARP_JIT_ARM32
 
 namespace armjit {
 
-/** where a direct call returns to -> the function that made it and the calling instruction's last word: what the record
-    of a caller is made from when it is written late (arm32_machine.cpp, "WHAT RUNS IS BEHIND") */
-void arm32_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc);
+// THE BODY'S FRAME, for the optimizing compiler's code (jit/optimizing/arm32): it keeps a frame that starts like a
+// body's - the same things at the same offsets from sp - so that the walk that writes callers' records late reads it
+// like any other, and so that taking its own part away leaves a body's frame when it falls back (arm32_machine.cpp,
+// "THE BODY'S FRAME" and "WHAT RUNS IS BEHIND").
+//      0, 4, 8     the three slots     FRAME_KEPT, FRAME_FP_BELOW_SP, FRAME_DIRECT (arm_machine.h, FrameSlot)
+//      12          the thread
+//      16          1: the fiber's current / rom / fp, depth and callers are this function's
+//      20          the call's index + 1, and ARM32_RECORDED when the record of the caller is written
+//      28          where to return to (lr)
+const int ARM32_BODY_FRAME = 32, ARM32_FRAME_THREAD = 12, ARM32_FRAME_STATE_RIGHT = 16, ARM32_FRAME_CALL_INDEX = 20,
+          ARM32_FRAME_RETURNS_TO = 28;
+const uint32_t ARM32_RECORDED = 0x80000000u;
 
-class Arm32Machine : public ArmMachine {
+/**
+ * Where a direct call returns to -> the function that made it, the calling instruction's last word, the bytes of the
+ * machine frame the call was made from: what the record of a caller is made from when it is written late
+ * (arm32_machine.cpp, "WHAT RUNS IS BEHIND").
+ * A call the optimizing compiler's code makes FROM A CALLEE IT BUILT IN says three more things: whose machine frame
+ * that is (`frameFunction`: the outermost function), where the calling function's frame starts in the outermost
+ * one's (`firstSlot`), and the records of the calls that were never made (`builtInCallers`: jit_compiler.h).
+ */
+void arm32_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc, int frameBytes = ARM32_BODY_FRAME,
+                              void *frameFunction = nullptr, int32_t firstSlot = 0,
+                              const std::vector<jit_built_in_caller> &builtInCallers = {});
+
+/** is what runs, how deep, and who called written late? (it is, but for the debug VM's SHARP_ARM_LAZY_STATE=0 - then
+    the optimizing compiler, which goes by it, compiles nothing) */
+bool arm32_state_is_lazy();
+
+/** the records of the callers that are not written yet, from the frame at `frameBase` - `frameBytes` long - upward
+    (arm32_machine.cpp) */
+void arm32_fill_frames(::fiber *task, uint8_t *frameBase, sharp_function *function, ::stack_item *fp, int32_t frameBytes);
+
+class Arm32Machine : public ArmMachine, protected Arm32Assembler {
 public:
-    /**
-     * When the function is written: the jumps get their distances, the code is copied into memory
-     * the processor may run, and its address comes back (null: it could not be done).
-     */
-    void *install();
+    /** when the function is written: the code in memory the processor may run, or null (arm32_assembler.h) */
+    using Arm32Assembler::install;
     size_t code_bytes() { return words.size() * 4; }
+    /** the instructions as they were written (the debug VM prints them: arm_compiler.cpp, SHARP_ARM_CODE) */
+    const std::vector<uint32_t> &code_words() const { return words; }
     /** where a label ended up, in bytes from the start of the code */
-    size_t offset_of(int label) { return (size_t) places[(size_t) label] * 4; }
+    size_t offset_of(int label) { return label_offset(label); }
 
     int label() override;
     void bind(int label) override;
@@ -117,6 +148,8 @@ public:
     void fiber_state_wanted() override;
     void callers_wanted() override;
     void next_call_is_recorded() override { next_recorded = true; }
+    void enter_optimized_code_if_any(void *entry) override;
+    void optimized_code_fell_back() override;
 
     /** a direct call this function makes: the word right behind it (where the callee returns to) and the address of the
         calling instruction's last word; the compiler registers them once the code has its place (arm32_register_call_site) */
@@ -129,13 +162,8 @@ public:
     bool failed() override { return bad; }
 
 private:
-    struct jump_to_fill { size_t at; int label; };
-
-    std::vector<uint32_t> words;            // the machine code: every instruction is one 32-bit word
-    std::vector<int> places;                // each label: the word it is at, -1 while it is not placed
-    std::vector<jump_to_fill> jumps;        // jumps whose distance is filled in by install()
-    bool bad = false;                       // something this machine cannot write was asked for
-    bool in_body = false;                   // the code being written runs with the body's frame on the stack
+    // (the instructions, the labels, and `bad` - something that cannot be written was asked for: arm32_assembler.h)
+    bool in_body = false;                  // the code being written runs with the body's frame on the stack
     int lowered = 0;                        // bytes the stack pointer is below its usual place (inside call())
 
     int p(PReg r);
@@ -144,22 +172,10 @@ private:
     static int d(DReg r);
     int thread_offset() { return (in_body ? 12 : 0) + lowered; }
 
-    void word(int condition, uint32_t bits);
-    void data(int condition, int operation, bool flags, int to, int left, int right, int shift_kind = 0, int shift_by = 0);
-    void data_shifted_by_register(int condition, int operation, int to, int right, int shift_kind, int by);
-    void data_constant(int condition, int operation, bool flags, int to, int left, uint32_t encoded);
-    void move(int to, int from);
-    void constant(int to, uint32_t value);
-    void add_constant(int to, int from, int32_t amount);
     int base_for(PReg base, int32_t &offset, int limit, bool in_words, int temp);
-    void memory(bool load, bool byte, int reg, int base, int32_t offset);
-    void memory_half(bool load, int kind, int reg, int base, int32_t offset);
-    void memory_decimal(bool load, int reg, int base, int32_t offset);
-    void branch_to(int condition, int label, bool link = false);
     void one_or_zero(int condition, VReg to);
 
     // ---- decimals in registers of the floating point unit, by their number (d0 .. d15)
-    void decimal_move(int to, int from);
     void decimal_operation(DOp op, int to, int left, int right);
     void decimal_jump_if(int left, int right, Cond how, bool holds, int label);
 
@@ -183,7 +199,7 @@ private:
     void make_fiber_state_right();
     void hand_over_call_index();            // r1 = the index of the call about to be made, for the callee's frame
     void note_call_site();                  // right behind a `bl` / `blx` to a direct door
-    void bind_quietly(int label) { places[(size_t) label] = (int) words.size(); }      // (a label inside one straight piece: nothing about the homes changes)
+    void bind_quietly(int label) { place_label(label); }      // (a label inside one straight piece: nothing about the homes changes)
     int decimal_local(int32_t offset, int scratch);     // the register a local decimal is read from
     void decimal_local_written(int32_t offset, int from);
 };

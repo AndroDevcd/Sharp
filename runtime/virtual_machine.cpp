@@ -19,6 +19,7 @@
 #include "console_helper.h"
 #include "util/time.h"
 #include "multitasking/fiber/task_controller.h"
+#include "jit/optimizing/hot_functions.h"
 #include "interrupts/native/math_functions.h"
 #include "interrupts/text_support.h"
 #include "interrupts/native/random_numbers.h"
@@ -1318,6 +1319,9 @@ void main_vm_loop(sharp_function *frame)
             }
         state_check:
         if(thread->signal) {
+            // "which function are you in?" (jit/optimizing/hot_functions.h): one the interpreter runs is not counted
+            if (hasSignal(thread->signal, tsig_sample))
+                take_hot_sample(thread);
             // the garbage collector's safe point (memory/tracing_collector.h)
             if (hasSignal(thread->signal, tsig_gc))
                 tgc_safepoint();
@@ -1652,6 +1656,7 @@ bool jit_try_compile(sharp_function *function) {
         if(jitCompiler->compileFunction(function, function->jfunc)) {
             function->isHighFrequency = true; // compiled code is installed and may be called from now on
             TELEMETRY(telemetry_jit_compiled(function, telemetry_now() - compileStart, function->jfunc->codeSize);)
+            function_was_compiled(function);
         }
     }
 

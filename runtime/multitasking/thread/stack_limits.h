@@ -50,6 +50,11 @@
 // (raising the exception, compiling a function, a collection) once compiled
 // code has used the rest: see sharp_thread.nativeStackFloor.
 #define NATIVE_STACK_RESERVE KB_TO_BYTES(128)
+// The part of a thread's machine stack a call may go on in the optimizing compiler's code in: the first sixteenth.
+// Its machine frames are several times the first compiler's 32 bytes; past that part every call runs the first
+// compiler's code again (sharp_thread.optimizedStackFloor), so a recursion gets nearly as deep as the size above
+// says - a twentieth less at most.
+#define OPTIMIZED_STACK_PART 16
 #define STACK_OVERFLOW_BUF KB_TO_BYTES(10) // VERY LARGE OVERFLOW BUFFER FOR jit STACK OFERFLOW CATCHES
 
 extern size_t threadStackSize;
