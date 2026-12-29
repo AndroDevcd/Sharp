@@ -310,6 +310,8 @@ class _Machine:
             return
         self.jit_flags = ["-DASMJIT_STATIC"] if with_library else []
         self.jit_sources = ["runtime/jit/%s/*.cpp" % self.jit_folder, "runtime/jit/%s/*/*.cpp" % self.jit_folder]
+        # the optimizing compiler, above the machine's own (its files leave themselves out where it does not exist yet)
+        self.jit_sources += ["runtime/jit/optimizing/*.cpp", "runtime/jit/optimizing/*/*.cpp"]
         if with_library:
             self.jit_sources += ASSEMBLER_LIBRARY
 

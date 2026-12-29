@@ -150,6 +150,7 @@ void X64Generator::emit_entry() {
 
     // ---------------------------------------------------------------- the direct door, for the C++ door above
     a.bind(doorEntry);
+    enter_optimized_code_if_any(offsetof(jit_compiled_function, optimizedDoorEntry));
     a.sub(x86::rsp, FRAME_SIZE);
     a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));
     a.mov(machine_frame_slot(FRAME_INDEX), rax);
@@ -160,12 +161,39 @@ void X64Generator::emit_entry() {
     // ---------------------------------------------------------------- the direct door
     // (must stay last: the first instruction of the function follows)
     a.bind(directEntry);
+    enter_optimized_code_if_any(offsetof(jit_compiled_function, optimizedEntry));
     a.sub(x86::rsp, FRAME_SIZE);
-    a.mov(machine_frame_slot(FRAME_INDEX), rcx);        // [LAZY-STATE] the caller says how deep this call is - and with its
+    a.mov(machine_frame_slot(FRAME_INDEX), rcx);       // [LAZY-STATE] the caller says how deep this call is - and with its
                                                         // high half: 1 when the caller wrote the record of this call, 0 when
                                                         // it is still to be written ([LAZY-RECORD], direct_call)
     from_agreed_registers();            // [SIX-HOMES] the caller's ebx and cmt, before rsi and rdi become our numbers
     load_parameter_homes();             // (a direct call arrives with the caller's slots in these registers)
+}
+
+/**
+ * The first thing a door does: once the optimizing compiler has compiled this function too (jit/optimizing), the call
+ * goes on in that code - with everything as this door found it, the machine frame not made yet.
+ *
+ *      void *optimized = record-><entryField>;         // optimizedEntry / optimizedDoorEntry: null until there is some
+ *      if(optimized != nullptr && rsp >= thread->optimizedStackFloor) goto *optimized;
+ *
+ * So no caller has to be told: whoever calls this function, by whatever address it kept, arrives here. rax is free at
+ * both doors (the caller's `call rax`; the C++ door's copy of the place, which the door reads again).
+ *
+ * DEEP IN A RECURSION THE CALL STAYS HERE. Optimized code's machine frame is several times this code's 32 bytes, so
+ * only the first part of the thread's machine stack is for it (sharp_thread.h, optimizedStackFloor). Further down
+ * every level runs this code, at 32 bytes each: a recursion gets nearly as deep as it did before there was any
+ * optimized code - with it everywhere, 20,000 levels used the stack up.
+ */
+void X64Generator::enter_optimized_code_if_any(size_t entryField) {
+    Label stay = a.newLabel();
+    a.mov(rax, (uint64_t)record + entryField);
+    a.mov(rax, x86::qword_ptr(rax));
+    a.test(rax, rax);
+    a.jz(stay);
+    a.cmp(x86::rsp, x86::qword_ptr(THREAD, offsetof(sharp_thread, optimizedStackFloor)));
+    a.jae(toOptimized);
+    a.bind(stay);
 }
 
 } // namespace x64jit

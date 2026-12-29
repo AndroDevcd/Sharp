@@ -17,7 +17,8 @@
 #include "../../memory/tracing_collector.h"
 #include "../fiber/task_controller.h"
 #include "../../telemetry/telemetry.h"
-#include "../../../debugger/hooks.h"        // what the debugger build (sdb) adds; empty in the plain VM
+#include "../../jit/optimizing/hot_functions.h"
+#include "../../../debugger/hooks.h"       // what the debugger build (sdb) adds; empty in the plain VM
 #include <unordered_map>
 #include <vector>
 #include <queue>
@@ -809,6 +810,8 @@ void run_scheduler() {
             for(sharp_thread *thread : running) {
                 if(thread->task == nullptr || thread->state != THREAD_RUNNING)
                     continue; // gc/idle threads, or it parked in the meantime
+
+                ask_for_hot_sample(thread);     // "which function are you in?" (jit/optimizing/hot_functions.h)
 
                 // `now` was read at the top of this round. A fiber that started
                 // AFTER that has lastRanMicros > now, and both are unsigned:

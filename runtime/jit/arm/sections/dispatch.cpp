@@ -46,6 +46,27 @@ void ArmGenerator::emit_dispatch() {
     m.p_constant(PB, (uintptr_t) record);
     m.p_load(PB, PB, (int32_t) offsetof(jit_compiled_function, jumpTable));
     m.jump_through_table(PB, PA);
+
+    // ---- THE OPTIMIZED CODE OF THIS FUNCTION FALLS BACK (jit/optimizing: jit_compiled_function::fallBackEntry)
+    // It ran in our place and cannot go on. It has written the fiber's stack and the register array as this code
+    // has them in memory, left a body's frame as this code makes it, fp, sp and ptr are in their registers, and
+    // PA = the instruction to go on at. What is left is what a direct call that came back with a signal pending
+    // does (slow_resume, sections/slow_paths.cpp) - with the instruction known only now:
+    //      every copy the machine keeps in a CPU register is read again
+    //      task->sp, ptr, fp, current, rom = ours;  task->pc = the instruction;  how deep, and the callers' records
+    //      -> the resume check: the signal is looked at, then the instruction at task->pc runs
+    m.bind(fallBackEntry);
+    m.optimized_code_fell_back();
+    save_stack_registers();
+    m.p_store(FP, TASK, (int32_t) offsetof(fiber, fp));
+    m.p_constant(PB, (uintptr_t) function);
+    m.p_store(PB, TASK, (int32_t) offsetof(fiber, current));
+    m.p_constant(PB, (uintptr_t) code);
+    m.p_store(PB, TASK, (int32_t) offsetof(fiber, rom));
+    m.p_add_scaled(PB, PB, PA, 2);          // (an instruction is 4 bytes)
+    m.p_store(PB, TASK, (int32_t) offsetof(fiber, pc));
+    m.fiber_state_wanted();
+    m.jump(resumeCheck);
 }
 
 } // namespace armjit

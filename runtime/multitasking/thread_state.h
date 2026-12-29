@@ -54,7 +54,10 @@ enum tsig_t {
     // The garbage collector wants this thread at a safe point: it is about to
     // collect (or this thread asked for a collection itself). Handled by
     // tgc_safepoint(), see runtime/memory/tracing_collector.h.
-    tsig_gc = 0x010
+    tsig_gc = 0x010,
+    // "Say which function you are running" (jit/optimizing/hot_functions.h): asked of every running thread at each
+    // tick of the scheduler's monitor, answered at the thread's next safe point. It stops nothing.
+    tsig_sample = 0x011
 };
 
 #endif //SHARP_THREAD_STATE_H

@@ -73,7 +73,11 @@ void ArmGenerator::emit_entry() {
     m.jump(resumeCheck);
 
     // ---------------------------------------------------------------- the direct door, for the C++ door above
+    // (both direct doors: once the optimizing compiler has compiled this function too - jit/optimizing - the call
+    //  goes on in that code, with everything as the door found it and the body's frame not made yet. So no caller
+    //  has to be told: whoever calls this function, by whatever address it kept, arrives here)
     m.bind(doorEntry);
+    m.enter_optimized_code_if_any(&record->optimizedDoorEntry);
     m.body_enter();
     m.p_constant(PA, 0);
     m.frame_store(FRAME_DIRECT, PA);
@@ -83,6 +87,7 @@ void ArmGenerator::emit_entry() {
     // ---------------------------------------------------------------- the direct door
     // (must stay last: the first instruction of the function follows)
     m.bind(directEntry);
+    m.enter_optimized_code_if_any(&record->optimizedEntry);
     m.body_enter();
     m.p_constant(PA, 1);
     m.frame_store(FRAME_DIRECT, PA);        // compiled code is the caller: it puts its own state back

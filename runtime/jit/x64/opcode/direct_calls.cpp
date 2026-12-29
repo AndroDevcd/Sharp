@@ -52,6 +52,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 using namespace asmjit;
 
@@ -68,6 +69,12 @@ static_assert(FRAME_OF_CALLER == FRAME_SIZE + 8, "x64 jit: a caller's machine fr
 /** one direct call in compiled code: what the frame record of that call says, as far as it is known when the code is written */
 struct jit_call_site {
     int32_t caller;         // frame.returnAddress: the address of the function that calls
+    // How many bytes of its own the CALLER'S machine frame has below the 24 every compiled function keeps: 0 for this
+    // compiler's code; the optimizing compiler's code keeps its values there (jit/optimizing/x64/code_writer.h). The
+    // caller's 24 bytes are that much further from the callee's than FRAME_OF_CALLER says.
+    // The top bit (HAS_BUILT_IN_CALLERS: the number is negative) says the caller was built into another function,
+    // so there are more records to write than this one: builtInCallersOf(the site's number).
+    int32_t callerFrameExtra;
     opcode_instr *pc;       // frame.pc: the calling instruction (its last word)
 };
 
@@ -79,7 +86,7 @@ static std::atomic<jit_call_site*> siteBlocks[SITE_BLOCKS];
 static std::atomic<uint32_t> siteCount{0};
 
 /** the number of a new call site */
-static uint32_t new_call_site(int32_t caller, opcode_instr *pc) {
+static uint32_t new_call_site(int32_t caller, opcode_instr *pc, int32_t callerFrameExtra = 0) {
     const uint32_t number = siteCount.load(std::memory_order_relaxed);
     if(number / SITE_BLOCK >= SITE_BLOCKS) {
         fprintf(stderr, "sharp: the machine-code compiler has no room for another call site\n");
@@ -92,6 +99,7 @@ static uint32_t new_call_site(int32_t caller, opcode_instr *pc) {
         siteBlocks[number / SITE_BLOCK].store(block, std::memory_order_release);
     }
     block[number % SITE_BLOCK].caller = caller;
+    block[number % SITE_BLOCK].callerFrameExtra = callerFrameExtra;
     block[number % SITE_BLOCK].pc = pc;
     siteCount.store(number + 1, std::memory_order_release);
     return number;
@@ -111,6 +119,47 @@ void X64Generator::call_site_mark(opcode_instr *callPc) {
     const uint32_t number = new_call_site((int32_t)function->address, callPc);
     a.embed(CALL_MARK, sizeof(CALL_MARK));
     a.embed(&number, sizeof(number));
+}
+
+// ---- the callers that were built in (x64_generator.h, jit_built_in_caller): by the number of the call's site.
+// Kept like the sites themselves: in blocks that never move, each entry written (under the jit lock) before any
+// code with that site's number can run, and never changed or freed - so jit_rt_fill_frames reads them without a lock.
+static const int32_t HAS_BUILT_IN_CALLERS = INT32_MIN;
+struct built_in_callers {
+    int32_t callerFirstSlot = 0;                // where the calling function's frame starts in the outermost function's
+    std::vector<jit_built_in_caller> callers;   // outermost first
+};
+static std::atomic<const built_in_callers**> builtInBlocks[SITE_BLOCKS];
+
+static void keepBuiltInCallers(uint32_t site, const built_in_callers *callers) {
+    const built_in_callers **block = builtInBlocks[site / SITE_BLOCK].load(std::memory_order_acquire);
+    if(block == nullptr) {
+        block = (const built_in_callers**) calloc(SITE_BLOCK, sizeof(const built_in_callers*));
+        if(block == nullptr) { fprintf(stderr, "sharp: out of memory (call sites)\n"); abort(); }
+        builtInBlocks[site / SITE_BLOCK].store(block, std::memory_order_release);
+    }
+    block[site % SITE_BLOCK] = callers;
+}
+
+static const built_in_callers *builtInCallersOf(uint32_t site) {
+    const built_in_callers **block = builtInBlocks[site / SITE_BLOCK].load(std::memory_order_acquire);
+    return block != nullptr ? block[site % SITE_BLOCK] : nullptr;
+}
+
+/**
+ * FOR THE OPTIMIZING COMPILER, whose code makes direct calls of its own (jit/optimizing/x64/write_calls.cpp): the
+ * seven bytes of the mark for a call that `caller` makes at instruction `callPc`, from a machine frame with
+ * `callerFrameExtra` bytes of its own below the 24 every compiled function keeps.
+ * A caller that was built into another function: its frame starts at frame slot `callerFirstSlot` of the outermost
+ * function's, and `builtInCallers` are the records of the calls that were never made, outermost first.
+ */
+void jit_call_mark(uint8_t mark[CALL_MARK_BYTES], const sharp_function *caller, opcode_instr *callPc, int32_t callerFrameExtra,
+                   int32_t callerFirstSlot, const std::vector<jit_built_in_caller> &builtInCallers) {
+    const bool builtIn = !builtInCallers.empty();
+    const uint32_t number = new_call_site((int32_t)caller->address, callPc, callerFrameExtra | (builtIn ? HAS_BUILT_IN_CALLERS : 0));
+    if(builtIn) keepBuiltInCallers(number, new built_in_callers{ callerFirstSlot, builtInCallers });
+    memcpy(mark, CALL_MARK, sizeof(CALL_MARK));
+    memcpy(mark + sizeof(CALL_MARK), &number, sizeof(number));
 }
 
 /**
@@ -188,7 +237,8 @@ static bool wants_record(const sharp_function *f, int levels) {
  * The long way is jit_rt_fill_frames, the same in C++ (below): it also makes the list longer.
  */
 void X64Generator::emit_fill_frames() {
-    static const x86::Gp used[] = { x86::rax, x86::rcx, x86::rdx, x86::r8, x86::r9, x86::r10, x86::r11 };
+    // (rsi: the caller's machine frame, while one record is written - see callerFrameExtra)
+    static const x86::Gp used[] = { x86::rax, x86::rcx, x86::rdx, x86::r8, x86::r9, x86::r10, x86::r11, x86::rsi };
     const int usedCount = (int)(sizeof(used) / sizeof(used[0]));
     const x86::Gp m = x86::r8, callee = x86::r9, calleeFp = x86::r10, r11 = x86::r11;
     Label next = a.newLabel(), done = a.newLabel(), longWay = a.newLabel();
@@ -220,6 +270,11 @@ void X64Generator::emit_fill_frames() {
     a.and_(x86::eax, (int32_t)(SITE_BLOCK - 1));
     a.shl(rax, 4);
     a.add(rax, rdx);
+    // ---- the caller's machine frame      (rsi): behind ours and the return address, and behind what the caller keeps of its own
+    a.movsxd(rsi, x86::dword_ptr(rax, offsetof(jit_call_site, callerFrameExtra)));
+    a.test(rsi, rsi);
+    a.js(longWay);                                                      // (callers that were built in: C++ writes those records)
+    a.lea(rsi, x86::qword_ptr(m, rsi, 0, FRAME_OF_CALLER));
     // ---- the record      (rdx)
     a.lea(rdx, x86::qword_ptr(rcx, rcx, 2));                            // * 5
     a.shl(rdx, 3);                                                      // * 8  -> * sizeof(frame)
@@ -233,7 +288,7 @@ void X64Generator::emit_fill_frames() {
     a.shl(rax, 4);
     a.add(rax, calleeFp);
     a.mov(r11, rax);
-    a.sub(r11, x86::qword_ptr(m, FRAME_OF_CALLER + FRAME_FP_BELOW_SP));
+    a.sub(r11, x86::qword_ptr(rsi, FRAME_FP_BELOW_SP));
     a.movsxd(calleeFp, x86::dword_ptr(callee, offsetof(sharp_function, spOffset)));     // (calleeFp is free: a scratch for a moment)
     a.shl(calleeFp, 4);
     a.sub(rax, calleeFp);
@@ -250,7 +305,7 @@ void X64Generator::emit_fill_frames() {
     a.imul(rcx, rcx, (int32_t)sizeof(sharp_function));
     a.mov(callee, (uint64_t)vm.methods);
     a.add(callee, rcx);
-    a.add(m, FRAME_OF_CALLER);
+    a.mov(m, rsi);
     a.jmp(next);
 
     a.bind(done);
@@ -259,10 +314,8 @@ void X64Generator::emit_fill_frames() {
 
     // ---- the long way: jit_rt_fill_frames(task, the frame we stopped at, its function, its fp).
     // C++ may change every register it need not keep: the rest of them, and the two decimals an instruction may hold.
-    static const x86::Gp more[] = { x86::rsi, x86::rdi };
     a.bind(longWay);
-    a.push(more[0]);
-    a.push(more[1]);                                                    // 9 pushes + the return address = 80 bytes
+    a.push(rdi);                                                        // (rsi is saved already) 9 pushes + the return address = 80 bytes
     a.sub(x86::rsp, 32);                                                // rsp is a multiple of 16 at the call
     a.movups(x86::xmmword_ptr(x86::rsp), xmm0);
     a.movups(x86::xmmword_ptr(x86::rsp, 16), xmm1);
@@ -274,8 +327,7 @@ void X64Generator::emit_fill_frames() {
     a.movups(xmm0, x86::xmmword_ptr(x86::rsp));
     a.movups(xmm1, x86::xmmword_ptr(x86::rsp, 16));
     a.add(x86::rsp, 32);
-    a.pop(more[1]);
-    a.pop(more[0]);
+    a.pop(rdi);
     a.jmp(done);
 }
 
@@ -417,6 +469,8 @@ void X64Generator::direct_call(Int address) {
         a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
         a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
     }
+    returnsHere[(size_t)pc] = a.newLabel();             // (x64_generator.h: where the callee returns to)
+    a.bind(returnsHere[(size_t)pc]);
     // [LAZY-RECORD] the mark, right behind the call, whichever it was (not where the record is written: nobody looks for it)
     if(!writesRecord) call_site_mark(code + pc);
 
@@ -462,7 +516,7 @@ void X64Generator::direct_call(Int address) {
  *      -> the slow way (it looks the function up, puts it into the cache, calls it)
  */
 void X64Generator::virtual_call(Int argumentCount) {
-    uint64_t *cache = jit_new_virtual_call_cache();
+    uint64_t *cache = jit_new_virtual_call_cache(function, pc);
     Label afterCall = a.newLabel(), found = a.newLabel();
     Label slowCall = request_slow_path(slow_virtual_call, pc, afterCall);
     slowPaths.back().data = cache;
@@ -613,6 +667,8 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.bts(rcx, 32);                                     // [LAZY-RECORD] "the record is written" travels with the place
     a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
     a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
+    returnsHere[(size_t)pc] = a.newLabel();             // (x64_generator.h: where the callee returns to)
+    a.bind(returnsHere[(size_t)pc]);
     a.test(x86::eax, x86::eax);
     a.jnz(callNotFinished);
     from_agreed_registers();   // [SIX-HOMES]
@@ -735,6 +791,17 @@ void X64Generator::return_to_cpp() {
     a.bind(done);
 }
 
+// ---- for the optimizing compiler: what direct_call decides, said for a call it makes itself ----
+
+int32_t jit_frame_limit() { return frame_limit(); }
+
+/** does a direct call of `callee` by `caller` write its record at once? (direct_call: yes when the record will be read) */
+bool jit_call_writes_record(const sharp_function *caller, const sharp_function *callee) {
+    const bool calleeIsCompiled = callee != caller && callee->isHighFrequency && callee->jfunc != nullptr
+                                  && callee->jfunc->directEntry != nullptr;
+    return calleeIsCompiled ? callee->jfunc->leavesRegisterMode : wants_record(callee, 1);
+}
+
 /** something this code relies on is not so: say what, and stop - going on would run on a wrong list of callers */
 static void fill_frames_failed(const char *what, uintptr_t value) {
     fprintf(stderr, "sharp: the list of callers could not be written (%s: %llx). Please report this.\n",
@@ -774,7 +841,7 @@ void jit_rt_fill_frames(fiber *task, uintptr_t *machineFrame, sharp_function *ca
         if(task->frameSize == before) fill_frames_failed("the list is as long as it may be, the place is", (uintptr_t) deepest);
     }
 
-    for(uintptr_t *frameOf = machineFrame; (frameOf[placeSlot] >> 32) == 0; frameOf += callerSlot) {
+    for(uintptr_t *frameOf = machineFrame, *callerFrame = nullptr; (frameOf[placeSlot] >> 32) == 0; frameOf = callerFrame) {
         const Int place = (int32_t) frameOf[placeSlot];
         if(place < 0 || place >= (Int) task->frameSize) fill_frames_failed("a place outside the list", (uintptr_t) place);
 
@@ -787,8 +854,9 @@ void jit_rt_fill_frames(fiber *task, uintptr_t *machineFrame, sharp_function *ca
         if(number >= siteCount.load(std::memory_order_acquire)) fill_frames_failed("an unknown call site", number);
         const jit_call_site &site = siteBlocks[number / SITE_BLOCK].load(std::memory_order_acquire)[number % SITE_BLOCK];
 
+        // the caller's machine frame: behind ours and the return address, and behind what the caller keeps of its own
+        callerFrame = (uintptr_t*) ((char*) (frameOf + callerSlot) + (site.callerFrameExtra & ~HAS_BUILT_IN_CALLERS));
         // where the caller's frame is: from the callee's, by distances (the stack may have moved since the call)
-        const uintptr_t *callerFrame = frameOf + callerSlot;
         stack_item *spAtCall = calleeFp + callee->fpOffset;
         stack_item *callerFp = (stack_item*) ((char*) spAtCall - (intptr_t) callerFrame[belowSlot]);
 
@@ -802,6 +870,24 @@ void jit_rt_fill_frames(fiber *task, uintptr_t *machineFrame, sharp_function *ca
 
         callee = vm.methods + site.caller;
         calleeFp = callerFp;
+
+        // The caller was built into another function (the optimizing compiler's code): the calls between them were
+        // never made, and their records are written now. The machine frame we go on to is the outermost function's.
+        if(site.callerFrameExtra < 0) {
+            const built_in_callers *builtIn = builtInCallersOf(number);
+            if(builtIn == nullptr || builtIn->callers.empty()) fill_frames_failed("a call site without its built-in callers", number);
+            stack_item *outerFp = callerFp - builtIn->callerFirstSlot;
+            for(const jit_built_in_caller &one : builtIn->callers) {
+                ::frame *record = task->frames + (place - one.below);
+                record->returnAddress = one.function;
+                record->pc = one.pc;
+                record->fp = (outerFp - task->stack) + one.fpSlot;
+                record->sp = (outerFp - task->stack) + one.spSlot;
+                record->native = true;
+            }
+            callee = vm.methods + builtIn->callers.front().function;
+            calleeFp = outerFp;
+        }
     }
 }
 

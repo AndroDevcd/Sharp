@@ -90,6 +90,22 @@ bool ArmCompiler::compileFunction(sharp_function* function, jit_compiled_functio
     output->jumpTableSize = (size_t)generator.count;
     output->compiledCode = entry;
     output->directEntry = (void*)(base + holder.labelOffsetFromBase(machine.place(generator.directEntry)));
+    // for the optimizing compiler's code (jit/optimizing/arm64): where it goes on in this code, and the body frame
+    // it keeps one like
+    output->fallBackEntry = (void*)(base + holder.labelOffsetFromBase(machine.place(generator.fallBackEntry)));
+    output->callNotFinishedEntry = (void*)(base + holder.labelOffsetFromBase(machine.place(generator.callNotFinished)));
+    output->bodyFrameBytes = (uint32_t) machine.body_frame_bytes();
+    // ... and where each direct call of this function returns to in this code, by the pc of the calling instruction
+    // (its first word): what a callee that was built into optimized code returns to when that code fell back in the
+    // middle of it. The call sites the machine noted are exactly those places (a site knows the instruction's LAST word).
+    output->afterCallTable = (void**)calloc((size_t)generator.count + 1, sizeof(void*));
+    for(const Arm64Machine::call_site &site : machine.call_sites()) {
+        if(output->afterCallTable == nullptr) break;
+        Int at = (Int)(reinterpret_cast<const opcode_instr*>(site.pc) - function->bytecode);
+        while(at > 0 && at < generator.count && !generator.starts[(size_t)at]) at--;
+        if(at >= 0 && at < generator.count)
+            output->afterCallTable[at] = (void*)(base + holder.labelOffsetFromBase(site.behind));
+    }
     output->codeSize = holder.codeSize();
     output->originalFunction = function;
     output->isCompiled = true;
@@ -162,6 +178,21 @@ bool ArmCompiler::compileFunction(sharp_function* function, jit_compiled_functio
         return false;
     }
 
+    // (the debug VM, SHARP_ARM_CODE=<text>: the instructions of every function whose name has <text> in it, as words -
+    //  this machine's assembler keeps no listing; a disassembler reads them. Each instruction's place in the code is
+    //  printed first, by bytecode instruction)
+    if(const char *print = DEBUG_VM_SETTING("SHARP_ARM_CODE")) {
+        if(function->fullName.find(print) != std::string::npos) {
+            fprintf(stderr, "---- where each instruction of %s starts, in words:", function->fullName.c_str());
+            for(Int pc = 0; pc < generator.count; pc++)
+                if(generator.starts[pc]) fprintf(stderr, " %lld:%zu", (long long) pc, machine.offset_of(generator.labels[pc]) / 4);
+            const std::vector<uint32_t> &words = machine.code_words();
+            fprintf(stderr, "\n---- the code of %s: %zu words", function->fullName.c_str(), words.size());
+            for(size_t i = 0; i < words.size(); i++) fprintf(stderr, "%s%08x", i % 8 == 0 ? "\n" : " ", (unsigned) words[i]);
+            fprintf(stderr, "\n---- end of the code\n");
+        }
+    }
+
     // every direct call this function makes, by the address its callee returns to (arm32_machine.cpp, "WHAT RUNS IS
     // BEHIND") - before the code can run
     for(const Arm32Machine::call_site &site : machine.call_sites())
@@ -179,6 +210,19 @@ bool ArmCompiler::compileFunction(sharp_function* function, jit_compiled_functio
     output->jumpTableSize = (size_t)generator.count;
     output->compiledCode = reinterpret_cast<jit_function_ptr>(const_cast<uint8_t*>(base));     // the C++ door is the first instruction
     output->directEntry = (void*)(base + machine.offset_of(generator.directEntry));
+    // for the optimizing compiler's code (jit/optimizing/arm32), as on the 64-bit machine above: where it goes on in
+    // this code, the body frame it keeps one like, and where each direct call of this function returns to
+    output->fallBackEntry = (void*)(base + machine.offset_of(generator.fallBackEntry));
+    output->callNotFinishedEntry = (void*)(base + machine.offset_of(generator.callNotFinished));
+    output->bodyFrameBytes = (uint32_t) ARM32_BODY_FRAME;
+    output->afterCallTable = (void**)calloc((size_t)generator.count + 1, sizeof(void*));
+    for(const Arm32Machine::call_site &site : machine.call_sites()) {
+        if(output->afterCallTable == nullptr) break;
+        Int at = (Int)(reinterpret_cast<const opcode_instr*>(site.pc) - function->bytecode);
+        while(at > 0 && at < generator.count && !generator.starts[(size_t)at]) at--;
+        if(at >= 0 && at < generator.count)
+            output->afterCallTable[at] = (void*)(base + 4 * site.behind);
+    }
     output->codeSize = machine.code_bytes();
     output->originalFunction = function;
     output->isCompiled = true;

@@ -9,6 +9,8 @@
 #ifdef SHARP_JIT_ARM64
 
 #include "../../asmjit/src/asmjit/a64.h"
+#include "../../../multitasking/fiber/fiber.h"
+#include "../../../memory/vm_stack.h"
 
 namespace armjit {
 
@@ -34,9 +36,36 @@ struct Arm64Facts {
     }
 };
 
-/** where a direct call returns to -> the function that made it, the calling instruction's last word, the bytes of that
-    function's body frame: what the record of a caller is made from when it is written late (arm64_machine.cpp) */
-void arm64_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc, int frameBytes);
+/**
+ * Where a direct call returns to -> the function that made it, the calling instruction's last word, the bytes of the
+ * machine frame the call was made from: what the record of a caller is made from when it is written late
+ * (arm64_machine.cpp, "THE LIST OF CALLERS IS BEHIND").
+ * A call the optimizing compiler's code makes FROM A CALLEE IT BUILT IN says three more things: whose machine frame
+ * that is (`frameFunction`: the outermost function), where the calling function's frame starts in the outermost
+ * one's (`firstSlot`), and the records of the calls that were never made (`builtInCallers`: jit_compiler.h).
+ */
+void arm64_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc, int frameBytes,
+                              void *frameFunction = nullptr, int32_t firstSlot = 0,
+                              const std::vector<jit_built_in_caller> &builtInCallers = {});
+
+// THE BODY'S FRAME, for the optimizing compiler's code (jit/optimizing/arm64): it keeps a frame that starts like a
+// body's - the same things at the same offsets from sp - so that the walk below reads it like any other, and so that
+// taking its own part away leaves a body's frame when it falls back (arm64_machine.cpp, body_enter and "THE LIST OF
+// CALLERS IS BEHIND").
+//      0   x29, x30            what was there when the function was entered: x30 is where it returns to
+//      16  three slots         FRAME_KEPT, FRAME_FP_BELOW_SP, FRAME_DIRECT (arm_machine.h, FrameSlot), 8 bytes each
+//      40  4 bytes             1: the fiber's current / rom / fp are this function's
+//      44  4 bytes             the call's index + 1, and ARM64_RECORDED when the record of the caller is written
+//      48  ...                 the borrowed homes, around a call into C++ (as many as the function has)
+const int ARM64_FRAME_SLOTS = 16, ARM64_FRAME_STATE_RIGHT = 40, ARM64_FRAME_CALL_INDEX = 44;
+const uint32_t ARM64_RECORDED = 0x80000000u;
+
+/** is what runs, how deep, and who called written late? (it is, but for the debug VM's SHARP_ARM_LAZY_STATE=0 - then
+    the optimizing compiler, which goes by it, compiles nothing) */
+bool arm64_state_is_lazy();
+
+/** the records of the callers that are not written yet, from the frame at `frameBase` upward (arm64_machine.cpp) */
+void arm64_fill_frames(::fiber *task, uint8_t *frameBase, sharp_function *function, ::stack_item *fp, int64_t frameBytes);
 
 class Arm64Machine : public ArmMachine {
 public:
@@ -134,6 +163,8 @@ public:
     void parameters_arrived(int32_t last) override;
     void return_code(int code) override;
     void jump_through_table(PReg table, PReg index) override;
+    void enter_optimized_code_if_any(void *entry) override;
+    void optimized_code_fell_back() override;
 
     void home_locals(const std::vector<int32_t> &whole, const std::vector<int32_t> &decimal) override;
     void stack_numbers_changed() override;
