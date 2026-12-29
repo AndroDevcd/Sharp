@@ -29,6 +29,9 @@ not know the language: what can be done now, or what behaves differently.
           step each. WHAT IS DIFFERENT: the order in which coroutines get the mutex is no longer the order in
           which they asked - a coroutine that gives it back and takes it again at once can keep it from the
           others for as long as it goes on doing so.
+        * BREAKING: `slice(...)` of `std.io.fiber` is gone, an early way to start a fiber that nothing used:
+          the coroutine library (`launch`, `task.run`) starts background work. `fiber` has one constructor,
+          which takes the thread (or null): `new fiber(name, thread, function)`.
     # Virtual machine
         * ONE STEP ON AN ATOMIC NUMBER IS ONE INSTRUCTION OF THE PROCESSOR. Reading, writing, exchanging,
           "compare and set" and adding on an `atomic_int` or an `atomic_bool` each left compiled code for the
@@ -42,6 +45,9 @@ not know the language: what can be done now, or what behaves differently.
           `doc/ideas/legacy_instructions.md`.
         * PROGRAM FILES ARE VERSION 10. A VM from before refuses a program compiled now (it would run the new
           instruction as the old one); this VM still runs programs of version 9.
+        * A DEBUG BUILD (`sharpc -dbg`) IS NOT GIVEN TO THE OPTIMIZING COMPILER. Its functions stay in the first
+          machine-code compiler's code - the program's instructions one by one, in their order - so what runs is
+          what the compiler wrote: nothing is built into its caller, removed or moved. It runs slower for it.
 
 ##### Version 0.8.11 (December 28, 2026)
     # Virtual machine: a second machine-code compiler

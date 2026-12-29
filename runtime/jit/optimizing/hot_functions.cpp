@@ -7,6 +7,7 @@
 #ifdef SHARP_OPTIMIZING_COMPILER
 
 #include "optimizing_compiler.h"
+#include "../../virtual_machine.h"
 #include "../../multitasking/thread_state.h"
 #include "../../multitasking/thread/sharp_thread.h"
 #include "../../multitasking/fiber/fiber.h"
@@ -30,6 +31,7 @@ static bool log_is_on() {
  */
 void ask_for_hot_sample(sharp_thread *thread) {
     if(jitCompiler == nullptr) return;          // (-nojit: nothing is compiled, so nothing goes up)
+    if(vm.mf.debug) return;                     // (a debug build runs as it was written: hot_functions.h)
     if(optimize_setting() != 0) return;         // (all or none: nothing to find out)
     __atomic_fetch_or(&thread->signal, SAMPLE_BIT, __ATOMIC_RELAXED);
 }
@@ -54,7 +56,7 @@ void take_hot_sample(sharp_thread *thread) {
 }
 
 void function_was_compiled(sharp_function *function) {
-    if(optimize_setting() == 'a')
+    if(optimize_setting() == 'a' && !vm.mf.debug)
         hand_to_optimizing_compiler(function);
 }
 

@@ -349,13 +349,8 @@ class fiber_pool {
         pool_stats.count(0);
         args := new object[1];
         args[0] = self;
-        made : fiber? = null;
-        if(target == null) {
-            made = new fiber("coroutine", job.pooled_entry);
-        } else {
-            made = new fiber("coroutine", target!!, job.pooled_entry);
-        }
-        made!!.start(args);
+        made := new fiber("coroutine", target, job.pooled_entry);
+        made.start(args);
     }
 
     /** the next job or task from the queue, or null when it is empty */
@@ -546,13 +541,8 @@ class fiber_pool {
     private def start_grower_fiber() {
         args := new object[1];
         args[0] = self;
-        made : fiber? = null;
-        if(target == null) {
-            made = new fiber("coroutine-pool-grower", fiber_pool.grower_entry);
-        } else {
-            made = new fiber("coroutine-pool-grower", target!!, fiber_pool.grower_entry);
-        }
-        made!!.start(args);
+        made := new fiber("coroutine-pool-grower", target, fiber_pool.grower_entry);
+        made.start(args);
     }
 
     static def grower_entry(args: object[]) : int {
@@ -625,13 +615,8 @@ class fiber_pool {
     private def start_watchdog() {
         args := new object[1];
         args[0] = self;
-        made : fiber? = null;
-        if(target == null) {
-            made = new fiber("coroutine-pool-watchdog", fiber_pool.watchdog_entry);
-        } else {
-            made = new fiber("coroutine-pool-watchdog", target!!, fiber_pool.watchdog_entry);
-        }
-        made!!.start(args);
+        made := new fiber("coroutine-pool-watchdog", target, fiber_pool.watchdog_entry);
+        made.start(args);
     }
 
     static def watchdog_entry(args: object[]) : int {

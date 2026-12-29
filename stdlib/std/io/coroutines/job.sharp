@@ -830,17 +830,12 @@ class job : coroutine_body {
             }
         }
 
-        runner : fiber? = null;
-        if(target == null) {
-            runner = new fiber("coroutine", job.fiber_entry);
-        } else {
-            runner = new fiber("coroutine", target!!, job.fiber_entry);
-        }
+        runner := new fiber("coroutine", target, job.fiber_entry);
 
         fib = runner;
         args := new object[1];
         args[0] = self;
-        runner!!.start(args);
+        runner.start(args);
     }
 
     /**
