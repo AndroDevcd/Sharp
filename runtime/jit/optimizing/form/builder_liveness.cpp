@@ -135,6 +135,22 @@ static size_t slots_in_use_at(const function_form &form, const form_builder::ins
     return form.states[(size_t) uses.state].numbers.size();
 }
 
+/**
+ * AN EXCEPTION HANDLER READS WHAT NO WAY ON FROM THE INSTRUCTION READS. `catch` and `finally` are entered from
+ * anywhere inside their `try` - by the instruction the first compiler's code carries on at when it throws, or by a
+ * call that comes back with an exception - and the liveness above follows the jumps of the bytecode only: a variable
+ * that nothing but a handler reads looked dead, its state said NO_ID, and the handler found in the slot whatever
+ * an earlier use had left there. So a state of a function with handlers is not cut down at all - nor one of a callee
+ * built into such a function, on any level: an exception the callee lets through arrives in that handler.
+ * (The first compiler is as careful with these functions: jit/x64/register_tracking.cpp.)
+ */
+static bool a_handler_may_read(const function_form &form, const frame_state &state) {
+    for(int at = state.of_function; at >= 0; at = form.functions[(size_t) at].caller) {
+        if(form.functions[(size_t) at].function->tryCatchTable.size > 0) return true;
+    }
+    return false;
+}
+
 void form_builder::drop_dead_values_from_states() {
     // how many variables there are: the highest one any instruction or state names, and one more bit for the pointer
     size_t variables = (size_t) REGISTERS;
@@ -176,6 +192,12 @@ void form_builder::drop_dead_values_from_states() {
 
             frame_state &state = form.states[(size_t) uses.state];
             keep_what_the_first_compiler_reads(state, live.has);
+            if(a_handler_may_read(form, state)) {
+                // (every slot the stack holds, every VM register, the object pointer - as for a fall back, step_back)
+                const size_t first_unused = (size_t) REGISTERS + 2 * state.numbers.size();
+                for(size_t v = 0; v + 1 < bits; v++) if(v < first_unused) live.has[v] = true;
+                live.has[bits - 1] = true;
+            }
             for(size_t slot = 0; slot < state.numbers.size(); slot++) {
                 if(!live.has[(size_t) number_of_slot((int) slot)]) state.numbers[slot] = NO_ID;
                 if(!live.has[(size_t) reference_of_slot((int) slot)]) state.references[slot] = NO_ID;

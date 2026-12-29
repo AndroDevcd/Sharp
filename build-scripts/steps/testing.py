@@ -37,6 +37,9 @@ the library that were just built:
      24  proof check: the -O program of 8 with the x64 machine code checking every element the optimizer proved
          (SHARP_X64_UNCHECKED=check: a wrong proof is a crash)   (needs 8)   compiler/tests/proof_check.sh
      25  the documentation's examples: every example a page shows (examples/docs), run as its page says   test.py examples
+     26  every function optimized: the -O program of 8 with every function in the optimizing compiler's code from its
+         second call on (SHARP_OPTIMIZE=all: a fault in that code shows every time, not in one run of ten)
+         (needs 8)   compiler/tests/optimized_all.sh
      23  the ARM smoke: the JIT, the language, maths and the native areas under qemu on ARM 64 and 32, in fast
          mode - a few minutes (needs 8; 17 does not start when this one fails)   compiler/tests/arm_suite.sh
 
@@ -45,8 +48,8 @@ decided from the FREE memory (capacity.py: about 600 MB a compile; the run print
 inside each: 3.1 GB free`). These two are CAPS - never exceeded, never below 1:
     TEST_JOBS=<n>     compiles and programs at once inside a test
     TEST_GROUPS=<n>   tests at once                                  (1 = one after the other)
-7, 8, 9, 10, 24, 23, 17 and 18 always run one after the other: they run the suite's program (two runs of it
-at once spoil each other's files), and 9, 10, 17 and 18 use what 8 built. (3 and 13 only compile the
+7, 8, 9, 10, 24, 26, 23, 17 and 18 always run one after the other: they run the suite's program (two runs of it
+at once spoil each other's files), and 9, 10, 24, 26, 17 and 18 use what 8 built. (3 and 13 only compile the
 suite, each in a copy of its folder.) What each test printed: ~/sharp_work/out/test_logs/<number>.txt
 
 TEST 8, THE SUITE, builds the one program of tests/suite twice and runs it four ways:
@@ -93,7 +96,7 @@ def numbered_tests_list():
     first = next(index for index, line in enumerate(lines) if line.lstrip().startswith("1  "))
     last = next(index for index, line in enumerate(lines) if line.startswith("SIDE BY SIDE"))
     return "\n".join(lines[first:last]).rstrip()
-ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 24, 23, 17, 18, 22]     # they run the suite's program, or use what 8 built; 22 measures time; 23 before 17
+ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 24, 26, 23, 17, 18, 22]     # they run the suite's program, or use what 8 built; 22 measures time; 23 before 17
 ALL_WAYS = "plain plain-nojit O O-nojit"
 
 
@@ -265,6 +268,9 @@ def _tests():
         24: (["proof check (the -O program test 8 built, its machine code checking every element the optimizer proved:",
               "   a wrong proof is a crash)"],
              _script(T / "proof_check.sh", suite_runner / "O", show=40)),
+        26: (["every function optimized (the -O program test 8 built, every function in the optimizing compiler's code",
+              "   from its second call on: a fault in that code shows every time)"],
+             _script(T / "optimized_all.sh", suite_runner / "O", show=40)),
         18: (["collector stress (the programs test 8 built, with a collection after every 40 new objects:",
               "   an object the collector does not find is freed while in use, and shows at once)"], _collector_stress),
         19: (["the accessors of an object (runtime/memory/sharp_object.h): no call, no branch, only the loads and",
@@ -371,7 +377,7 @@ class Part:
 PARTS = {
     "compiler": Part([4, 5, 20], [4, 5, 6, 7, 13, 20]),
     "library":  Part([2], [2, 3, 8]),
-    "vm":       Part([8, 15, 19], [8, 9, 10, 24, 15, 23, 17, 18, 19, 22], windows="the suite on the Windows VM"),
+    "vm":       Part([8, 15, 19], [8, 9, 10, 24, 26, 15, 23, 17, 18, 19, 22], windows="the suite on the Windows VM"),
     "debugger": Part([16], [16], windows="sdb on Windows"),
     "tools":    Part([12, 14], [12, 14], windows="the CLion plugin's tests"),
     "programs": Part([11, 21], [11, 21, 25]),

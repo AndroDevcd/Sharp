@@ -6,6 +6,7 @@
 #   check    the tag is on master; doc/CHANGELIST.md has the section for the version, the section below it is a PUBLISHED release,
 #            nothing waits under "Current development"; the sources say that version; no PUBLISHED release of that tag exists (a draft is replaced)
 #   linux    Ubuntu 24.04: the Linux VM and the compiler from the pinned snapshot, the short tests, the three release compilers,
+#            the suite's -O program run as it is and with every function in the optimizing compiler's code (tests 8 and 26),
 #            the Linux GUI library (and the C++ bridge the Windows one needs), sdb, the ARM VMs by cross compilers (their GUI
 #            libraries when SDL2 for ARM installs through multiarch; else the zip says `gui library: not included`), linux-x86
 #   windows  the Windows VM, GUI library (SDL2's MinGW files, linked in) and sdb with MSYS2's UCRT64 MinGW g++; the CLion plugin with Gradle
@@ -19,7 +20,7 @@
 #            and versions.json, which hone reads.
 #
 # A deleted draft and a re-pushed tag start it over. A tag whose release is published is refused: a published archive is what
-# hone and the site point at, and is never replaced silently. About 45 minutes.
+# hone and the site point at, and is never replaced silently. About an hour.
 name: release
 
 on:
@@ -39,7 +40,7 @@ env:
 
 jobs:
   check:
-    name: the tag, the change list, the sources
+    name: Validate tag, change list and version
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -47,22 +48,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: the version is the tag's
+      - name: Read version from tag
         id: version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "release $VERSION from tag $GITHUB_REF_NAME at $GITHUB_SHA"
-      - name: the tagged commit is on master
+      - name: Verify tagged commit is on master
         run: |
           git fetch origin master --depth=200
           if git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then echo "on master"; else
             echo "::error::the tag $GITHUB_REF_NAME is not on master - a release is tagged after the merge into master"; exit 1; fi
-      - name: the change list has the section (the one below it published) and the sources say the version
+      - name: Verify change list section and source version
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 build-scripts/release.py check "${{ steps.version.outputs.version }}"
-      - name: no published release of this tag
+      - name: Verify tag has no published release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,23 +77,23 @@ jobs:
           fi
 
   linux:
-    name: the Linux half (Ubuntu 24.04)
+    name: Build Linux binaries
     needs: check
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      - name: what the Linux half needs (build-scripts/README.md, doc/RELEASE_CHECKLIST.md)
+      - name: Install build dependencies    # (build-scripts/README.md, doc/RELEASE_CHECKLIST.md)
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ rsync python3 libsdl2-dev cmake make qemu-user \
             g++-aarch64-linux-gnu g++-arm-linux-gnueabihf \
             gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev
-      - name: "SDL2 for the ARM GUI libraries (multiarch; when this fails the ARM zips say 'gui library: not included')"
-        continue-on-error: true
+      - name: Install SDL2 for ARM
+        continue-on-error: true         # (multiarch; when this fails the ARM zips say 'gui library: not included')
         run: |
           sudo dpkg --add-architecture arm64
           sudo dpkg --add-architecture armhf
@@ -105,42 +106,50 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libsdl2-dev:arm64 libsdl2-dev:armhf
-      - name: "1  the VM and the compiler, from the pinned snapshot"
+      - name: Build VM and compiler         # (from the pinned snapshot)
         run: python3 build-scripts/build.py
-      - name: "2  the short tests"
+      - name: Run short tests
         run: python3 test.py short
-      - name: "3  the three release compilers"
+      - name: Build release compilers
         run: python3 build-scripts/build.py release-compilers
-      - name: "4  the Linux GUI library, and the bridge for the Windows one"
+      - name: Run test suite with every function optimized
+        # the suite's -O program run as it is (test 8, that way only), then on the debug VM with every function in the
+        # optimizing compiler's code (test 26): a fault in that code shows every time here, and only now and then above
+        env:
+          WAYS: O
+        run: python3 test.py only 8 26
+      - name: Build Linux GUI library       # (and the bridge the Windows one is built from)
         run: python3 build-scripts/build.py gui
-      - name: "5  sdb, the debugger"
+      - name: Build debugger (sdb)
         run: python3 build-scripts/build.py sdb
-      - name: "5b  the debug VM (sharp --debug)"
+      - name: Build debug VM
         continue-on-error: true         # (a platform whose debug VM did not build is packed without one, said loudly)
         run: python3 build-scripts/build.py vm-debug
-      - name: "6  the ARM VMs, debug VMs and sdb (cross compiled), linux-x86"
+      - name: Cross-compile ARM and x86 binaries
         continue-on-error: true         # (a platform that did not build is missing at the pack step, which then refuses)
         run: python3 build-scripts/build.py arm-vms
-      - name: the Linux half as one archive (a tar keeps the programs executable; an artifact alone does not)
+      - name: Archive Linux build output    # (a tar keeps the programs executable; an artifact alone does not)
         # the whole build folders, OBJECT FILES included: pack-release links every Linux program again from its objects
         # (steps/package.py, _link_for_any_linux: the C++ library inside it, stripped), it does not copy the programs
         run: |
           cd "$HOME"
           mkdir -p sharp_work/sharp_debug_dev      # (there even when the debug VM did not build: tar names it)
-          tar czf "$GITHUB_WORKSPACE/linux-half.tgz" sharp_work/sharp_dev sharp_work/sharp_debug_dev sharp_work/sdb_dev \
+          tar czf "$GITHUB_WORKSPACE/linux-binaries.tgz" sharp_work/sharp_dev sharp_work/sharp_debug_dev sharp_work/sdb_dev \
             sharp_work/out/release_build sharp_work/out/gui_lib sharp_work/out/platforms sharp_work/stdlib
-          ls -la "$GITHUB_WORKSPACE/linux-half.tgz"
-      - uses: actions/upload-artifact@v4
+          ls -la "$GITHUB_WORKSPACE/linux-binaries.tgz"
+      - name: Upload Linux binaries
+        uses: actions/upload-artifact@v4
         with:
-          name: linux-half
-          path: linux-half.tgz
+          name: linux-binaries
+          path: linux-binaries.tgz
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - name: Upload GUI bridge
+        uses: actions/upload-artifact@v4
         with:
           name: gui-bridge
           path: build/gui/glue/
           retention-days: 3
-      - name: keep the logs when something failed
+      - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -152,7 +161,7 @@ jobs:
           retention-days: 7
 
   windows:
-    name: the Windows half
+    name: Build Windows binaries
     needs: linux
     runs-on: windows-latest
     timeout-minutes: 60
@@ -161,52 +170,53 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
-      - name: MinGW g++ (MSYS2)
+      - name: Install MinGW g++ (MSYS2)
         id: msys2
         uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64          # the UCRT C library (Windows 10+): its math is 5-9x faster than msvcrt's (build-scripts/steps/mingw.py)
           update: false
           install: mingw-w64-ucrt-x86_64-gcc
-      - name: Java 17 for Gradle (the CLion plugin)
+      - name: Install Java 17               # (Gradle builds the CLion plugin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: the bridge the Linux half wrote
+      - name: Download GUI bridge           # (written by the Linux build)
         uses: actions/download-artifact@v4
         with:
           name: gui-bridge
           path: build/gui/glue
-      - name: SDL2's MinGW development files
+      - name: Download SDL2 development files
         run: |
           New-Item -ItemType Directory -Force build/deps | Out-Null
           $zip = "SDL2-devel-$env:SDL2_VERSION-mingw.zip"
           Invoke-WebRequest -Uri "https://github.com/libsdl-org/SDL/releases/download/release-$env:SDL2_VERSION/$zip" -OutFile "build/deps/$zip"
           Expand-Archive -Path "build/deps/$zip" -DestinationPath build/deps -Force
           if (-not (Test-Path "build/deps/SDL2-$env:SDL2_VERSION/x86_64-w64-mingw32/lib/libSDL2.a")) { throw "SDL2 did not unpack as expected" }
-      - name: "7  the Windows VM, and the starter"
+      - name: Build Windows VM and starter
         env:
           MINGW: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
         run: python build-scripts\build.py vm
-      - name: "7b  the Windows debug VM (sharp --debug)"
+      - name: Build Windows debug VM
         continue-on-error: true
         env:
           MINGW: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
         run: python build-scripts\build.py vm-debug
-      - name: "8  the Windows GUI library"
+      - name: Build Windows GUI library
         env:
           MINGW: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
         run: python build-scripts\build.py gui
-      - name: "9  sdb, the debugger"
+      - name: Build debugger (sdb)
         env:
           MINGW: ${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin
         run: python build-scripts\build.py sdb
-      - name: "10  the CLion plugin"
+      - name: Build CLion plugin
         run: python build-scripts\build.py plugin
-      - uses: actions/upload-artifact@v4
+      - name: Upload Windows binaries
+        uses: actions/upload-artifact@v4
         with:
-          name: windows-half
+          name: windows-binaries
           path: |
             cmake-build-windows-vm/sharp.exe
             cmake-build-windows-vm/starter.exe
@@ -215,7 +225,7 @@ jobs:
             build/gui/sharpgui.dll
             tools/clion-plugin/build/distributions/*.zip
           retention-days: 3
-      - name: keep the logs when something failed
+      - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -228,7 +238,7 @@ jobs:
           retention-days: 7
 
   pack:
-    name: the archives, one per platform
+    name: Package release archives
     needs: [ check, linux, windows ]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -238,32 +248,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      - name: what packing needs - it links the Linux programs again, each platform with its own g++ (and runs the ARM ones under qemu)
+      - name: Install packaging dependencies
+        # (packing links the Linux programs again, each platform with its own g++, and runs the ARM ones under qemu)
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ binutils python3 qemu-user \
             g++-aarch64-linux-gnu g++-arm-linux-gnueabihf \
             gcc-13-multilib g++-13-multilib libc6-dev-i386 lib32gcc-13-dev lib32stdc++-13-dev
-      - uses: actions/download-artifact@v4
+      - name: Download Linux binaries
+        uses: actions/download-artifact@v4
         with:
-          name: linux-half
-      - name: the Linux half back in its place (~/sharp_work)
-        run: tar xzf linux-half.tgz -C "$HOME" && rm linux-half.tgz && ls "$HOME/sharp_work/out"
-      - uses: actions/download-artifact@v4
+          name: linux-binaries
+      - name: Unpack Linux binaries         # (back in their place, ~/sharp_work)
+        run: tar xzf linux-binaries.tgz -C "$HOME" && rm linux-binaries.tgz && ls "$HOME/sharp_work/out"
+      - name: Download Windows binaries
+        uses: actions/download-artifact@v4
         with:
-          name: windows-half
+          name: windows-binaries
           path: .
-      - name: "11  the archives"
+      - name: Build release archives
         run: python3 build-scripts/build.py pack-release
-      - name: all four required platforms have an archive
+      - name: Verify every required platform has an archive
         run: |
           ls -la "releases/$VERSION"
           for p in windows-x64 linux-x64 linux-arm64 linux-arm32; do
             ls "releases/$VERSION"/sharp-$VERSION-$p.* > /dev/null 2>&1 || { echo "::error::no archive for $p"; MISSING=1; }
           done
           [ -z "$MISSING" ]
-      - uses: actions/upload-artifact@v4
+      - name: Upload release archives
+        uses: actions/upload-artifact@v4
         with:
           name: archives
           path: releases/${{ needs.check.outputs.version }}/
@@ -271,7 +285,7 @@ jobs:
 
   # ---- the proof: each archive unpacked and its hello run, on a machine of its platform, through its own installer
   smoke-linux:
-    name: ${{ matrix.platform }} runs hello
+    name: Smoke test ${{ matrix.platform }}
     needs: [ check, pack ]
     strategy:
       fail-fast: false
@@ -287,7 +301,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: archives
-      - name: unpack, install into a folder, compile and run hello (the installer does the last two and fails when they do)
+      - name: Install archive and run hello     # (the installer compiles and runs it, and fails when that does)
         run: |
           uname -m
           tar xzf "sharp-$VERSION-${{ matrix.platform }}.tar.gz"
@@ -299,14 +313,14 @@ jobs:
           grep -q "Hello from Sharp" said.txt
 
   smoke-linux-arm32:
-    name: linux-arm32 runs hello (under qemu-arm)
+    name: Smoke test linux-arm32 (qemu)
     needs: [ check, pack ]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - name: qemu-arm and the 32-bit ARM C library it needs
+      - name: Install qemu-arm and the ARM C library
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
@@ -314,7 +328,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: archives
-      - name: "unpack, compile and run hello with the archive's own programs (no runner has this CPU - qemu-arm stands in)"
+      - name: Unpack archive and run hello      # (with the archive's own programs; no runner has this CPU - qemu-arm stands in)
         run: |
           tar xzf "sharp-$VERSION-linux-arm32.tar.gz"
           cd "sharp-$VERSION-linux-arm32"
@@ -329,7 +343,7 @@ jobs:
           if [ -f linux/sharp-vm-debug ]; then $Q linux/sharp-vm-debug -V | grep -q "(debug)"; fi
 
   smoke-linux-x86:
-    name: linux-x86 runs hello (32-bit, natively)
+    name: Smoke test linux-x86
     needs: [ check, pack ]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -337,7 +351,7 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - name: the 32-bit C library
+      - name: Install 32-bit C library
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
@@ -345,7 +359,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: archives
-      - name: unpack, install into a folder, compile and run hello
+      - name: Install archive and run hello
         run: |
           ls sharp-$VERSION-linux-x86.tar.gz || { echo "no linux-x86 archive in this release: nothing to run"; exit 0; }
           tar xzf "sharp-$VERSION-linux-x86.tar.gz"
@@ -353,7 +367,7 @@ jobs:
           sh linux/unix-install.sh --root "$PWD/installed"
 
   smoke-windows:
-    name: windows-x64 runs hello
+    name: Smoke test windows-x64
     needs: [ check, pack ]
     runs-on: windows-latest
     timeout-minutes: 15
@@ -363,7 +377,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: archives
-      - name: unpack, install into a folder, compile and run hello (the installer does the last two and fails when they do)
+      - name: Install archive and run hello     # (the installer compiles and runs it, and fails when that does)
         shell: cmd
         run: |
           tar -xf sharp-%VERSION%-windows-x64.zip || exit /b 1
@@ -377,7 +391,7 @@ jobs:
           findstr /c:"Hello from Sharp" said.txt || exit /b 1
 
   draft:
-    name: the draft release
+    name: Create draft release
     needs: [ check, pack, smoke-linux, smoke-linux-arm32, smoke-windows ]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -390,9 +404,9 @@ jobs:
         with:
           name: archives
           path: releases/${{ needs.check.outputs.version }}
-      - name: the release notes, from the change list (with the sizes and SHA-256 of the archives)
+      - name: Generate release notes        # (from the change list, with the sizes and SHA-256 of the archives)
         run: python3 build-scripts/release.py notes "$VERSION" | tee notes.md
-      - name: the DRAFT release (an older draft of the same tag is replaced)
+      - name: Create draft release          # (an older draft of the same tag is replaced)
         run: |
           if gh release view "v$VERSION" > /dev/null 2>&1; then gh release delete "v$VERSION" --yes; fi
           gh release create "v$VERSION" --draft --verify-tag --title "Sharp $VERSION" --notes-file notes.md "releases/$VERSION"/sharp-$VERSION-*
