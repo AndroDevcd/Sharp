@@ -303,7 +303,7 @@ void code_writer::write_decimal_math(value_id id) {
     if(o.detail == SQUARE_ROOT || o.detail == ABSOLUTE_VALUE) {
         const int result = decimal_result(id, D0);
         const int from = decimal_in(o.inputs[0], D0);
-        a.word(as::ALWAYS, (o.detail == SQUARE_ROOT ? 0x0EB10BC0u : 0x0EB00BC0u) | ((uint32_t) result << 12) | (uint32_t) from);
+        if(o.detail == SQUARE_ROOT) a.decimal_square_root(result, from); else a.decimal_absolute(result, from);
         keep_decimal_result(id, result);
         return;
     }

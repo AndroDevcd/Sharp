@@ -26,7 +26,7 @@ void Arm32Assembler::data_shifted_by_register(int condition, int operation, int 
     // (operation: O_MOV, or O_ORR with `to` as the left side)
     int left = operation == O_MOV ? 0 : to;
     word(condition, ((uint32_t) operation << 21) | ((uint32_t) left << 16) | ((uint32_t) to << 12)
-                    | ((uint32_t) by << 8) | ((uint32_t) shift_kind << 5) | 0x10u | (uint32_t) right);
+                    | ((uint32_t) by << 8) | ((uint32_t) shift_kind << 5) | SHIFTED_BY_A_REGISTER | (uint32_t) right);
 }
 
 bool Arm32Assembler::as_constant(uint32_t value, uint32_t &encoded) {
@@ -38,7 +38,7 @@ bool Arm32Assembler::as_constant(uint32_t value, uint32_t &encoded) {
 }
 
 void Arm32Assembler::data_constant(int condition, int operation, bool flags, int to, int left, uint32_t encoded) {
-    word(condition, 0x02000000u | ((uint32_t) operation << 21) | ((uint32_t) flags << 20) | ((uint32_t) left << 16)
+    word(condition, OPERAND_IS_A_CONSTANT |((uint32_t) operation << 21) | ((uint32_t) flags << 20) | ((uint32_t) left << 16)
                     | ((uint32_t) to << 12) | encoded);
 }
 
@@ -79,70 +79,86 @@ void Arm32Assembler::add_constant(int to, int from, int32_t amount) {
 
 void Arm32Assembler::memory(bool load, bool byte, int reg, int base, int32_t offset) {
     uint32_t up = offset >= 0 ? 1u : 0u, size = (uint32_t) (offset >= 0 ? offset : -offset);
-    word(ALWAYS, 0x05000000u | (up << 23) | ((uint32_t) byte << 22) | ((uint32_t) load << 20)
+    word(ALWAYS, LOAD_OR_STORE_A_WORD |(up << 23) | ((uint32_t) byte << 22) | ((uint32_t) load << 20)
                  | ((uint32_t) base << 16) | ((uint32_t) reg << 12) | size);
 }
 
 void Arm32Assembler::memory_half(bool load, int kind, int reg, int base, int32_t offset) {
     uint32_t up = offset >= 0 ? 1u : 0u, size = (uint32_t) (offset >= 0 ? offset : -offset);
-    word(ALWAYS, 0x01400090u | (up << 23) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12)
+    word(ALWAYS, LOAD_OR_STORE_A_HALF |(up << 23) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12)
                  | ((uint32_t) kind << 5) | ((size >> 4) << 8) | (size & 15));
 }
 
 void Arm32Assembler::memory_decimal(bool load, int reg, int base, int32_t offset) {
     uint32_t up = offset >= 0 ? 1u : 0u, size = (uint32_t) (offset >= 0 ? offset : -offset);
-    word(ALWAYS, 0x0D000B00u | (up << 23) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12) | (size >> 2));
+    word(ALWAYS, LOAD_OR_STORE_A_DECIMAL |(up << 23) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12) | (size >> 2));
 }
 
 void Arm32Assembler::branch_to(int condition, int which, bool link) {
     jump_to_fill fill; fill.at = words.size(); fill.label = which;
     jumps.push_back(fill);
-    word(condition, link ? 0x0B000000u : 0x0A000000u);
+    word(condition, link ? CALL : JUMP);
 }
 
 void Arm32Assembler::memory_indexed(bool load, bool byte, int reg, int base, int index, int shift) {
-    word(ALWAYS, 0x07800000u | ((uint32_t) byte << 22) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12)
+    word(ALWAYS, LOAD_OR_STORE_A_WORD_INDEXED |((uint32_t) byte << 22) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12)
                  | ((uint32_t) shift << 7) | (uint32_t) index);
 }
 
 void Arm32Assembler::memory_half_indexed(bool load, int kind, int reg, int base, int index) {
-    word(ALWAYS, 0x01800090u | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12)
+    word(ALWAYS, LOAD_OR_STORE_A_HALF_INDEXED |((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12)
                  | ((uint32_t) kind << 5) | (uint32_t) index);
 }
 
 void Arm32Assembler::multiply(int to, int left, int right) {
-    word(ALWAYS, 0x00000090u | ((uint32_t) to << 16) | ((uint32_t) right << 8) | (uint32_t) left);
+    word(ALWAYS, MULTIPLY |((uint32_t) to << 16) | ((uint32_t) right << 8) | (uint32_t) left);
 }
 
 void Arm32Assembler::multiply_add(int to, int left, int right, int add) {
-    word(ALWAYS, 0x00200090u | ((uint32_t) to << 16) | ((uint32_t) add << 12) | ((uint32_t) right << 8) | (uint32_t) left);
+    word(ALWAYS, MULTIPLY_AND_ADD |((uint32_t) to << 16) | ((uint32_t) add << 12) | ((uint32_t) right << 8) | (uint32_t) left);
 }
 
 void Arm32Assembler::multiply_long(int to_low, int to_high, int left, int right) {
-    word(ALWAYS, 0x00800090u | ((uint32_t) to_high << 16) | ((uint32_t) to_low << 12) | ((uint32_t) right << 8) | (uint32_t) left);
+    word(ALWAYS, MULTIPLY_TO_64_BITS |((uint32_t) to_high << 16) | ((uint32_t) to_low << 12) | ((uint32_t) right << 8) | (uint32_t) left);
 }
 
 void Arm32Assembler::decimal_move(int to, int from) {
-    if(to != from) word(ALWAYS, 0x0EB00B40u | ((uint32_t) to << 12) | (uint32_t) from);
+    if(to != from) word(ALWAYS, DECIMAL_MOVE |((uint32_t) to << 12) | (uint32_t) from);
 }
 
 void Arm32Assembler::decimal_from_halves(int to, int low, int high) {
-    word(ALWAYS, 0x0C400B10u | ((uint32_t) high << 16) | ((uint32_t) low << 12) | (uint32_t) to);
+    word(ALWAYS, DECIMAL_FROM_TWO_REGISTERS |((uint32_t) high << 16) | ((uint32_t) low << 12) | (uint32_t) to);
 }
 
 void Arm32Assembler::decimal_to_halves(int low, int high, int from) {
-    word(ALWAYS, 0x0C500B10u | ((uint32_t) high << 16) | ((uint32_t) low << 12) | (uint32_t) from);
+    word(ALWAYS, DECIMAL_TO_TWO_REGISTERS |((uint32_t) high << 16) | ((uint32_t) low << 12) | (uint32_t) from);
 }
 
 void Arm32Assembler::decimal_compare(int left, int right) {
-    word(ALWAYS, 0x0EB40B40u | ((uint32_t) left << 12) | (uint32_t) right);         // vcmp
-    word(ALWAYS, 0x0EF1FA10u);                                                      // its flags to the processor's
+    word(ALWAYS, DECIMAL_COMPARE | ((uint32_t) left << 12) | (uint32_t) right);
+    word(ALWAYS, DECIMAL_FLAGS_TO_PROCESSOR);
 }
 
-void Arm32Assembler::push(uint32_t registers) { word(ALWAYS, 0x092D0000u | registers); }
-void Arm32Assembler::pop(uint32_t registers) { word(ALWAYS, 0x08BD0000u | registers); }
-void Arm32Assembler::call_register(int target) { word(ALWAYS, 0x012FFF30u | (uint32_t) target); }
-void Arm32Assembler::jump_register(int target) { word(ALWAYS, 0x012FFF10u | (uint32_t) target); }
+void Arm32Assembler::decimal_arithmetic(decimal_operation_kind kind, int to, int left, int right) {
+    const uint32_t which = kind == DECIMAL_PLUS ? DECIMAL_ADD : kind == DECIMAL_MINUS ? DECIMAL_SUBTRACT
+                         : kind == DECIMAL_TIMES ? DECIMAL_MULTIPLY : DECIMAL_DIVIDE;
+    word(ALWAYS, which | ((uint32_t) left << 16) | ((uint32_t) to << 12) | (uint32_t) right);
+}
+
+void Arm32Assembler::decimal_negate(int to, int from) { word(ALWAYS, DECIMAL_NEGATE | ((uint32_t) to << 12) | (uint32_t) from); }
+void Arm32Assembler::decimal_absolute(int to, int from) { word(ALWAYS, DECIMAL_ABSOLUTE | ((uint32_t) to << 12) | (uint32_t) from); }
+void Arm32Assembler::decimal_square_root(int to, int from) { word(ALWAYS, DECIMAL_SQUARE_ROOT | ((uint32_t) to << 12) | (uint32_t) from); }
+
+void Arm32Assembler::push(uint32_t registers) { word(ALWAYS, PUSH | registers); }
+void Arm32Assembler::pop(uint32_t registers) { word(ALWAYS, POP | registers); }
+/** (the instruction names the first register and how many words follow: two for each decimal) */
+void Arm32Assembler::push_decimals(int first, int count) { word(ALWAYS, PUSH_DECIMALS | ((uint32_t) first << 12) | (uint32_t) (2 * count)); }
+void Arm32Assembler::pop_decimals(int first, int count) { word(ALWAYS, POP_DECIMALS | ((uint32_t) first << 12) | (uint32_t) (2 * count)); }
+void Arm32Assembler::call_register(int target) { word(ALWAYS, CALL_A_REGISTER | (uint32_t) target); }
+void Arm32Assembler::jump_register(int target) { word(ALWAYS, JUMP_TO_A_REGISTER | (uint32_t) target); }
+
+/** (a load of a word at table + (index << 2), with the program counter as the register it goes into) */
+void Arm32Assembler::jump_through_table_at(int table, int index) { memory_indexed(true, false, PROGRAM, table, index, 2); }
 
 int Arm32Assembler::new_label() {
     places.push_back(-1);

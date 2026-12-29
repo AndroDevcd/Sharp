@@ -131,7 +131,7 @@ void Arm32Machine::v_constant(VReg to, int64_t value) {
 void Arm32Machine::v_load(VReg to, PReg base, int32_t offset) {
     int home = decimal_home(base, offset);
     if(home >= 0) {
-        word(ALWAYS, 0x0C500B10u | ((uint32_t) hi(to) << 16) | ((uint32_t) lo(to) << 12) | (uint32_t) home);       // vmov low, high, home
+        decimal_to_halves(lo(to), hi(to), home);
         return;
     }
     int reg = base_for(base, offset, 4091, false, lo(to));
@@ -146,7 +146,7 @@ void Arm32Machine::v_load(VReg to, PReg base, int32_t offset) {
 void Arm32Machine::v_store(VReg from, PReg base, int32_t offset) {
     int home = decimal_home(base, offset);
     if(home >= 0) {
-        word(ALWAYS, 0x0C400B10u | ((uint32_t) hi(from) << 16) | ((uint32_t) lo(from) << 12) | (uint32_t) home);     // vmov home, low, high
+        decimal_from_halves(home, lo(from), hi(from));
         home_written(home);
         if(owning) return;
     }
@@ -180,9 +180,9 @@ void Arm32Machine::v_operation(VOp op, VReg to, VReg left, VReg right) {
             break;
         case V_MUL:
             // T1:T0 = left.low * right.low (all 64 bits);  T1 += left.low * right.high + left.high * right.low
-            word(ALWAYS, 0x00800090u | ((uint32_t) T1 << 16) | ((uint32_t) T0 << 12) | ((uint32_t) rl << 8) | (uint32_t) ll);    // umull
-            word(ALWAYS, 0x00200090u | ((uint32_t) T1 << 16) | ((uint32_t) T1 << 12) | ((uint32_t) rh << 8) | (uint32_t) ll);    // mla
-            word(ALWAYS, 0x00200090u | ((uint32_t) T1 << 16) | ((uint32_t) T1 << 12) | ((uint32_t) rl << 8) | (uint32_t) lh);    // mla
+            multiply_long(T0, T1, ll, rl);
+            multiply_add(T1, ll, rh, T1);
+            multiply_add(T1, lh, rl, T1);
             move(tl, T0);
             move(th, T1);
             break;
@@ -315,7 +315,7 @@ void Arm32Machine::d_constant(DReg to, double value) {
     memcpy(&bits, &value, 8);
     constant(T0, (uint32_t) (bits & 0xFFFFFFFFu));
     constant(T1, (uint32_t) (bits >> 32));
-    word(ALWAYS, 0x0C400B10u | ((uint32_t) T1 << 16) | ((uint32_t) T0 << 12) | (uint32_t) d(to));      // vmov d, T0, T1
+    decimal_from_halves(d(to), T0, T1);
 }
 
 void Arm32Machine::d_load(DReg to, PReg base, int32_t offset) {
@@ -337,16 +337,14 @@ void Arm32Machine::d_store(DReg from, PReg base, int32_t offset) {
 }
 
 void Arm32Machine::decimal_operation(DOp op, int to, int left, int right) {
-    uint32_t bits = op == D_ADD ? 0x0E300B00u : op == D_SUB ? 0x0E300B40u : op == D_MUL ? 0x0E200B00u : 0x0E800B00u;
-    word(ALWAYS, bits | ((uint32_t) left << 16) | ((uint32_t) to << 12) | (uint32_t) right);
+    decimal_arithmetic(op == D_ADD ? DECIMAL_PLUS : op == D_SUB ? DECIMAL_MINUS : op == D_MUL ? DECIMAL_TIMES : DECIMAL_BY, to, left, right);
 }
 
 void Arm32Machine::d_operation(DOp op, DReg to, DReg left, DReg right) { decimal_operation(op, d(to), d(left), d(right)); }
 
 /** (the conditions are those of arm64: with "not a number" every comparison is false but !=) */
 void Arm32Machine::d_compare(VReg to, DReg left, DReg right, Cond how) {
-    word(ALWAYS, 0x0EB40B40u | ((uint32_t) d(left) << 12) | (uint32_t) d(right));      // vcmp
-    word(ALWAYS, 0x0EF1FA10u);                                                         // its flags to the processor's
+    decimal_compare(d(left), d(right));
     one_or_zero(how == LT ? C_MI : how == GT ? C_GT : how == LE ? C_LS : how == GE ? C_GE : how == EQ ? C_EQ : C_NE, to);
 }
 
@@ -354,8 +352,7 @@ void Arm32Machine::d_compare(VReg to, DReg left, DReg right, Cond how) {
 void Arm32Machine::d_jump_if(DReg left, DReg right, Cond how, bool holds, int which) { decimal_jump_if(d(left), d(right), how, holds, which); }
 
 void Arm32Machine::decimal_jump_if(int left, int right, Cond how, bool holds, int which) {
-    word(ALWAYS, 0x0EB40B40u | ((uint32_t) left << 12) | (uint32_t) right);            // vcmp
-    word(ALWAYS, 0x0EF1FA10u);                                                         // its flags to the processor's
+    decimal_compare(left, right);
     int condition;
     switch(how) {
         case LT: condition = holds ? C_MI : C_PL; break;
@@ -372,22 +369,22 @@ void Arm32Machine::decimal_jump_if(int left, int right, Cond how, bool holds, in
 static double whole_to_decimal(int64_t value) { return (double) value; }
 
 void Arm32Machine::d_absolute(DReg to, DReg from) {
-    word(ALWAYS, 0x0EB00BC0u | ((uint32_t) d(to) << 12) | (uint32_t) d(from));         // vabs
+    decimal_absolute(d(to), d(from));
 }
 
 /** (rounding to a whole number came with ARMv8; this encoder writes for ARMv6 with VFP) */
 bool Arm32Machine::d_round(DReg to, DReg from, bool up) { return false; }
 
 void Arm32Machine::d_square_root(DReg to, DReg from) {
-    word(ALWAYS, 0x0EB10BC0u | ((uint32_t) d(to) << 12) | (uint32_t) d(from));         // vsqrt
+    decimal_square_root(d(to), d(from));
 }
 
 void Arm32Machine::d_from_whole(DReg to, VReg from) {
     move(R0, lo(from));
     move(R1, hi(from));
     constant(R12, (uint32_t) (uintptr_t) reinterpret_cast<void*>(whole_to_decimal));
-    word(ALWAYS, 0x012FFF30u | (uint32_t) R12);                                         // blx r12
-    word(ALWAYS, 0x0EB00B40u | ((uint32_t) d(to) << 12) | 0u);                          // vmov d(to), d0
+    call_register(R12);
+    decimal_move(d(to), 0);                 // (C++ gives a decimal back in d0)
 }
 
 // ---------------------------------------------------------------------------------
@@ -529,7 +526,7 @@ void Arm32Machine::p_store_8(PReg from, PReg base, int32_t offset) {
 
 void Arm32Machine::p_multiply(PReg r, uint32_t by) {
     constant(T1, by);
-    word(ALWAYS, 0x00000090u | ((uint32_t) p(r) << 16) | ((uint32_t) p(r) << 8) | (uint32_t) T1);    // mul r, r1, r
+    multiply(p(r), T1, p(r));
 }
 
 void Arm32Machine::p_and(PReg r, uint32_t mask) {
@@ -698,14 +695,14 @@ void Arm32Machine::call(void *function, const std::vector<Arg> &arguments) {
                 memory(false, false, T0, STACK, where[i] + 4);
                 break;
             case Arg::DECIMAL:
-                word(ALWAYS, 0x0EB00B40u | ((uint32_t) next_decimal++ << 12) | (uint32_t) d(arg.d));     // vmov dN, d
+                decimal_move(next_decimal++, d(arg.d));
                 break;
         }
     }
-    word(ALWAYS, 0x08BD000Fu);                                  // pop r0-r3
+    pop(from_to(R0, R3));
     lowered = stack_bytes;
     constant(R12, (uint32_t) (uintptr_t) function);
-    word(ALWAYS, 0x012FFF30u | (uint32_t) R12);                 // blx r12   (C++ may be "Thumb" code: blx switches)
+    call_register(R12);                 // (C++ may be "Thumb" code: this call switches)
     if(stack_bytes != 0) add_constant(STACK, STACK, stack_bytes);
     lowered = 0;
 }
@@ -716,7 +713,7 @@ void Arm32Machine::result_to_value(VReg to) {
 }
 
 void Arm32Machine::result_to_pointer(PReg to) { move(p(to), R0); }
-void Arm32Machine::result_to_decimal(DReg to) { word(ALWAYS, 0x0EB00B40u | ((uint32_t) d(to) << 12) | 0u); }    // vmov d, d0
+void Arm32Machine::result_to_decimal(DReg to) { decimal_move(d(to), 0); }      // (C++ gives a decimal back in d0)
 
 // ---------------------------------------------------------------------------------
 // The shape of a compiled function
@@ -724,8 +721,8 @@ void Arm32Machine::result_to_decimal(DReg to) { word(ALWAYS, 0x0EB00B40u | ((uin
 
 void Arm32Machine::door_enter() {
     in_body = false;
-    word(ALWAYS, 0x092D4FF0u);                  // push r4-r11, lr
-    word(ALWAYS, 0x0D2D8B10u);                  // push d8-d15 (the homes of the local decimals)
+    push(from_to(R4, R11) | one(LR));
+    push_decimals(8, 8);                        // d8-d15 (the homes of the local decimals)
     add_constant(STACK, STACK, -12);
     memory(false, false, R0, STACK, 0);         // thread
     move(4, R2);                                // registers
@@ -733,8 +730,8 @@ void Arm32Machine::door_enter() {
 
 void Arm32Machine::door_leave() {
     add_constant(STACK, STACK, 12);
-    word(ALWAYS, 0x0CBD8B10u);                  // pop d8-d15
-    word(ALWAYS, 0x08BD8FF0u);                  // pop r4-r11, and the return address into the program counter
+    pop_decimals(8, 8);
+    pop(from_to(R4, R11) | one(PROGRAM));       // ... and the return address into the program counter
 }
 
 // THE BODY'S FRAME: 32 bytes (a multiple of 8, as C++ wants the stack when it is called)
@@ -751,7 +748,7 @@ static const uint32_t RECORDED = ARM32_RECORDED;
 
 void Arm32Machine::body_enter() {
     in_body = true;                             // (everything written from here on is the body)
-    word(ALWAYS, 0x092D4000u);                  // push lr
+    push(one(LR));
     add_constant(STACK, STACK, -(BODY_FRAME - 4));
     memory(false, false, R0, STACK, 12);        // the thread, from whoever called
     // the index of this call, as a direct call hands it over in r1 (hand_over_call_index; a body C++ entered writes
@@ -761,7 +758,7 @@ void Arm32Machine::body_enter() {
 
 void Arm32Machine::body_return() {
     add_constant(STACK, STACK, BODY_FRAME - 4);
-    word(ALWAYS, 0x08BD8000u);                  // pop the return address into the program counter
+    pop(one(PROGRAM));                          // the return address into the program counter
 }
 
 void Arm32Machine::call_label(int which) {
@@ -777,7 +774,7 @@ void Arm32Machine::frame_load(PReg to, int slot) { memory(true, false, p(to), ST
 void Arm32Machine::call_compiled(PReg target) {
     hand_over_call_index();
     memory(true, false, R0, STACK, thread_offset());
-    word(ALWAYS, 0x012FFF30u | (uint32_t) p(target));           // blx target
+    call_register(p(target));
     note_call_site();
 }
 
@@ -1042,23 +1039,23 @@ void Arm32Machine::callers_wanted() {
     memory(true, false, T0, STACK, FRAME_CALL_INDEX);
     data_constant(ALWAYS, O_TST, true, 0, T0, top);
     branch_to(C_NE, recorded);
-    word(ALWAYS, 0x092D5E0Eu);                  // push r1-r3, r9-r12, lr (the scratch registers; r1: to keep the stack at a multiple of 8)
-    word(ALWAYS, 0x0D2D4B04u);                  // push d4, d5
+    push(from_to(R1, R3) | from_to(R9, R12) | one(LR));    // (the scratch registers; r1: to keep the stack at a multiple of 8)
+    push_decimals(4, 2);                        // d4, d5
     move(R0, p(TASK));
     add_constant(R1, STACK, 32 + 16);           // this body's frame: above what was just pushed
     constant(R2, (uint32_t) state.function);
     move(R3, p(FP));
     constant(R12, (uint32_t) (uintptr_t) reinterpret_cast<void*>(fill_frames_from_body));
-    word(ALWAYS, 0x012FFF30u | (uint32_t) R12);                 // blx r12
-    word(ALWAYS, 0x0CBD4B04u);                  // pop d4, d5
-    word(ALWAYS, 0x08BD5E0Eu);                  // pop r1-r3, r9-r12, lr
+    call_register(R12);
+    pop_decimals(4, 2);
+    pop(from_to(R1, R3) | from_to(R9, R12) | one(LR));
     bind_quietly(recorded);
 }
 void Arm32Machine::return_code(int code) { constant(R0, (uint32_t) code); }
 
 void Arm32Machine::jump_through_table(PReg table, PReg index) {
     // the program counter = table[index]
-    word(ALWAYS, 0x07900000u | ((uint32_t) p(table) << 16) | ((uint32_t) PROGRAM << 12) | (2u << 7) | (uint32_t) p(index));
+    jump_through_table_at(p(table), p(index));
 }
 
 } // namespace armjit

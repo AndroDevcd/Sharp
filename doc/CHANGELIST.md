@@ -84,6 +84,10 @@ not know the language: what can be done now, or what behaves differently.
               decimals. With so few registers they are handed out differently there: the values that live for
               an operation or two take turns in the first registers, and a value that goes round a loop keeps
               one place all the way round.
+            - THE 32-BIT ARM INSTRUCTIONS HAVE NAMES. No library writes them (the one behind the other two
+              processors does not know this one), so both compilers share one assembler, and in it every kind
+              of instruction is a named pattern with a line saying what it is; nowhere else is an instruction
+              written as a number.
             - A VALUE THAT GETS A REGISTER BRINGS THE VALUES IT FLOWS INTO ALONG, and two such values that both
               live in memory share one place there: the move between them disappears either way.
           Not built into it yet: interrupts, `throw`, calls of function values, locks; a loop that is already

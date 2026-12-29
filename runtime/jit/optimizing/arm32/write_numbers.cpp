@@ -322,9 +322,8 @@ void code_writer::write_is_zero(value_id id) {
 
 /** to = left + right on decimals (- * / the same way: kind is the operation of the form) */
 void code_writer::decimal_operation(operation_kind kind, int to, int left, int right) {
-    const uint32_t bits = kind == DECIMAL_ADD ? 0x0E300B00u : kind == DECIMAL_SUBTRACT ? 0x0E300B40u
-                        : kind == DECIMAL_MULTIPLY ? 0x0E200B00u : 0x0E800B00u;
-    a.word(as::ALWAYS, bits | ((uint32_t) left << 16) | ((uint32_t) to << 12) | (uint32_t) right);
+    a.decimal_arithmetic(kind == DECIMAL_ADD ? as::DECIMAL_PLUS : kind == DECIMAL_SUBTRACT ? as::DECIMAL_MINUS
+                         : kind == DECIMAL_MULTIPLY ? as::DECIMAL_TIMES : as::DECIMAL_BY, to, left, right);
 }
 
 /**
@@ -345,7 +344,7 @@ void code_writer::write_decimal_arithmetic(value_id id) {
 void code_writer::write_decimal_negate(value_id id) {
     const int result = decimal_result(id, D0);
     const int from = decimal_in(form.of(id).inputs[0], D0);
-    a.word(as::ALWAYS, 0x0EB10B40u | ((uint32_t) result << 12) | (uint32_t) from);         // vneg
+    a.decimal_negate(result, from);
     keep_decimal_result(id, result);
 }
 

@@ -79,10 +79,70 @@ public:
     void decimal_from_halves(int to, int low, int high);                        // the 64 bits of a decimal from two registers
     void decimal_to_halves(int low, int high, int from);
     void decimal_compare(int left, int right);                                  // ... and its flags to the processor's
-    void push(uint32_t registers);                                              // bit n: register n
-    void pop(uint32_t registers);
+    /** what decimal_arithmetic does */
+    enum decimal_operation_kind { DECIMAL_PLUS, DECIMAL_MINUS, DECIMAL_TIMES, DECIMAL_BY };
+    void decimal_arithmetic(decimal_operation_kind kind, int to, int left, int right);     // to = left <kind> right
+    void decimal_negate(int to, int from);                                      // to = -from
+    void decimal_absolute(int to, int from);                                    // to = from without its sign
+    void decimal_square_root(int to, int from);
+    /** the bit of register `r` in what push and pop take: several are or-ed together */
+    static uint32_t one(int r) { return 1u << r; }
+    /** registers first .. last, as push and pop take them */
+    static uint32_t from_to(int first, int last) { uint32_t all = 0; for(int r = first; r <= last; r++) all |= one(r); return all; }
+    void push(uint32_t registers);
+    void pop(uint32_t registers);                                               // (popping PROGRAM is a return)
+    void push_decimals(int first, int count);                                   // d<first> .. d<first + count - 1>
+    void pop_decimals(int first, int count);
     void call_register(int target);                                             // blx: the target may be "Thumb" code
     void jump_register(int target);
+    /** the program counter = table[index]: a jump to the address in a table of 4-byte addresses */
+    void jump_through_table_at(int table, int index);
+
+private:
+    // ---- WHAT AN INSTRUCTION IS MADE OF. Every instruction is one 32-bit word: its top four bits say when it runs
+    //      (the condition), the rest says which kind of instruction it is and names its registers. Each number
+    //      below is the fixed part of one kind - the bits that make the word THAT instruction; the functions above
+    //      put the registers, offsets and constants into the bits left free. (The names in brackets are the
+    //      processor manual's.)
+    enum instruction_bits : uint32_t {
+        // a calculation on whole numbers:  to = left <operation> right     ("data processing")
+        OPERAND_IS_A_CONSTANT   = 0x02000000u,      // right is a number written in the instruction, not a register
+        SHIFTED_BY_A_REGISTER   = 0x00000010u,      // right is a register shifted by as many places as another holds
+        // memory
+        LOAD_OR_STORE_A_WORD    = 0x05000000u,      // 4 bytes or 1 at register + offset                 [ldr, str, ldrb, strb]
+        LOAD_OR_STORE_A_WORD_INDEXED = 0x07800000u, // ... at register + (register << places)
+        LOAD_OR_STORE_A_HALF    = 0x01400090u,      // 2 bytes, or 1 with its sign, at register + offset [ldrh, strh, ldrsb, ldrsh]
+        LOAD_OR_STORE_A_HALF_INDEXED = 0x01800090u, // ... at register + register
+        LOAD_OR_STORE_A_DECIMAL = 0x0D000B00u,      // 8 bytes to or from a decimal register             [vldr, vstr]
+        // jumps and calls
+        JUMP                    = 0x0A000000u,      // to a place so many words from here                [b]
+        CALL                    = 0x0B000000u,      // ... leaving the way back in lr                    [bl]
+        CALL_A_REGISTER         = 0x012FFF30u,      // the address is in a register                      [blx]
+        JUMP_TO_A_REGISTER      = 0x012FFF10u,      //                                                   [bx]
+        // multiplying
+        MULTIPLY                = 0x00000090u,      // the low 32 bits of the product                    [mul]
+        MULTIPLY_AND_ADD        = 0x00200090u,      //                                                   [mla]
+        MULTIPLY_TO_64_BITS     = 0x00800090u,      // without signs, into two registers                 [umull]
+        // several registers to and from the machine stack
+        PUSH                    = 0x092D0000u,      //                                                   [stmdb sp!]
+        POP                     = 0x08BD0000u,      //                                                   [ldmia sp!]
+        PUSH_DECIMALS           = 0x0D2D0B00u,      //                                                   [vpush]
+        POP_DECIMALS            = 0x0CBD0B00u,      //                                                   [vpop]
+        // decimals (the floating point unit)
+        DECIMAL_ADD             = 0x0E300B00u,      //                                                   [vadd]
+        DECIMAL_SUBTRACT        = 0x0E300B40u,      //                                                   [vsub]
+        DECIMAL_MULTIPLY        = 0x0E200B00u,      //                                                   [vmul]
+        DECIMAL_DIVIDE          = 0x0E800B00u,      //                                                   [vdiv]
+        DECIMAL_MOVE            = 0x0EB00B40u,      //                                                   [vmov d, d]
+        DECIMAL_NEGATE          = 0x0EB10B40u,      //                                                   [vneg]
+        DECIMAL_ABSOLUTE        = 0x0EB00BC0u,      //                                                   [vabs]
+        DECIMAL_SQUARE_ROOT     = 0x0EB10BC0u,      //                                                   [vsqrt]
+        DECIMAL_COMPARE         = 0x0EB40B40u,      //                                                   [vcmp]
+        DECIMAL_FLAGS_TO_PROCESSOR = 0x0EF1FA10u,   // what vcmp found, into the flags jumps go by       [vmrs]
+        DECIMAL_FROM_TWO_REGISTERS = 0x0C400B10u,   // its 64 bits from a low and a high register        [vmov d, r, r]
+        DECIMAL_TO_TWO_REGISTERS   = 0x0C500B10u    //                                                   [vmov r, r, d]
+    };
+public:
 
     /**
      * When the function is written: the jumps get their distances, the code is copied into memory the processor may
