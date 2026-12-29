@@ -79,6 +79,9 @@ struct slow_path_request {
 /** how many words an instruction takes (1 or 2): opcode/opcode.h keeps the list */
 int instruction_length(int op);
 
+/** does a direct call of `callee` write its record at once? (opcode/direct_calls.cpp: for the optimizing compiler's code) */
+bool arm_call_writes_record(const sharp_function *callee);
+
 /** the 64 bits of a decimal */
 int64_t bits_of(double value);
 
@@ -96,6 +99,10 @@ public:
     std::vector<bool> starts;           // is this word the start of an instruction?
     int decline = -1;                   // "this pc is not an instruction" exit
     int directEntry = -1;               // the direct door: what other compiled code calls
+    // for the optimizing compiler's code (jit/optimizing): where it goes on in this code when it falls back, and
+    // when a function it called did not come back with JIT_OK (sections/dispatch.cpp)
+    int fallBackEntry = -1;
+    int callNotFinished = -1;           // after a direct call that did not return JIT_OK (sections/dispatch.cpp)
     Int count;                          // number of bytecode words
     int blockedBy = -1;                 // the opcode that could not be compiled
     // An instruction's own code calls C++ (a slow path does not count: it is the rare way), or calls a function whose
@@ -134,7 +141,6 @@ private:
     // ---- labels of the sections
     int doorEntry = -1, resumeEntry = -1, resumeCheck = -1, dispatch = -1, exception = -1;
     int exitSwitch = -1, exitKill = -1, leave = -1;
-    int callNotFinished = -1;           // after a direct call that did not return JIT_OK (sections/dispatch.cpp)
 
     void decode();
     bool emit_instruction();

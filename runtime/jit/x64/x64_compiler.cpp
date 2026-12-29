@@ -29,6 +29,11 @@ bool X64Compiler::compileFunction(sharp_function* function, jit_compiled_functio
     holder.init(runtime.environment(), runtime.cpuFeatures());
     JitErrorHandler errors;
     holder.setErrorHandler(&errors);
+#ifdef SHARP_DEBUG_VM
+    // (the debug VM, when the optimizing compiler reports what it wrote: this code's instructions are counted to set beside its)
+    StringLogger listing;
+    if(getenv("SHARP_OPTIMIZE_LOG") != nullptr) holder.setLogger(&listing);
+#endif
     x86::Assembler assembler(&holder);
 
     X64Generator generator(assembler, function, output);
@@ -67,9 +72,23 @@ bool X64Compiler::compileFunction(sharp_function* function, jit_compiled_functio
     output->jumpTableSize = (size_t)generator.count;
     output->compiledCode = entry;
     output->directEntry = (void*)(base + holder.labelOffsetFromBase(generator.directEntry));
+    output->fallBackEntry = (void*)(base + holder.labelOffsetFromBase(generator.fallBackEntry));    output->callNotFinishedEntry = (void*)(base + holder.labelOffsetFromBase(generator.call_not_finished_label()));
+    // (the frame slots each instruction's jump table entry reads back: x64_generator.h, slots_read_at_entry)
+    output->entrySlots = (int32_t*)calloc(4 * ((size_t)generator.count + 1), sizeof(int32_t));
+    for(Int pc = 0; output->entrySlots != nullptr && pc < generator.count; pc++)
+        generator.slots_read_at_entry(pc, output->entrySlots + 4 * pc);
+    // (where each direct call of this function returns to: x64_generator.h, returnsHere)
+    output->afterCallTable = (void**)calloc((size_t)generator.count + 1, sizeof(void*));
+    for(Int pc = 0; output->afterCallTable != nullptr && pc < generator.count; pc++) {
+        const Label &returns = generator.returnsHere[(size_t)pc];
+        if(returns.isValid() && holder.isLabelBound(returns)) output->afterCallTable[pc] = (void*)(base + holder.labelOffsetFromBase(returns));
+    }
     output->codeSize = holder.codeSize();
     output->originalFunction = function;
     output->isCompiled = true;
+#ifdef SHARP_DEBUG_VM
+    output->instructionCount = (uint32_t) jit_count_listed_instructions(listing.data());
+#endif
 #ifdef SHARP_DEBUG_VM
     // (the debug VM: where each instruction's own code begins - not its jump table entry, which may be a rebuild stub)
     std::vector<size_t> codeAt((size_t)generator.count, 0);
@@ -109,10 +128,20 @@ static void write_code_map(sharp_function *function, const uint8_t *base, size_t
         }
         fflush(map);
     }
+    jit_name_code_for_perf(base, size, function->fullName.c_str());
+}
+
+/**
+ * One line of /tmp/perf-<pid>.map: "the machine code at `base` is `name`". Both machine-code compilers name their
+ * code here (the optimizing one as "optimized <name>"). Only with SHARP_JIT_MAP, and only on Linux.
+ */
+void jit_name_code_for_perf(const uint8_t *base, size_t size, const char *name) {
 #ifdef __linux__
+    static const char *wanted = DEBUG_VM_SETTING("SHARP_JIT_MAP");
+    if(wanted == nullptr) return;
     static FILE *forPerf = fopen(("/tmp/perf-" + to_string((long) getpid()) + ".map").c_str(), "w");
     if(forPerf != nullptr) {
-        fprintf(forPerf, "%llx %zx %s\n", (unsigned long long)(uintptr_t) base, size, function->fullName.c_str());
+        fprintf(forPerf, "%llx %zx %s\n", (unsigned long long)(uintptr_t) base, size, name);
         fflush(forPerf);
     }
 #endif

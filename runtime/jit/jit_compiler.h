@@ -47,10 +47,21 @@
 #if !defined(SHARP_NO_JIT) && !defined(SHARP_TYPE_CHECK)
 #if defined(__x86_64__)
 #define SHARP_JIT_X64
+// ... and the optimizing compiler above it (jit/optimizing: the functions the program spends its time in, compiled
+// again). SHARP_OPTIMIZING_COMPILER: this VM has one - the form, the passes, the layout, which know no processor.
+// SHARP_OPTIMIZING_X64: ... with the x86-64 code writer (jit/optimizing/x64; optimizing/machine_code.h).
+#define SHARP_OPTIMIZING_COMPILER
+#define SHARP_OPTIMIZING_X64
 #elif defined(__aarch64__)
 #define SHARP_JIT_ARM64
+// ... and the optimizing compiler, with the ARM64 code writer (jit/optimizing/arm64)
+#define SHARP_OPTIMIZING_COMPILER
+#define SHARP_OPTIMIZING_ARM64
 #elif defined(__arm__) && defined(__ARM_PCS_VFP) && defined(__linux__)
 #define SHARP_JIT_ARM32
+// ... and the optimizing compiler, with the 32-bit ARM code writer (jit/optimizing/arm32)
+#define SHARP_OPTIMIZING_COMPILER
+#define SHARP_OPTIMIZING_ARM32
 #endif
 #endif
 
@@ -88,7 +99,56 @@ struct jit_compiled_function {
     // false: its code only computes and calls functions like itself, and a call of it writes no record.
     bool leavesRegisterMode;
     sharp_function* originalFunction;
+    // THE OPTIMIZING COMPILER (jit/optimizing): how often a thread was found running this function when it was asked
+    // (hot_functions.h), and whether the optimizing compiler was handed it - at most once, like the compiler above.
+    uint32_t hotSamples;
+    bool optimizeTried;
+    // The optimized code, once there is some: where each of this code's doors goes on (null until then; x64:
+    // sections/entry.cpp, enter_optimized_code_if_any) ...
+    void* optimizedEntry;           // ... the direct door: a call from compiled code
+    void* optimizedDoorEntry;       // ... the door the C++ door uses
+    // ... and where the optimized code carries on in THIS code when it cannot go on (x64: sections/exits.cpp)
+    void* fallBackEntry;
+    // ... and where it goes when a function IT called directly did not come back with JIT_OK (x64: sections/dispatch.cpp,
+    // callNotFinished: an exception to look into, or a fiber that is being switched out)
+    void* callNotFinishedEntry;
+    // ... and, by pc of a calling instruction, where the function it calls directly returns to in this code (null:
+    // the instruction makes no direct call). What a callee that was built into optimized code returns to when that
+    // code fell back in the middle of it (x64: x64_generator.h, returnsHere).
+    void** afterCallTable;
+    // ... and, four for each pc, the frame slots this code reads back from the fiber's stack when it is entered at
+    // that instruction: three whose object it loads, one whose number; -1 for none (x64: x64_generator.h,
+    // slots_read_at_entry). The optimized code writes those slots before it falls back there, whatever else it leaves.
+    int32_t* entrySlots;
+    // how often the optimized code fell back because a guess of its own was wrong; at a limit it is given up (the two
+    // entries above become null again: optimizing/x64/write_frame.cpp, count_a_fall_back)
+    uint32_t fallBackCount;
+    // (the debug VM with SHARP_OPTIMIZE_LOG, x64: how many instructions this code is - to set beside the optimized code's)
+    uint32_t instructionCount;
+    // (ARM64) how many bytes the body frame of this code is (jit/arm/arm64/arm64_machine.cpp, body_enter: it differs
+    // from function to function). The optimized code keeps a frame of that very shape at the bottom of its own, so
+    // that it only takes its own part away when it falls back.
+    uint32_t bodyFrameBytes;
 };
+
+/**
+ * A CALLER THAT HAS NO MACHINE FRAME OF ITS OWN. The optimizing compiler builds small callees into their callers, so
+ * a call made from inside one stands for several calls of the program - and the list of callers needs a record for
+ * each. This is one of those records, as far as it is known when the code is written; the walk that writes records
+ * late writes them with the record of the call itself (x64: jit_rt_fill_frames; ARM64: arm64_fill_frames).
+ */
+typedef unsigned int opcode_instr;      // (a bytecode instruction: opcode/opcode.h)
+struct jit_built_in_caller {
+    int32_t below;              // how many places before the callee's this record stands in the list (1: right before it)
+    int32_t function;           // frame.returnAddress: the function that made this call
+    opcode_instr *pc;           // frame.pc: the calling instruction (its last word)
+    int32_t fpSlot, spSlot;     // frame.fp and frame.sp, counted in frame slots from the outermost function's frame
+};
+
+/** how many lines of an assembler's listing are instructions (not labels, not its notes) */
+int jit_count_listed_instructions(const char *listing);
+/** the debug VM with SHARP_JIT_MAP, on Linux: names a piece of machine code for `perf` (jit/x64/x64_compiler.cpp) */
+void jit_name_code_for_perf(const uint8_t *base, size_t size, const char *name);
 
 /**
  * Records that AsmJit refused to encode an instruction. Without an error

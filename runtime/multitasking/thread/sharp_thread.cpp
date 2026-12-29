@@ -29,6 +29,7 @@ void init_struct(sharp_thread *thread) {
     thread->id = 0;
     thread->stackSize = 0;
     thread->nativeStackFloor = 0;
+    thread->optimizedStackFloor = 0;
     thread->sni = nullptr;
     thread->priority = THREAD_PRIORITY_NORM;
     thread->daemon = false;

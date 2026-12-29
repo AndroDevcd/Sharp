@@ -22,6 +22,83 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.8.11 (December 28, 2026)
+    # Virtual machine: a second machine-code compiler
+        * AN OPTIMIZING COMPILER ABOVE THE MACHINE-CODE COMPILER (x86-64, 64-bit ARM and 32-bit ARM;
+          `runtime/jit/optimizing`, the design in `doc/ideas/optimizing_tier.md`). A function a program spends its
+          time in is compiled a second time, seen whole, and every call of it goes to that code from then on.
+          Nothing changes in what a program does.
+            - THE VM NOTICES WHICH FUNCTIONS A PROGRAM SPENDS ITS TIME IN. Every millisecond each running thread is
+              asked which function it is in, and answers at the next place it would let the collector run; a function
+              named twice is handed to the optimizing compiler. Compiled code pays nothing for it.
+            - A FUNCTION IS TURNED INTO A FORM OF VALUES AND THE OPERATIONS THAT MAKE THEM, where the bytecode says
+              which slot and which register each number is put in. The debug VM prints it after every step
+              (`SHARP_OPTIMIZE_FORM`) and checks it.
+            - WHAT IS KNOWN IS NOT ASKED AGAIN: a value worked out twice is worked out once, a test that was passed
+              (not null, inside the array) is not made a second time, what nothing uses is not worked out at all.
+            - EVERY VALUE IS IN A PROCESSOR REGISTER FOR AS LONG AS IT IS NEEDED, as far as the registers go round -
+              the busiest values first. On x86-64 eight registers for whole numbers and references and ten for
+              decimals, where the first compiler has four to six; on 64-bit ARM sixteen and sixteen. `i = i + 1` is
+              one instruction on one register.
+            - A SMALL FUNCTION IS BUILT INTO ITS CALLER: no call is made, and the two are optimized as one. Also
+              through a call of an overridden function, where that call has only ever met objects of one class - the
+              class is tested, and another one is handed to the first compiler's code.
+            - A DECIMAL THAT GOES ROUND A LOOP STAYS IN A DECIMAL REGISTER, and a value that is needed on both sides
+              of a call stays in its register (it waits in the machine frame while the callee runs) - a call on a
+              way a loop hardly ever takes no longer costs the loop its registers.
+            - THE FUNCTIONS A HOT FUNCTION CALLS ARE OPTIMIZED WITH IT: a small function with no loop of its own is
+              never named as the place a thread is in, only its caller is.
+            - A cast to an array of numbers (`as double[]`) and `abs` are done in place.
+            - A CALL OF AN OVERRIDDEN FUNCTION THAT HAS MET SEVERAL CLASSES is made too: the object's class is tested
+              against each class the call has met (up to four) and that class's function is called directly; an
+              object of another class is handed to the first compiler's code.
+            - ARITHMETIC ON `int` AND `uint` IS DONE IN 32 BITS: the cut to 32 bits that followed every operation is
+              part of the operation now, a cut of a number that fits already is left out, and a rotation written
+              with two shifts is one instruction.
+            - A SHORT ARRAY IS MADE WHERE THE CODE STANDS, like an instance of a small class: no call into the VM.
+              An array of no elements - what every new list starts with - is null, answered on the spot.
+            - `when` over whole numbers (one jump through a table), the comparison of two strings and a string's
+              hash are part of the optimized code; a function that held one of them was handed back whole before.
+            - A callee that holds an instruction the optimizing compiler does not know is called, not built into its
+              caller: built in, it took the caller out of its optimized code.
+            - Where two ways of an `if` meet with nothing to move, the jump goes straight there.
+            - A VM REGISTER THE FUNCTION NEVER WRITES IS NOT FOLLOWED: it is right in the VM's register array all
+              along. Following all twelve cost a copy of each wherever two ways of the code met.
+            - THE RECORD OF A CALL IS WRITTEN WHEN SOMEONE ASKS FOR IT (a stack trace, an exception, the collector),
+              as the first compiler's direct calls leave it - also for a call made from a function that was built
+              into its caller. A stack trace reads as before.
+            - WHERE THE OPTIMIZED CODE CANNOT GO ON - one of those tests fails, an instruction it does not know - the
+              first compiler's code carries on at that very instruction. Optimized code that keeps doing so is given
+              up.
+            - DEEP IN A RECURSION A CALL STAYS IN THE FIRST COMPILER'S CODE. Optimized code keeps more on the
+              thread's machine stack for every call, so only the first sixteenth of that stack is for it; further
+              down a call runs the first compiler's code, as before. A function that calls itself gets about a
+              twentieth less deep than it did once it is hot, and no slower down there.
+            - ONE COMPILER, THREE PROCESSORS. Everything up to "which value is in which register" knows no
+              processor; x86-64, 64-bit ARM and 32-bit ARM each add only the last step, the writer of their own
+              instructions, and the three writers are the same files with the same functions. All of the above
+              holds on each of them.
+            - ON 32-BIT ARM WHOLE NUMBERS LIVE IN REGISTERS FOR THE FIRST TIME. A VM number is 64 bits and a
+              register 32: the first compiler keeps every whole number in memory there. The optimized code keeps
+              three whole numbers (a pair of registers each) and one more reference in registers, besides eight
+              decimals. With so few registers they are handed out differently there: the values that live for
+              an operation or two take turns in the first registers, and a value that goes round a loop keeps
+              one place all the way round.
+            - A VALUE THAT GETS A REGISTER BRINGS THE VALUES IT FLOWS INTO ALONG, and two such values that both
+              live in memory share one place there: the move between them disappears either way.
+          Not built into it yet: interrupts, `throw`, calls of function values, locks; a loop that is already
+          running does not move over to the optimized code before the function is called again. ARM has been run
+          under an emulator only: that its optimized code is right is tested, how much faster a board runs it is
+          not known. What was tried and taken out again, and why, is in `doc/ideas/optimizing_tier.md`.
+    # Virtual machine: memory
+        * MAKING OBJECTS NO LONGER WAITS FOR MEMORY THE PROCESSOR DOES NOT HAVE AT HAND. A thread is handed free blocks
+          a few KB at a time; the memory of the next lot is asked for while this one is being used up, so it is in the
+          processor's cache when its turn comes. Every program that makes many objects gains, compiled or not.
+
+    runtime version: 4.1.17r21
+    compiler version: 0.8.11
+    debugger (sdb) version: 0.3.5
+
 ##### Version 0.8.10 (December 26, 2026)
     # Virtual machine: the machine-code compiler on ARM
         * THE ARM MACHINE-CODE COMPILER CATCHES UP WITH THE x86-64 ONE (a Raspberry Pi and every other ARM machine; 64-bit ARM gets

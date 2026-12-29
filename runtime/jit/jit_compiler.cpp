@@ -51,6 +51,18 @@ void shutdown_jit_compiler() {
     // memory back. (jitCompiler stays set too: jit_try_compile reads it and then uses it, with no lock in between.)
 }
 
+int jit_count_listed_instructions(const char *listing) {
+    int count = 0;
+    for(const char *line = listing; *line != 0;) {
+        const char *end = strchr(line, '\n');
+        const size_t length = end != nullptr ? (size_t) (end - line) : strlen(line);
+        // (a label is "L12:", a note of the assembler starts with a dot or is empty)
+        if(length > 0 && line[0] != '.' && line[length - 1] != ':') count++;
+        line += length + (end != nullptr ? 1 : 0);
+    }
+    return count;
+}
+
 bool should_compile_function(sharp_function* function) {
     // NOTE: do NOT test function->isHighFrequency here. prepare_method() only
     // sets that flag after compileFunction() succeeds (it means "compiled code is

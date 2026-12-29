@@ -8,6 +8,7 @@
 #include "../console_helper.h"
 #include "jit_runtime.h"
 #include "jit_compiler.h"
+#include "optimizing/hot_functions.h"
 #include "../virtual_machine.h"
 #include "../sni/sni_runtime.h"
 #include "../error/vm_exception.h"
@@ -25,6 +26,8 @@
 #include "../multitasking/thread_state.h"
 #include "../telemetry/telemetry.h"
 #include <cmath>
+#include <map>
+#include <mutex>
 
 /** run `code`; a vm_exception becomes the exception flag of the running thread */
 #define GUARDED(code) \
@@ -53,6 +56,26 @@ uint64_t* jit_new_virtual_call_cache() {
     uint64_t *cache = new uint64_t[VIRTUAL_CALL_CACHE_ENTRIES];
     for(int i = 0; i < VIRTUAL_CALL_CACHE_ENTRIES; i++) cache[i] = ~(uint64_t)0;
     return cache;
+}
+
+// every cache that was made for a call place, by the function and the instruction (jit_virtual_call_cache_of)
+static std::mutex caches_lock;
+static std::map<std::pair<const sharp_function*, Int>, uint64_t*> &caches_by_place() {
+    static std::map<std::pair<const sharp_function*, Int>, uint64_t*> all;
+    return all;
+}
+
+uint64_t* jit_new_virtual_call_cache(const sharp_function *function, Int pc) {
+    uint64_t *cache = jit_new_virtual_call_cache();
+    std::lock_guard<std::mutex> guard(caches_lock);
+    caches_by_place()[std::make_pair(function, pc)] = cache;
+    return cache;
+}
+
+uint64_t* jit_virtual_call_cache_of(const sharp_function *function, Int pc) {
+    std::lock_guard<std::mutex> guard(caches_lock);
+    auto found = caches_by_place().find(std::make_pair(function, pc));
+    return found == caches_by_place().end() ? nullptr : found->second;
 }
 
 void jit_rt_invoke_virtual(Int address, Int argumentCount, uint64_t *cache) {
@@ -101,6 +124,8 @@ void jit_rt_rebuild_above(jit_compiled_function *fun) {
 
 Int jit_rt_safepoint(sharp_thread *thread) {
     // the same tests in the same order as `state_check:` in main_vm_loop
+    if(hasSignal(thread->signal, tsig_sample))
+        take_hot_sample(thread);
     if(hasSignal(thread->signal, tsig_gc))
         tgc_safepoint();
     if(hasSignal(thread->signal, tsig_suspend))

@@ -498,7 +498,16 @@ static void* link_free_blocks(heap_page *page, uint32_t most, uint32_t &count, u
  *
  * False: nothing left behind where linking stopped, or `outOfMemory` (nothing linked or counted;
  * the caller throws).
+ *
+ * THE BLOCKS BEHIND THESE ARE ASKED FOR ALREADY (fetch_ahead): they are linked - written for the
+ * first time since they were last used - when this list is used up, a microsecond or so from
+ * now, and by then the processor has their memory in its cache. Without it every link waited for
+ * that memory: a fifth of the time of a program that does little but make objects.
  */
+static inline void fetch_ahead(const char *from, const char *end) {
+    for(; from < end; from += 64) __builtin_prefetch(from, 1);
+}
+
 static bool link_more(heap_cache *cache, int c, heap_page *page, bool unsafe, bool &outOfMemory) {
     uint32_t most = LINK_BYTES / page->block_size;
     if(most == 0) most = 1;
@@ -519,6 +528,10 @@ static bool link_more(heap_cache *cache, int c, heap_page *page, bool unsafe, bo
     uint32_t written = page->first_block + stoppedAt * page->block_size;
     if(page->touched < written) page->touched = written;
     cache->free_blocks[c] = list;
+
+    // (one lot ahead. Two lots ahead was measured and was slower: it is more than the processor keeps at hand.)
+    const char *next = (const char*) page + written, *end = (const char*) page + HEAP_PAGE_BYTES;
+    fetch_ahead(next, next + LINK_BYTES < end ? next + LINK_BYTES : end);
     return true;
 }
 

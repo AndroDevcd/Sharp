@@ -67,6 +67,7 @@
 #ifdef SHARP_JIT_ARM64
 
 #include "../../../multitasking/fiber/fiber.h"
+#include "../../../multitasking/thread/sharp_thread.h"
 #include "../../../memory/vm_stack.h"
 #include "../../../types/sharp_function.h"
 #include <cstring>
@@ -272,6 +273,8 @@ static bool state_is_lazy() {
     return lazy;
 }
 
+bool arm64_state_is_lazy() { return state_is_lazy(); }
+
 // THE LIST OF CALLERS IS BEHIND TOO (jit/x64/x64_generator.cpp, [LAZY-STATE] and [LAZY-RECORD]: the same idea, with
 // the walk up the machine frames written in C++ here). How deep a call is (task->callFramePtr, task->calls) and the
 // record of its caller (task->frames: where to go on, the caller's fp and sp) were written by every direct call and
@@ -294,22 +297,31 @@ static bool state_is_lazy() {
 // marked: a record is written at most once, however often its function asks the runtime.
 // The room for one more record is still asked before every direct call (the generator: frame_index).
 
-static const int FRAME_STATE_RIGHT = 40;        // in the body's frame (body_enter): 4 bytes
-static const int FRAME_CALL_INDEX = 44;         // 4 bytes: the call's index + 1, and RECORDED in the top bit
-static const uint32_t RECORDED = 0x80000000u;
+// (the numbers themselves are in arm64_machine.h: the optimizing compiler's code keeps a frame that starts the same)
+static const int FRAME_STATE_RIGHT = ARM64_FRAME_STATE_RIGHT;       // in the body's frame (body_enter): 4 bytes
+static const int FRAME_CALL_INDEX = ARM64_FRAME_CALL_INDEX;         // 4 bytes: the call's index + 1, and RECORDED in the top bit
+static const uint32_t RECORDED = ARM64_RECORDED;
 
 namespace {
-struct site_record { sharp_function *function; opcode_instr *pc; int frameBytes; };
+struct site_record {
+    sharp_function *function; opcode_instr *pc; int frameBytes;
+    // (a call made from a callee the optimizing compiler built in: arm64_machine.h, arm64_register_call_site)
+    sharp_function *frameFunction; int32_t firstSlot; std::vector<jit_built_in_caller> builtInCallers;
+};
 std::unordered_map<uintptr_t, site_record> &sites_by_return() { static std::unordered_map<uintptr_t, site_record> all; return all; }
 std::shared_mutex &sites_lock() { static std::shared_mutex lock; return lock; }
 }
 
-void arm64_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc, int frameBytes) {
+void arm64_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc, int frameBytes,
+                              void *frameFunction, int32_t firstSlot, const std::vector<jit_built_in_caller> &builtInCallers) {
     std::unique_lock<std::shared_mutex> guard(sites_lock());
     site_record site;
     site.function = static_cast<sharp_function*>(function);
     site.pc = reinterpret_cast<opcode_instr*>(pc);
     site.frameBytes = frameBytes;
+    site.frameFunction = frameFunction != nullptr ? static_cast<sharp_function*>(frameFunction) : site.function;
+    site.firstSlot = firstSlot;
+    site.builtInCallers = builtInCallers;
     sites_by_return()[returnAddress] = site;
 }
 
@@ -326,8 +338,13 @@ void arm64_register_call_site(uintptr_t returnAddress, void *function, uintptr_t
  *          the frame says RECORDED;   go on with the caller's frame, right above
  *      }
  * (what record_the_way_back - opcode/direct_calls.cpp - writes at once on a machine that does not keep the depth)
+ * A frame of the optimizing compiler's code is walked like any other: it starts like a body's frame, and the calls
+ * made from it are registered with its own length (arm64_machine.h, "THE BODY'S FRAME"). A call that code made from
+ * a callee it built in stands for more calls of the program, which have no machine frame: their records are
+ * written here too, in the places before the callee's (site.builtInCallers), and the walk goes on with the frame's
+ * real owner, the outermost function.
  */
-static void arm64_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *function, stack_item *fp, int64_t frameBytes) {
+void arm64_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *function, stack_item *fp, int64_t frameBytes) {
     for(;;) {
         uint32_t word;
         memcpy(&word, frameBase + FRAME_CALL_INDEX, 4);
@@ -335,13 +352,16 @@ static void arm64_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *f
         const Int index = (Int) (word & ~RECORDED) - 1;
         uintptr_t returnsTo;
         memcpy(&returnsTo, frameBase + 8, sizeof(returnsTo));
-        site_record site;
+        const site_record *found_site;
         {
+            // (a site is never changed or taken away once it is registered, and the map keeps its entries where they
+            //  are when others are added: the entry is read after the lock is let go)
             std::shared_lock<std::shared_mutex> guard(sites_lock());
             auto found = sites_by_return().find(returnsTo);
             if(found == sites_by_return().end()) return;        // (cannot happen: every direct call is registered before its code runs)
-            site = found->second;
+            found_site = &found->second;
         }
+        const site_record &site = *found_site;
         uint8_t *callerBase = frameBase + frameBytes;
         stack_item *spBefore = fp + function->fpOffset;
         intptr_t below;
@@ -355,11 +375,22 @@ static void arm64_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *f
         record->pc = site.pc;
         record->native = true;
 
+        // the calls that were never made, on the way from the frame's owner down to the function that made this one
+        stack_item *ownersFp = callerFp - site.firstSlot;
+        for(const jit_built_in_caller &one : site.builtInCallers) {
+            frame *before = task->frames + (index - one.below);
+            before->sp = (Int) ((ownersFp + one.spSlot) - task->stack);
+            before->fp = (Int) ((ownersFp + one.fpSlot) - task->stack);
+            before->returnAddress = one.function;
+            before->pc = one.pc;
+            before->native = true;
+        }
+
         word |= RECORDED;
         memcpy(frameBase + FRAME_CALL_INDEX, &word, 4);
         frameBase = callerBase;
-        function = site.function;
-        fp = callerFp;
+        function = site.frameFunction;
+        fp = ownersFp;
         frameBytes = site.frameBytes;
     }
 }
@@ -1317,6 +1348,30 @@ void Arm64Machine::return_code(int code) { constant(a64::x0, (uint64_t) code); }
 void Arm64Machine::jump_through_table(PReg table, PReg index) {
     a.ldr(CALL, a64::ptr(p(table), p(index), a64::lsl(3)));
     a.br(CALL);
+}
+
+/**
+ *      x16 = *entry;                                           // the optimized code of this function, once there is some
+ *      if(x16 != null && sp >= thread->optimizedStackFloor) goto x16;
+ * At a door, before body_enter: x17 holds the index a direct call handed over and stays as it is; x9 is scratch.
+ */
+void Arm64Machine::enter_optimized_code_if_any(void *entry) {
+    Label stay = a.newLabel();
+    constant(CALL, (uint64_t) (uintptr_t) entry);
+    a.ldr(CALL, a64::ptr(CALL));
+    a.cbz(CALL, stay);
+    a.ldr(a64::x9, a64::ptr(a64::x19, (int32_t) offsetof(sharp_thread, optimizedStackFloor)));
+    a.mov(a64::x10, a64::sp);
+    a.cmp(a64::x10, a64::x9);
+    a.b_lo(stay);
+    a.br(CALL);
+    a.bind(stay);
+}
+
+/** every copy in a CPU register is read again: the VM registers, the locals, their objects */
+void Arm64Machine::optimized_code_fell_back() {
+    reload_vm_homes();
+    reload_local_homes();
 }
 
 /** (also when this pass did something the pass before said the function never does: such code is not installed) */

@@ -56,6 +56,20 @@ void X64Generator::emit_exits() {
     a.bind(resumeFromRegisters);
     enter_memory_mode();   // [HOMES-OWN]
     a.jmp(resumeCheck);
+
+    // ---- THE OPTIMIZED CODE OF THIS FUNCTION FALLS BACK (jit/optimizing: jit_compiled_function::fallBackEntry)
+    // It ran in our place, on our machine frame, and cannot go on. It has written the fiber's stack and the register
+    // array as this code keeps them in memory mode, task->pc says the instruction, and fp, sp and ptr are in their
+    // registers. What is left of entering memory mode is the fiber's idea of what runs:
+    //      task->current / rom / fp / sp / callFramePtr / calls = ours;  the records of our callers written
+    //      -> the resume check: the signal is looked at, then the instruction at task->pc runs
+    a.bind(fallBackEntry);
+    save_frame_state();
+    a.jmp(resumeCheck);
+
+    // ---- a door found optimized code (enter_optimized_code_if_any left its address in rax): go on there
+    a.bind(toOptimized);
+    a.jmp(rax);
 }
 
 } // namespace x64jit

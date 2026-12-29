@@ -47,29 +47,19 @@
 #ifdef SHARP_JIT_ARM32
 
 #include "../../../multitasking/fiber/fiber.h"
+#include "../../../multitasking/thread/sharp_thread.h"
 #include "../../../memory/vm_stack.h"
 #include "../../../types/sharp_function.h"
 #include <cstring>
 #include <mutex>
 #include <shared_mutex>
 #include <unordered_map>
-#include <sys/mman.h>
 
 namespace armjit {
 
-// registers
-enum { R0 = 0, R1 = 1, R2 = 2, R3 = 3, R12 = 12, STACK = 13, LR = 14, PROGRAM = 15 };
-static const int T0 = R0, T1 = R1;      // this file's own
-
-// conditions
-enum { C_EQ = 0, C_NE = 1, C_HS = 2, C_LO = 3, C_MI = 4, C_PL = 5, C_HI = 8, C_LS = 9, C_GE = 10, C_LT = 11, C_GT = 12, C_LE = 13, ALWAYS = 14 };
-
-// operations on whole numbers ("data processing")
-enum { O_AND = 0, O_EOR = 1, O_SUB = 2, O_RSB = 3, O_ADD = 4, O_ADC = 5, O_SBC = 6, O_RSC = 7,
-       O_TST = 8, O_CMP = 10, O_CMN = 11, O_ORR = 12, O_MOV = 13, O_MVN = 15 };
-
-// shifts
-enum { LSL = 0, LSR = 1, ASR = 2 };
+// (the registers' numbers, the conditions, the operations, the shifts - and the instructions themselves, the labels,
+//  the memory the code is put into: arm32_assembler.h)
+static const int T0 = Arm32Assembler::R0, T1 = Arm32Assembler::R1;      // this file's own
 
 int Arm32Machine::p(PReg r) {
     switch(r) {
@@ -89,81 +79,6 @@ int Arm32Machine::lo(VReg r) { return r == V0 ? 11 : LR; }
 int Arm32Machine::hi(VReg r) { return r == V0 ? R12 : R3; }
 int Arm32Machine::d(DReg r) { return r == D0 ? 4 : 5; }
 
-// ---------------------------------------------------------------------------------
-// Instructions
-// ---------------------------------------------------------------------------------
-
-void Arm32Machine::word(int condition, uint32_t bits) {
-    words.push_back(((uint32_t) condition << 28) | bits);
-}
-
-/** to = left <operation> (right shifted by a constant) */
-void Arm32Machine::data(int condition, int operation, bool flags, int to, int left, int right, int shift_kind, int shift_by) {
-    word(condition, ((uint32_t) operation << 21) | ((uint32_t) flags << 20) | ((uint32_t) left << 16) | ((uint32_t) to << 12)
-                    | ((uint32_t) shift_by << 7) | ((uint32_t) shift_kind << 5) | (uint32_t) right);
-}
-
-/** to = right shifted by the register `by` (0 to 255: past 31 a shift gives 0, or the sign) */
-void Arm32Machine::data_shifted_by_register(int condition, int operation, int to, int right, int shift_kind, int by) {
-    // (operation: O_MOV, or O_ORR with `to` as the left side)
-    int left = operation == O_MOV ? 0 : to;
-    word(condition, ((uint32_t) operation << 21) | ((uint32_t) left << 16) | ((uint32_t) to << 12)
-                    | ((uint32_t) by << 8) | ((uint32_t) shift_kind << 5) | 0x10u | (uint32_t) right);
-}
-
-/**
- * A constant inside an instruction is 8 bits turned right by an even number of places.
- * true: `value` can be written so, and `encoded` is how.
- */
-static bool as_constant(uint32_t value, uint32_t &encoded) {
-    for(uint32_t turn = 0; turn < 16; turn++) {
-        uint32_t back = turn == 0 ? value : (value << (2 * turn)) | (value >> (32 - 2 * turn));
-        if(back <= 0xFF) { encoded = (turn << 8) | back; return true; }
-    }
-    return false;
-}
-
-void Arm32Machine::data_constant(int condition, int operation, bool flags, int to, int left, uint32_t encoded) {
-    word(condition, 0x02000000u | ((uint32_t) operation << 21) | ((uint32_t) flags << 20) | ((uint32_t) left << 16)
-                    | ((uint32_t) to << 12) | encoded);
-}
-
-void Arm32Machine::move(int to, int from) {
-    if(to != from) data(ALWAYS, O_MOV, false, to, 0, from);
-}
-
-/** any 32 bits into a register: one instruction when they fit, else a byte at a time */
-void Arm32Machine::constant(int to, uint32_t value) {
-    uint32_t encoded;
-    if(as_constant(value, encoded)) { data_constant(ALWAYS, O_MOV, false, to, 0, encoded); return; }
-    if(as_constant(~value, encoded)) { data_constant(ALWAYS, O_MVN, false, to, 0, encoded); return; }
-    bool first = true;
-    for(int shift = 0; shift < 32; shift += 8) {
-        uint32_t part = value & (0xFFu << shift);
-        if(part == 0) continue;
-        as_constant(part, encoded);
-        if(first) data_constant(ALWAYS, O_MOV, false, to, 0, encoded);
-        else data_constant(ALWAYS, O_ORR, false, to, to, encoded);
-        first = false;
-    }
-}
-
-/** to = from + amount, for any amount (a byte of it at a time when it does not fit in one) */
-void Arm32Machine::add_constant(int to, int from, int32_t amount) {
-    if(amount == 0) { move(to, from); return; }
-    int operation = amount > 0 ? O_ADD : O_SUB;
-    uint32_t size = amount > 0 ? (uint32_t) amount : 0u - (uint32_t) amount;
-    uint32_t encoded;
-    if(as_constant(size, encoded)) { data_constant(ALWAYS, operation, false, to, from, encoded); return; }
-    for(int shift = 0; shift < 32; shift += 8) {
-        uint32_t part = size & (0xFFu << shift);
-        if(part == 0) continue;
-        as_constant(part, encoded);
-        data_constant(ALWAYS, operation, false, to, from, encoded);
-        from = to;
-    }
-}
-
 /**
  * The register to use as the base of a load or store at base+offset, when the instruction takes
  * offsets up to `limit` (in_words: multiples of 4 only). When the offset is too large, or the base
@@ -181,33 +96,6 @@ int Arm32Machine::base_for(PReg base, int32_t &offset, int limit, bool in_words,
     return temp;
 }
 
-/** a load or store of 4 bytes or of 1 (unsigned); offset: -4095 to 4095 */
-void Arm32Machine::memory(bool load, bool byte, int reg, int base, int32_t offset) {
-    uint32_t up = offset >= 0 ? 1u : 0u, size = (uint32_t) (offset >= 0 ? offset : -offset);
-    word(ALWAYS, 0x05000000u | (up << 23) | ((uint32_t) byte << 22) | ((uint32_t) load << 20)
-                 | ((uint32_t) base << 16) | ((uint32_t) reg << 12) | size);
-}
-
-/** kind 1: 2 bytes unsigned (load or store), 2: 1 byte signed (load), 3: 2 bytes signed (load); offset: -255 to 255 */
-void Arm32Machine::memory_half(bool load, int kind, int reg, int base, int32_t offset) {
-    uint32_t up = offset >= 0 ? 1u : 0u, size = (uint32_t) (offset >= 0 ? offset : -offset);
-    word(ALWAYS, 0x01400090u | (up << 23) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12)
-                 | ((uint32_t) kind << 5) | ((size >> 4) << 8) | (size & 15));
-}
-
-/** a decimal; offset: a multiple of 4, -1020 to 1020 */
-void Arm32Machine::memory_decimal(bool load, int reg, int base, int32_t offset) {
-    uint32_t up = offset >= 0 ? 1u : 0u, size = (uint32_t) (offset >= 0 ? offset : -offset);
-    word(ALWAYS, 0x0D000B00u | (up << 23) | ((uint32_t) load << 20) | ((uint32_t) base << 16) | ((uint32_t) reg << 12) | (size >> 2));
-}
-
-/** a jump (link: a call that comes back) - its distance is filled in by install() */
-void Arm32Machine::branch_to(int condition, int which, bool link) {
-    jump_to_fill fill; fill.at = words.size(); fill.label = which;
-    jumps.push_back(fill);
-    word(condition, link ? 0x0B000000u : 0x0A000000u);
-}
-
 /** to = 1 when the condition holds, else 0 (the flags are already set) */
 void Arm32Machine::one_or_zero(int condition, VReg to) {
     data_constant(ALWAYS, O_MOV, false, lo(to), 0, 0);
@@ -219,13 +107,10 @@ void Arm32Machine::one_or_zero(int condition, VReg to) {
 // Places in the code
 // ---------------------------------------------------------------------------------
 
-int Arm32Machine::label() {
-    places.push_back(-1);
-    return (int) places.size() - 1;
-}
+int Arm32Machine::label() { return new_label(); }
 
 void Arm32Machine::bind(int which) {
-    places[(size_t) which] = (int) words.size();
+    place_label(which);
     clean = 0;          // code jumps here: which homes memory is behind is not known
 }
 void Arm32Machine::jump(int which) { branch_to(ALWAYS, which); }
@@ -449,10 +334,6 @@ void Arm32Machine::d_store(DReg from, PReg base, int32_t offset) {
     }
     int reg = base_for(base, offset, 1020, true, T1);
     memory_decimal(false, d(from), reg, offset);
-}
-
-void Arm32Machine::decimal_move(int to, int from) {
-    if(to != from) word(ALWAYS, 0x0EB00B40u | ((uint32_t) to << 12) | (uint32_t) from);     // vmov to, from
 }
 
 void Arm32Machine::decimal_operation(DOp op, int to, int left, int right) {
@@ -863,8 +744,10 @@ void Arm32Machine::door_leave() {
 //      [sp+20]                 FRAME_CALL_INDEX    the index of this call + 1, and RECORDED in the top bit
 //      [sp+24]                 (unused)
 //      [sp+28]                 where to return to (lr)
-static const int FRAME_STATE_RIGHT = 16, FRAME_CALL_INDEX = 20, FRAME_RETURNS_TO = 28, BODY_FRAME = 32;
-static const uint32_t RECORDED = 0x80000000u;
+// (the numbers themselves are in arm32_machine.h: the optimizing compiler's code keeps a frame that starts the same)
+static const int FRAME_STATE_RIGHT = ARM32_FRAME_STATE_RIGHT, FRAME_CALL_INDEX = ARM32_FRAME_CALL_INDEX,
+                 FRAME_RETURNS_TO = ARM32_FRAME_RETURNS_TO, BODY_FRAME = ARM32_BODY_FRAME;
+static const uint32_t RECORDED = ARM32_RECORDED;
 
 void Arm32Machine::body_enter() {
     in_body = true;                             // (everything written from here on is the body)
@@ -911,22 +794,39 @@ void Arm32Machine::call_compiled(PReg target) {
 // ---------------------------------------------------------------------------------
 
 namespace {
-struct site_record { sharp_function *function; opcode_instr *pc; };
+struct site_record {
+    sharp_function *function; opcode_instr *pc; int frameBytes;
+    // (a call made from a callee the optimizing compiler built in: arm32_machine.h, arm32_register_call_site)
+    sharp_function *frameFunction; int32_t firstSlot; std::vector<jit_built_in_caller> builtInCallers;
+};
 std::unordered_map<uintptr_t, site_record> &sites_by_return() { static std::unordered_map<uintptr_t, site_record> all; return all; }
 std::shared_mutex &sites_lock() { static std::shared_mutex lock; return lock; }
 }
 
-void arm32_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc) {
+void arm32_register_call_site(uintptr_t returnAddress, void *function, uintptr_t pc, int frameBytes,
+                              void *frameFunction, int32_t firstSlot, const std::vector<jit_built_in_caller> &builtInCallers) {
     std::unique_lock<std::shared_mutex> guard(sites_lock());
     site_record site;
     site.function = static_cast<sharp_function*>(function);
     site.pc = reinterpret_cast<opcode_instr*>(pc);
+    site.frameBytes = frameBytes;
+    site.frameFunction = frameFunction != nullptr ? static_cast<sharp_function*>(frameFunction) : site.function;
+    site.firstSlot = firstSlot;
+    site.builtInCallers = builtInCallers;
     sites_by_return()[returnAddress] = site;
 }
 
+bool arm32_state_is_lazy() {
+    static const bool lazy = []() {
+        const char *text = DEBUG_VM_SETTING("SHARP_ARM_LAZY_STATE");
+        return text == nullptr || text[0] != '0';
+    }();
+    return lazy;
+}
+
 /**
- * The records of the callers that are not written yet, from the frame at `frameBase` (the body of `function`, whose
- * fp is `fp`) upward - Arm64Machine's arm64_fill_frames with this machine's frame:
+ * The records of the callers that are not written yet, from the frame at `frameBase` (the frame of `function`, whose
+ * fp is `fp`; it is `frameBytes` long) upward - Arm64Machine's arm64_fill_frames with this machine's frame:
  *
  *      while(the frame does not say RECORDED) {
  *          caller = the call site its saved lr returns to;
@@ -934,10 +834,14 @@ void arm32_register_call_site(uintptr_t returnAddress, void *function, uintptr_t
  *          the caller's fp = that sp - the distance in the caller's frame (FRAME_FP_BELOW_SP);
  *          task->frames[the frame's index] = { sp before the call - function->spOffset, the caller's fp,
  *                                              the caller's address, the calling instruction, native };
- *          the frame says RECORDED;   go on with the caller's frame, 32 bytes above
+ *          the frame says RECORDED;   go on with the caller's frame, right above
  *      }
+ * A body's frame is 32 bytes; a frame of the optimizing compiler's code starts like one and is longer - the calls
+ * made from it are registered with its own length. A call that code made from a callee it built in stands for more
+ * calls of the program, which have no machine frame: their records are written here too, in the places before the
+ * callee's (site.builtInCallers), and the walk goes on with the frame's real owner, the outermost function.
  */
-static void arm32_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *function, stack_item *fp) {
+void arm32_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *function, stack_item *fp, int32_t frameBytes) {
     for(;;) {
         uint32_t word;
         memcpy(&word, frameBase + FRAME_CALL_INDEX, 4);
@@ -945,14 +849,17 @@ static void arm32_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *f
         const Int index = (Int) (word & ~RECORDED) - 1;
         uint32_t returnsTo;
         memcpy(&returnsTo, frameBase + FRAME_RETURNS_TO, 4);
-        site_record site;
+        const site_record *found_site;
         {
+            // (a site is never changed or taken away once it is registered, and the map keeps its entries where they
+            //  are when others are added: the entry is read after the lock is let go)
             std::shared_lock<std::shared_mutex> guard(sites_lock());
             auto found = sites_by_return().find((uintptr_t) returnsTo);
             if(found == sites_by_return().end()) return;        // (cannot happen: every direct call is registered before its code runs)
-            site = found->second;
+            found_site = &found->second;
         }
-        uint8_t *callerBase = frameBase + BODY_FRAME;
+        const site_record &site = *found_site;
+        uint8_t *callerBase = frameBase + frameBytes;
         stack_item *spBefore = fp + function->fpOffset;
         int32_t below;
         memcpy(&below, callerBase + 4 * FRAME_FP_BELOW_SP, 4);
@@ -965,20 +872,60 @@ static void arm32_fill_frames(fiber *task, uint8_t *frameBase, sharp_function *f
         record->pc = site.pc;
         record->native = true;
 
+        // the calls that were never made, on the way from the frame's owner down to the function that made this one
+        stack_item *ownersFp = callerFp - site.firstSlot;
+        for(const jit_built_in_caller &one : site.builtInCallers) {
+            frame *before = task->frames + (index - one.below);
+            before->sp = (Int) ((ownersFp + one.spSlot) - task->stack);
+            before->fp = (Int) ((ownersFp + one.fpSlot) - task->stack);
+            before->returnAddress = one.function;
+            before->pc = one.pc;
+            before->native = true;
+        }
+
         word |= RECORDED;
         memcpy(frameBase + FRAME_CALL_INDEX, &word, 4);
         frameBase = callerBase;
-        function = site.function;
-        fp = callerFp;
+        function = site.frameFunction;
+        fp = ownersFp;
+        frameBytes = site.frameBytes;
     }
+}
+
+/** (what a body's own code calls: its frame is a body's) */
+static void fill_frames_from_body(fiber *task, uint8_t *frameBase, sharp_function *function, stack_item *fp) {
+    arm32_fill_frames(task, frameBase, function, fp, BODY_FRAME);
 }
 
 bool Arm32Machine::keeps_fiber_state(const FiberPlaces &places) {
     state = places;
-    const char *text = DEBUG_VM_SETTING("SHARP_ARM_LAZY_STATE");
-    lazy_state = text == nullptr || text[0] != '0';
+    lazy_state = arm32_state_is_lazy();
     return lazy_state;
 }
+
+/**
+ *      if(*entry != null  &&  the machine stack is above thread->optimizedStackFloor) goto *entry;
+ *
+ * At a direct door, before the body's frame is made: r0 holds the thread and r1 the call's index, as whoever called
+ * handed them over (body_enter), and the optimized code takes them as a body does. r2 and r12 are free here.
+ * (The floor: optimized code has the larger frames, so the deepest part of a deep recursion stays in this code -
+ * multitasking/thread/stack_limits.h, OPTIMIZED_STACK_PART.)
+ */
+void Arm32Machine::enter_optimized_code_if_any(void *entry) {
+    int stay = label();
+    constant(R12, (uint32_t) (uintptr_t) entry);
+    memory(true, false, R12, R12, 0);
+    data_constant(ALWAYS, O_CMP, true, 0, R12, 0);
+    branch_to(C_EQ, stay);
+    memory(true, false, R2, R0, (int32_t) offsetof(sharp_thread, optimizedStackFloor));
+    data(ALWAYS, O_CMP, true, 0, STACK, R2);
+    branch_to(C_LO, stay);
+    jump_register(R12);
+    bind(stay);
+}
+
+/** the optimized code fell back into this code: the decimals that live in registers are read from the frame again */
+void Arm32Machine::optimized_code_fell_back() { reload_decimal_homes(); }
 
 /**
  * In a body C++ entered: the fiber says what runs, how deep, and the caller's record is written.
@@ -1101,7 +1048,7 @@ void Arm32Machine::callers_wanted() {
     add_constant(R1, STACK, 32 + 16);           // this body's frame: above what was just pushed
     constant(R2, (uint32_t) state.function);
     move(R3, p(FP));
-    constant(R12, (uint32_t) (uintptr_t) reinterpret_cast<void*>(arm32_fill_frames));
+    constant(R12, (uint32_t) (uintptr_t) reinterpret_cast<void*>(fill_frames_from_body));
     word(ALWAYS, 0x012FFF30u | (uint32_t) R12);                 // blx r12
     word(ALWAYS, 0x0CBD4B04u);                  // pop d4, d5
     word(ALWAYS, 0x08BD5E0Eu);                  // pop r1-r3, r9-r12, lr
@@ -1112,48 +1059,6 @@ void Arm32Machine::return_code(int code) { constant(R0, (uint32_t) code); }
 void Arm32Machine::jump_through_table(PReg table, PReg index) {
     // the program counter = table[index]
     word(ALWAYS, 0x07900000u | ((uint32_t) p(table) << 16) | ((uint32_t) PROGRAM << 12) | (2u << 7) | (uint32_t) p(index));
-}
-
-// ---------------------------------------------------------------------------------
-// Memory the processor may run. It is taken from the system a block at a time and handed out from
-// the front; nothing is given back (compiled functions live as long as the program).
-// ---------------------------------------------------------------------------------
-
-static std::mutex memory_lock;
-static uint8_t *block_at = nullptr;
-static size_t block_left = 0;
-
-static void *executable_memory(size_t bytes) {
-    std::lock_guard<std::mutex> guard(memory_lock);
-    bytes = (bytes + 15) & ~(size_t) 15;
-    if(bytes > block_left) {
-        size_t size = bytes > 256 * 1024 ? ((bytes + 4095) & ~(size_t) 4095) : 256 * 1024;
-        void *got = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if(got == MAP_FAILED) return nullptr;
-        block_at = (uint8_t*) got;
-        block_left = size;
-    }
-    void *result = block_at;
-    block_at += bytes;
-    block_left -= bytes;
-    return result;
-}
-
-void *Arm32Machine::install() {
-    if(bad) return nullptr;
-    // a jump holds the distance in words from two instructions after itself
-    for(const jump_to_fill &fill : jumps) {
-        int place = places[(size_t) fill.label];
-        if(place < 0) return nullptr;
-        int32_t distance = place - ((int32_t) fill.at + 2);
-        words[fill.at] |= (uint32_t) distance & 0x00FFFFFFu;
-    }
-    void *code = executable_memory(words.size() * 4);
-    if(code == nullptr) return nullptr;
-    memcpy(code, words.data(), words.size() * 4);
-    // the processor keeps instructions it has read: tell it these are new
-    __builtin___clear_cache((char*) code, (char*) code + words.size() * 4);
-    return code;
 }
 
 } // namespace armjit

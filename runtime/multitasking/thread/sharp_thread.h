@@ -48,6 +48,11 @@ struct sharp_thread {
     // and prepare_method() raises stack_overflow_exception when it is passed.
     // 0: not a thread that runs Sharp code (nothing is tested).
     uintptr_t nativeStackFloor;
+    // ... and the lowest address a call goes on in the OPTIMIZING compiler's code at (jit/optimizing). Its machine
+    // frames are several times those 32 bytes, so only the first part of the stack is for it (OPTIMIZED_STACK_PART):
+    // further down a call stays in the first compiler's code (jit/x64/sections/entry.cpp), and a recursion gets
+    // nearly as deep as it always did. 0: nothing is tested.
+    uintptr_t optimizedStackFloor;
     // What this thread keeps for its `native` calls (sni/sni_runtime.h): how deep it is inside C++,
     // the objects C++ may be using, a problem C++ reported. Null until its first native call.
     struct sni_thread_state *sni;

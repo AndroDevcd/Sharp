@@ -49,6 +49,16 @@ static bool wants_record(const sharp_function *f, int levels) {
 }
 
 /**
+ * For the optimizing compiler's code (jit/optimizing), which makes its calls as direct_call below does: does a call of
+ * `callee` write its record at once? Yes when the callee's own code enters C++, for then the record is read on every
+ * call (record_the_way_back) - a callee that is compiled says so itself, one that is not yet is looked at.
+ */
+bool arm_call_writes_record(const sharp_function *callee) {
+    const bool compiled = callee->isHighFrequency && callee->jfunc != nullptr && callee->jfunc->directEntry != nullptr;
+    return compiled ? callee->jfunc->leavesRegisterMode : wants_record(callee, 1);
+}
+
+/**
  * if((task->callFramePtr + 1) >= task->frameSize  ||  the thread's machine stack is nearly used up)
  *      -> the slow way (it grows the frame list; or raises stack_overflow_exception: the call
  *         below is a real machine call - sharp_thread.nativeStackFloor)

@@ -49,6 +49,11 @@ void jit_rt_invoke_delegate(Int address, Int argSize, Int staticCall);
 // An empty entry is all ones, which is no class.
 const int VIRTUAL_CALL_CACHE_ENTRIES = 4;
 uint64_t* jit_new_virtual_call_cache();         // (lives as long as the program, like the code that reads it)
+// ... and the same for the call at instruction `pc` of `function`, written down so that it can be found again: the
+// optimizing compiler reads which classes that call has met (jit/optimizing/form/build_calls.cpp)
+struct sharp_function;
+uint64_t* jit_new_virtual_call_cache(const sharp_function *function, Int pc);
+uint64_t* jit_virtual_call_cache_of(const sharp_function *function, Int pc);    // null: there is none
 void jit_rt_invoke_virtual(Int address, Int argumentCount, uint64_t *cache);   // the slow way: look it up, remember it, call it
 
 /**

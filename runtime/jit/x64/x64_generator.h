@@ -155,6 +155,15 @@ const int CALL_MARK_BYTES = 7;
 /** [LAZY-RECORD] writes the frame records direct calls left out, from this machine frame up: the long way (opcode/direct_calls.cpp) */
 void jit_rt_fill_frames(fiber *task, uintptr_t *machineFrame, sharp_function *callee, stack_item *calleeFp);
 
+// ---- for the optimizing compiler's own direct calls (opcode/direct_calls.cpp says what each is) ----
+
+// (`builtInCallers`: the callers of this call that have no machine frame of their own - jit_compiler.h,
+//  jit_built_in_caller; jit_rt_fill_frames writes their records with the record of the call itself)
+void jit_call_mark(uint8_t mark[CALL_MARK_BYTES], const sharp_function *caller, opcode_instr *callPc, int32_t callerFrameExtra,
+                   int32_t callerFirstSlot = 0, const std::vector<jit_built_in_caller> &builtInCallers = {});
+int32_t jit_frame_limit();
+bool jit_call_writes_record(const sharp_function *caller, const sharp_function *callee);
+
 /** what an emit_<kind>() function says about the current instruction */
 enum emit_result {
     emitted,            // machine code written
@@ -190,6 +199,22 @@ public:
 
     /** where the rare code behind the instructions begins: the slow paths and the sections (the code map of x64_compiler.cpp) */
     asmjit::Label rare_code_label() const { return factWasWrong; }
+    asmjit::Label call_not_finished_label() const { return callNotFinished; }   // (for the optimized code: jit_compiled_function::callNotFinishedEntry)
+    /**
+     * The frame slots the jump table's entry of the instruction at `at` reads back from memory before the instruction
+     * runs ([REG-TRACK], emit_rebuild_stubs): up to three whose OBJECT it loads, and one whose NUMBER; -1 for none.
+     * Whoever enters this code at `at` must have those slots right in the fiber's stack - also one the bytecode itself
+     * never reads again. (For the optimized code, which writes only what is still read: jit_compiled_function::entrySlots.)
+     */
+    void slots_read_at_entry(Int at, int32_t slots[4]) const {
+        slots[0] = slots[1] = slots[2] = slots[3] = -1;
+        if(tracking == 0 || (size_t)at >= knownAtStart.size()) return;
+        const register_facts &f = knownAtStart[(size_t)at];
+        slots[0] = (int32_t)f.objectInRdx;
+        slots[1] = (int32_t)f.fieldsInRcx;
+        slots[2] = (int32_t)f.objectInRax;
+        slots[3] = (int32_t)f.indexInRcx;
+    }
 
     // ---- results, read by X64Compiler ----
     std::vector<asmjit::Label> labels;  // machine code of each instruction, by pc
@@ -199,6 +224,11 @@ public:
     asmjit::Label directEntry;          // where compiled code calls this function
     asmjit::Label doorEntry;            // the same door for the C++ door: the function then returns the long way
     asmjit::Label declineFromRegisters; // what the jump table holds for a word that is no instruction
+    asmjit::Label fallBackEntry;        // where the optimized code of this function carries on in this code (sections/exits.cpp)    // by pc of a calling instruction: where the function it calls directly returns to (not set: the instruction makes
+    // no direct call). For the optimizing compiler, which builds callees into their callers: when such code falls
+    // back in the middle of a callee, the callee's own code must find a caller to return to - this place in the
+    // caller's code (jit_compiled_function::afterCallTable; opcode/direct_calls.cpp binds them).
+    std::vector<asmjit::Label> returnsHere;
     Int count;                          // number of bytecode words
     int blockedBy = -1;                 // the opcode that could not be compiled
 
@@ -233,6 +263,9 @@ private:
     // [LAZY-RECORD] writes the frame records that direct calls left out (keeps every register; opcode/direct_calls.cpp)
     asmjit::Label fillFrames;
     void emit_fill_frames();
+    // THE OPTIMIZING COMPILER (jit/optimizing): a door goes on in the optimized code once there is some (sections/entry.cpp)
+    asmjit::Label toOptimized;
+    void enter_optimized_code_if_any(size_t entryField);
     void call_site_mark(opcode_instr *callPc);
     bool inInstructions = false;    // the instructions are being written (not the doors, the slow paths, the sections)
     bool leavesRegisterMode = false;        // an instruction's own code can leave register mode, or calls a function whose

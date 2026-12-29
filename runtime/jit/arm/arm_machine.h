@@ -208,6 +208,18 @@ public:
     virtual void return_code(int code) = 0;         // what the function returns to C++
     virtual void jump_through_table(PReg table, PReg index) = 0;       // goto table[index]
 
+    // ---- THE OPTIMIZING COMPILER'S CODE (jit/optimizing). A machine that has none does nothing in either.
+    // At a door, before the body's frame is made - `entry`: where the address of the optimized code is kept, once
+    // there is some (jit_compiled_function::optimizedEntry / optimizedDoorEntry):
+    //      if(*entry != null && the thread's machine stack is not deep) goto *entry;     // sharp_thread.h, optimizedStackFloor
+    // Everything is handed on as the door found it. (Deep in a recursion the call stays in this code: the optimized
+    // code's machine frame is several times the body's - jit/x64/sections/entry.cpp says the same of x86-64.)
+    virtual void enter_optimized_code_if_any(void * /*entry*/) {}
+    // The optimized code fell back into this code in the middle (sections/dispatch.cpp, fallBackEntry): it wrote the
+    // fiber's memory itself, and every copy the machine keeps in a CPU register is read again - the VM registers,
+    // the locals, their objects.
+    virtual void optimized_code_fell_back() {}
+
     // ---- numbers kept in CPU registers ("homes") - a machine that has registers to spare overrides these
     // The generator says which of the function's local numbers it reads and writes most (their
     // offsets from FP; the ones used as whole numbers, the ones used as decimals; the most used
