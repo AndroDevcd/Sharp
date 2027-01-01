@@ -37,7 +37,7 @@ extern "c_test" {
     def ret_f32(x: c_float) : c_float;
     def ret_f64(x: c_double) : c_double;
     def ret_ptr(p: pointer, add: c_int) : pointer;
-    def text_length(text: string) : long;
+    def text_length(text: string?) : long;
     def sum_array(values: int[], count: c_int) : long;
     def no_result(into: int[], value: c_int);
     def fill_rect(into: int[], first: c_int);
@@ -109,7 +109,7 @@ def main(args: string[]) {
     // ---- strings, arrays, addresses
     same("text_length", text_length("twelve chars"), 12);
     nothing : string? = null;
-    same("text_length(null)", text_length(nothing!!), 0 - 1);
+    same("text_length(null)", text_length(nothing), 0 - 1);
     values : int[] = { 10, 0 - 20, 30, 40, 50 };
     same("sum_array", sum_array(values, 5), 110);
     one := new int[1];

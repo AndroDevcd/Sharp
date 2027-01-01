@@ -56,6 +56,28 @@ struct sharp_object;
 bool c_struct_to_object(const std::string &text, const uint8_t *bytes, object *slot, std::string &why);
 bool c_struct_from_object(const std::string &text, sharp_object *o, uint8_t *bytes, std::string &why);
 
+/**
+ * A STRUCT WHERE NO C FUNCTION IS CALLED (std/c/struct.sharp: to_bytes, from_bytes, read_from, write_to).
+ * The executable lists every struct class of the program as a signature spells it (c_declare_struct, from
+ * the loader), so an object of one can be laid out as C's bytes, and read back from them, at any time:
+ *
+ *      c_struct_size         how many bytes C has for the struct `o` is
+ *      c_struct_to_bytes     the fields of `o`, laid out into the byte array `bytes`
+ *      c_struct_from_bytes   the byte array `bytes`, read back into the fields of `o`
+ *      c_struct_read_at      the struct C has at `address`, read into the fields of `o`
+ *      c_struct_write_at     the fields of `o`, laid out at `address`
+ *
+ * Each throws when `o` is null or not of a struct class, `bytes` is not an array of at least that many
+ * bytes, or `address` is 0. An address that is not memory the program may use crashes the program, as it
+ * does in C; the crash report says which struct was being read or written, and where (c_describe_call).
+ */
+void c_declare_struct(const std::string &text);
+uint32_t c_struct_size(sharp_object *o);
+void c_struct_to_bytes(sharp_object *o, sharp_object *bytes);
+void c_struct_from_bytes(sharp_object *o, sharp_object *bytes);
+void c_struct_read_at(sharp_object *o, uintptr_t address);
+void c_struct_write_at(sharp_object *o, uintptr_t address);
+
 /** Open the library and find the function now (instead of at the first call). Throws when it is not there. */
 void c_link(sharp_function *fun);
 /** Find every extern function of the program now: "" when all are there, otherwise what is missing. */
@@ -63,6 +85,7 @@ std::string c_link_all();
 
 /**
  * For the crash report: when this thread is inside a C function right now, what that function
- * is, how it was declared and what it was handed; "" when it is not.
+ * is, how it was declared and what it was handed; when it is reading or writing a struct at an
+ * address, which struct and where; "" when it is doing neither.
  */
 std::string c_describe_call(sharp_thread *thread);

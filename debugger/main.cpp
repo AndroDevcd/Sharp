@@ -165,7 +165,7 @@ int main(int argc, const char* argv[]) {
         else if(opt("-nojit")) {
             // sdb never compiles to machine code
         }
-        else if(opt("-mem") || opt("-youngmem") || opt("-maxlmt") || opt("-stack") || opt("-istack") || opt("-gcstress")) {
+        else if(opt("-mem") || opt("-youngmem") || opt("-stack") || opt("-istack") || opt("-gcstress")) {
             // a VM option with a value: both go to the VM as they are
             forVm.push_back(argv[i]);
             if(i + 1 < argc) forVm.push_back(argv[++i]);
@@ -195,14 +195,14 @@ int main(int argc, const char* argv[]) {
         // a coverage run: the program from start to end, as `sharp` runs it - nobody is asked anything
         c_options.jit = false;
         coverage_wanted(coverageFolder, coverageRoot, coverageMinimum);
-        return coverage_report(str_start((int)forVm.size(), forVm.data()));
+        return coverage_report(start_vm((int)forVm.size(), forVm.data()));
     }
 
     if(profile) {
         // a profile run: the same, measured
         c_options.jit = false;
         profile_wanted(options.program, profileFolder, profileRoot, profileChecked);
-        return profile_report(str_start((int)forVm.size(), forVm.data()));
+        return profile_report(start_vm((int)forVm.size(), forVm.data()));
     }
 
     // the full-screen view, where there is a terminal to draw it on and a person to look at it
@@ -226,7 +226,7 @@ int main(int argc, const char* argv[]) {
     sdb_hold_when_loaded();
     std::thread prompt(options.machinePort != 0 ? run_machine : run_prompt);
 
-    int result = str_start((int)forVm.size(), forVm.data());
+    int result = start_vm((int)forVm.size(), forVm.data());
 
     sdb_program_ended(result);
     prompt.join();

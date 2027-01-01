@@ -134,6 +134,11 @@ enum interrupt_flag
     OP_FIBER_POOL = 0x83,            // ebx: 0 how many bytes the pool of finished fibers holds, 1 empty it at its next use; ebx: the bytes held now (fiber.cpp)
     OP_SCHED_TIME = 0x81,            // bmr: the scheduler's clock in nanoseconds - steady, and standing still while a debugger holds the
                                      // program: the clock a delay goes by, for deadlines; not for telling the time (time.cpp)
+    OP_C_STRUCT_SIZE = 0x84,         // pop: an object of a struct class; ebx: how many bytes C has for the struct (cffi/c_bind.h)
+    OP_C_STRUCT_COPY = 0x85,         // pop: an array of bytes, an object of a struct class; ebx: 0 the object's fields are laid out
+                                     // into the array as C's bytes, 1 the array's bytes are read back into the fields
+    OP_C_STRUCT_AT = 0x86,           // pop: an object of a struct class; ecx: an address; ebx: 0 the struct C has there is read into
+                                     // the object's fields, 1 the fields are laid out there
 };
 
 #endif //SHARP_VM_INTERRUPT_FLAG_H

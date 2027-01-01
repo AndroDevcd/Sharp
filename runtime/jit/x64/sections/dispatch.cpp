@@ -4,7 +4,7 @@
 // Every instruction of a compiled function has an address in the function's
 // jump table, so the function can be continued anywhere: after a context
 // switch, at an exception handler, at the top of a hot loop the interpreter
-// hands over, and for the computed jumps (BRH / IFE / IFNE).
+// hands over, and for the computed jumps (IFE / IFNE).
 //
 //      resume check:   if(thread->signal) look at it first   (the interpreter's state_check:)
 //                      rax = task->pc - task->rom             (in instructions)

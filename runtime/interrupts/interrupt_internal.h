@@ -164,6 +164,9 @@ void op_c_keep(Int interrupt);
 void op_c_drop(Int interrupt);
 void op_c_serve_one(Int interrupt);
 void op_c_serve_start(Int interrupt);
+void op_c_struct_size(Int interrupt);
+void op_c_struct_copy(Int interrupt);
+void op_c_struct_at(Int interrupt);
 
 // native_lib.cpp - native libraries (SNI)
 void op_load_library(Int interrupt);

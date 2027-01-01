@@ -20,7 +20,7 @@ string executable;
 std::list<string> exeArgs;
 
 void help() {
-    std::cerr << "Usage: " << progname << " {OPTIONS} EXECUTABLE" << std::endl;
+    cout << "Usage: " << progname << " {OPTIONS} EXECUTABLE" << endl;
     cout << "Executable must be built with sharpc to be executed\n" << endl;
     cout << "[-options]\n\n    -V                     print the version number and exit" << endl;
     cout <<               "    -showversion           print the version number and continue." << endl;
@@ -37,7 +37,7 @@ void help() {
     cout <<               "                           More is fewer collections, each a little longer: for a program of many threads." << endl;
     cout <<               "    -stack<size:type>      set the default physical stack size allowed to threads." << endl;
     cout <<               "    -istack<size:type>     set the default internal stack size allotted to the virtual machine." << endl;
-    cout <<               "    --h -?                 display this help message." << endl;
+    cout <<               "    -h -?                  display this help message." << endl;
 }
 
 void print_version() {
@@ -63,7 +63,6 @@ uInt mem_str_to_bytes(const char *str, string option) {
             parsedDigit = true;
             ss << size.at(i);
         } else if(isalpha(size.at(i))) {
-            string num = ss.str(); // 1028M
             unsigned long limit = strtoul(ss.str().c_str(), NULL, 0);
             switch(size.at(i)) {
                 case 'k':
@@ -124,7 +123,7 @@ extern "C" { int _dowildcard = 0; }
 #endif
 
 #define opt(v) strcmp(argv[i], v) == 0
-int  str_start(int argc, const char* argv[]) {
+int start_vm(int argc, const char* argv[]) {
     if (argc < 2) { // We expect at least 1 argument: the executable
         help();
         return 1;
@@ -147,9 +146,6 @@ int  str_start(int argc, const char* argv[]) {
         else if(opt("-showversion")){
             print_version();
         }
-        else if(opt("-debug")) {
-            c_options.debugMode = true;
-        }
         else if(opt("-nojit")) {
             c_options.jit = false;
         }
@@ -168,9 +164,9 @@ int  str_start(int argc, const char* argv[]) {
             error("option `" + string(argv[i]) + "` is the debug VM's: run the program with  sharp --debug " + string(argv[i]) + " ...");
         }
 #endif
-        else if(opt("-maxlmt") || opt("-mem")){
+        else if(opt("-mem")){
             if(i+1 >= argc)
-                error("maximum memory limit required after option `" + string(argv[i]) + "`");
+                error("maximum memory limit required after option `-mem`");
             else {
                 size_t sz = mem_str_to_bytes(argv[i+1], argv[i]);
                 i++;

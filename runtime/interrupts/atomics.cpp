@@ -34,16 +34,9 @@
 // See interrupt_internal.h for what a handler is.
 //
 #include "interrupt_internal.h"
+#include "atomics.h"
 
-// what `ebx` asks for
-enum atomic_step {
-    step_load = 0,                // the value
-    step_store = 1,               // becomes `ecx`
-    step_exchange = 2,            // becomes `ecx`; the value it had
-    step_compare_and_set = 3,     // becomes `egx` when it is `ecx`; 1 when it did
-    step_add = 4,                 // a whole number: `ecx` more; the value it has after
-    step_add_decimal = 5,         // a decimal: `ecx` more; the value it has after
-};
+// (what `ebx` asks for: atomic_step, atomics.h. `ecx` is the first value, `egx` the second.)
 
 /** the one item of the array an atomic keeps its value in; refused when it is not such an array */
 static sharp_object* atomic_cell(sharp_object *cell, bool numbers) {
@@ -55,6 +48,27 @@ static sharp_object* atomic_cell(sharp_object *cell, bool numbers) {
             ? "an atomic number keeps its value in an array of one 8-byte number"
             : "an atomic reference keeps its value in an array of one object");
     return cell;
+}
+
+int64_t atomic_whole_step(sharp_object *of, int64_t step, int64_t first, int64_t second) {
+    sharp_object *cell = atomic_cell(of, true);
+    int64_t *value = &cell->element<int64_t>(0);
+
+    switch(step) {
+        case step_load:
+            return __atomic_load_n(value, __ATOMIC_SEQ_CST);
+        case step_store:
+            __atomic_store_n(value, first, __ATOMIC_SEQ_CST);
+            return 0;
+        case step_exchange:
+            return __atomic_exchange_n(value, first, __ATOMIC_SEQ_CST);
+        case step_compare_and_set:
+            return __atomic_compare_exchange_n(value, &first, second, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? 1 : 0;
+        case step_add:
+            return __atomic_add_fetch(value, first, __ATOMIC_SEQ_CST);
+        default:
+            throw vm_exception(vm.ill_state_except, "atomic_s: a step that is not one");
+    }
 }
 
 //

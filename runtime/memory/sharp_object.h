@@ -223,7 +223,8 @@ struct object_heap;
  *      28-30   the kind                      kind() - object_kind
  *      31      spare                         (so the collector's bits begin a byte of their own)
  *      32-33   the generation                is_young() / is_old() / is_permanent()
- *      34      spare                         (whether the collector reached the object is not here:
+ *      34      aged                          is_aged(): young, and it survived one minor collection
+ *                                            (whether the collector reached the object is not here:
  *                                            it is a bit of the page - heap_page::mark in heap.h)
  *      35      remembered                    is_remembered()
  *      36      has a lock                    has_lock()
@@ -262,6 +263,9 @@ private:
     // the collector's bits: the upper half of the word (a 32-bit word of its own at +4 for the JITs)
     static constexpr int COLLECTOR_SHIFT = 32;
     static constexpr uint64_t GENERATION_BITS = (uint64_t) 0x3 << COLLECTOR_SHIFT;
+    // not a generation of its own: an aged object is young still, and the write barrier, which reads the generation
+    // only, treats it as any young one
+    static constexpr uint64_t AGED_BIT = (uint64_t) 1 << 34;
     static constexpr uint64_t REMEMBERED_BIT = (uint64_t) 1 << 35;
     static constexpr uint64_t LOCK_BIT = (uint64_t) 1 << 36;
     // the identity hash of an instance or statics: the rest of the word
@@ -520,11 +524,14 @@ public:
 
     // ---- what the collector keeps in the header
 
-    /** made since the last collection */
+    /** made since the last collection, or aged (below) */
     OBJECT_ACCESSOR bool is_young() const { return (read_bits() & GENERATION_BITS) == 0; }
-    /** survived a collection (a permanent object is old too) */
+    /** survived its collections: a minor one frees it no more (a permanent object is old too) */
     OBJECT_ACCESSOR bool is_old() const { return (read_bits() & GENERATION_BITS) != 0; }
     OBJECT_ACCESSOR void make_old() { set_bits(OLD << COLLECTOR_SHIFT); }
+    /** young, and it survived one minor collection: old when it survives the next (tracing_collector.h, GENERATIONS) */
+    OBJECT_ACCESSOR bool is_aged() const { return (read_bits() & AGED_BIT) != 0; }
+    OBJECT_ACCESSOR void make_aged() { set_bits(AGED_BIT); }
     /** lives as long as the program (tgc_make_permanent) */
     OBJECT_ACCESSOR bool is_permanent() const { return generation() == PERMANENT; }
     OBJECT_ACCESSOR void make_permanent() { set_bits(PERMANENT << COLLECTOR_SHIFT); }
@@ -804,6 +811,9 @@ sharp_object* create_object(Int size, data_type type, bool unsafe = false);
 sharp_object* create_empty_array(data_type type);   // length 0, but an object
 // a new array like `from` (its kind and element type), `length` long, its first elements copied from `from`, the rest 0
 sharp_object* create_resized(sharp_object *from, Int length);
+// called by an instruction at its start, before it makes an array: for a large one that does not fit, a full
+// collection runs right there (sharp_object.cpp)
+void make_room_for_array(Int length, size_t elementBytes);
 // a new string with this text (one object: the header, then the bytes - also for an empty text)
 sharp_object* create_string(std::string_view text, bool unsafe = false);
 // a new string of two texts, one after the other: made once, each copied once

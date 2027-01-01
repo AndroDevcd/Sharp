@@ -45,7 +45,7 @@ static const uint32_t classBytes[SIZE_CLASSES] = {
 
 /*
  * What a page of each class looks like: how many blocks, where the first one starts (behind the
- * header and its two bitmaps, at a multiple of 16), how many bitmap words. Worked out once.
+ * header and its three bitmaps, at a multiple of 16), how many bitmap words. Worked out once.
  */
 struct page_shape {
     uint32_t blockSize, blockCount, firstBlock, words, reciprocal;
@@ -55,7 +55,7 @@ static page_shape shapes[SIZE_CLASSES];
 uint8_t size_class_by_eighths[LARGEST_BLOCK / 8 + 1];     // the size class of (bytes + 7) / 8 (size_class_of in heap.h)
 
 static size_t header_bytes(uint32_t words) {
-    size_t bytes = offsetof(heap_page, bits) + 2 * sizeof(uint64_t) * words;
+    size_t bytes = offsetof(heap_page, bits) + 3 * sizeof(uint64_t) * words;      // (mark, live and aged bits)
     return (bytes + 15) & ~(size_t) 15;
 }
 
@@ -73,7 +73,7 @@ static bool work_out_shapes() {
         shape.firstBlock = (uint32_t) header_bytes(shape.words);
         shape.blockCount = (uint32_t)((HEAP_PAGE_BYTES - shape.firstBlock) / shape.blockSize);
         // the bitmaps behind the header may leave fewer blocks than were planned for: then they
-        // need fewer words too (the 16-byte class: 4029 blocks, 63 words, not 64). Every word is a
+        // need fewer words too (the 16-byte class: 3995 blocks, 63 words, not 64). Every word is a
         // word of blocks that exist - link_free_blocks() and the sweep count on it.
         shape.words = (shape.blockCount + 63) / 64;
         shape.reciprocal = (uint32_t)(((uint64_t) 1 << 32) / shape.blockSize + (((uint64_t) 1 << 32) % shape.blockSize ? 1 : 0));
@@ -325,7 +325,7 @@ static bool count_as_in_use(heap_cache *cache, size_t bytes, bool unsafe) {
     size_t wanted = bytes - credit;
     size_t more = wanted > CREDIT_BYTES ? wanted : CREDIT_BYTES;
     // (near the memory limit only what is wanted: out of memory comes exactly where it did without credit)
-    if(gc.managedBytes.load(std::memory_order_relaxed) + more + CREDIT_BYTES >= gc.memoryLimit) more = wanted;
+    if(gc.managedBytes.load(std::memory_order_relaxed) + more + CREDIT_BYTES >= tgc_ordinary_limit()) more = wanted;
     if(!reserve_bytes_if_room(more, false)) return false;
     cache->credit.store(credit + more - bytes, std::memory_order_relaxed);
     return true;
@@ -340,6 +340,7 @@ static void shape_page(heap_page *page, int c) {
     page->reciprocal = shape.reciprocal;
     page->words = shape.words;
     page->live_count = 0;
+    page->aged_count = 0;
     page->counted_blocks = 0;
     page->given_back = 0;
     page->linked_up_to = 0;
@@ -350,7 +351,7 @@ static void shape_page(heap_page *page, int c) {
     page->mapped_bytes = HEAP_PAGE_BYTES;
     page->free_list = nullptr;
     page->owner = nullptr;
-    memset(page->bits, 0, 2 * sizeof(uint64_t) * shape.words);
+    memset(page->bits, 0, 3 * sizeof(uint64_t) * shape.words);
     if(page->touched < shape.firstBlock) page->touched = shape.firstBlock;
 }
 
@@ -423,11 +424,11 @@ static heap_page* new_page(bool &fresh) {
 }
 
 /**
- * The next free blocks of a page, from its live bits: at most `most` of the blocks not alive from
+ * The next free blocks of a page, from its live and aged bits: at most `most` of the blocks not alive from
  * page->linked_up_to on, linked in the order of their addresses (new objects then fill the page
  * from one end to the other), each marked free. `stoppedAt`: the first block not looked at.
  *
- * Linking a whole page at once wrote every one of its blocks - up to 4029 of them, 64 KB - before
+ * Linking a whole page at once wrote every one of its blocks - up to 3995 of them, 64 KB - before
  * the first object was made, and each was written again when it was used: 7% of all the work of
  * binarytrees went there. A few KB at a time, a block is written just before it is used, while
  * it is in the cache anyway.
@@ -436,11 +437,11 @@ static void* link_free_blocks(heap_page *page, uint32_t most, uint32_t &count, u
     void *first = nullptr;
     char *last = nullptr;
     count = 0;
-    const uint64_t *live = page->live_bits();
+    const uint64_t *live = page->live_bits(), *aged = page->aged_bits();
     uint32_t i = page->linked_up_to, end = page->block_count;
     while(i < end && count < most) {
         uint32_t w = i >> 6, wordEnd = (w + 1) * 64;
-        uint64_t freeBits = ~live[w] & (~(uint64_t) 0 << (i & 63));
+        uint64_t freeBits = ~(live[w] | aged[w]) & (~(uint64_t) 0 << (i & 63));
         if(wordEnd > end) {             // (the last word: no bits for blocks that do not exist)
             freeBits &= ((uint64_t) 1 << (end & 63)) - 1;
             wordEnd = end;
@@ -674,6 +675,7 @@ static void shape_large(heap_page *page, size_t blockBytes, size_t front, size_t
     page->reciprocal = 0;           // (every address of it is in block 0)
     page->words = 1;
     page->live_count = 0;
+    page->aged_count = 0;
     page->counted_blocks = 1;
     page->given_back = 0;
     page->linked_up_to = 1;         // (its one block is handed out: an object from now on)
@@ -684,13 +686,13 @@ static void shape_large(heap_page *page, size_t blockBytes, size_t front, size_t
     page->mapped_bytes = mapped;
     page->free_list = nullptr;
     page->owner = nullptr;
-    page->bits[0] = page->bits[1] = 0;
+    page->bits[0] = page->bits[1] = page->bits[2] = 0;
 }
 
 static void* allocate_large(size_t bytes, bool unsafe, bool &zeroed) {
     size_t front = header_bytes(1);
     if(bytes > SIZE_MAX - front - HEAP_PAGE_BYTES) {        // (a size that wraps around)
-        next_out_of_memory_can_be_caught();     // (no machine could hold it: the program may catch it)
+        allow_out_of_memory_catch();     // (no machine could hold it: the program may catch it)
         throw vm_exception(vm.out_of_memory_except, "out of memory");
     }
 
@@ -877,7 +879,7 @@ void heap_drop_cache(heap_cache *cache) {
 
 /** does block i of the page hold an object? */
 static bool holds_object(heap_page *page, uint32_t i) {
-    if(page->is_live(i)) return true;
+    if(page->is_live(i) || page->is_aged(i)) return true;
     // not alive after the last collection: an object made since, if a thread took the page since
     // and the block was handed out - linked, and not on a free list now
     return page->taken && i < page->linked_up_to && !object_heap::is_free(page->block(i));
@@ -912,16 +914,52 @@ sharp_object* heap_object_containing(const void *address) {
     return nullptr;
 }
 
-/** a page after a collection: the live bits from the marks; what died is no longer counted */
-static void sweep_page(heap_page *page, bool full, heap_sweep_result &result) {
-    uint64_t *mark = page->mark_bits(), *live = page->live_bits();
-    uint32_t alive = 0;
-    for(uint32_t w = 0; w < page->words; w++) {
-        uint64_t now = full ? mark[w] : (live[w] | mark[w]);
-        live[w] = now;
-        mark[w] = 0;
-        alive += (uint32_t) __builtin_popcountll(now);
+/*
+ * A page after a collection, from its bitmaps alone; what died is no longer counted. What stays:
+ *
+ *      sweep_everything        reached                                 -> live
+ *      sweep_young             live before, or reached                 -> live
+ *      sweep_young_ageing      live before, or reached and aged before -> live
+ *                              reached and not aged before             -> aged
+ *
+ * An aged block that was not reached is free in all three. A large object's page has no aged
+ * blocks: the object is old the first time it survives. A page without aged blocks in a collection
+ * that does not age is the two bitmaps it always was: the aged bits are not read.
+ */
+static void sweep_page(heap_page *page, sweep_kind kind, heap_sweep_result &result) {
+    uint64_t *mark = page->mark_bits(), *live = page->live_bits(), *aged = page->aged_bits();
+    uint32_t alive = 0, agedNow = 0, livedOn = 0;
+    if(kind == sweep_young_ageing && page->size_class != NOT_A_SIZE_CLASS) {
+        for(uint32_t w = 0; w < page->words; w++) {
+            uint64_t reached = mark[w], before = aged[w];
+            live[w] |= reached & before;
+            aged[w] = reached & ~before;
+            mark[w] = 0;
+            livedOn += (uint32_t) __builtin_popcountll(reached & before);
+            agedNow += (uint32_t) __builtin_popcountll(aged[w]);
+            alive += (uint32_t) __builtin_popcountll(live[w] | aged[w]);
+        }
+    } else if(page->aged_count != 0) {
+        for(uint32_t w = 0; w < page->words; w++) {
+            uint64_t now = kind == sweep_everything ? mark[w] : (live[w] | mark[w]);
+            livedOn += (uint32_t) __builtin_popcountll(mark[w] & aged[w]);
+            live[w] = now;
+            aged[w] = 0;
+            mark[w] = 0;
+            alive += (uint32_t) __builtin_popcountll(now);
+        }
+    } else {
+        for(uint32_t w = 0; w < page->words; w++) {
+            uint64_t now = kind == sweep_everything ? mark[w] : (live[w] | mark[w]);
+            live[w] = now;
+            mark[w] = 0;
+            alive += (uint32_t) __builtin_popcountll(now);
+        }
     }
+    page->aged_count = agedNow;
+    result.agedBlocks += agedNow;
+    result.agedBytes += (uInt) agedNow * page->block_size;
+    result.agedLivedOn += livedOn;
 
     uint32_t freed = page->counted_blocks > alive ? page->counted_blocks - alive : 0;
     result.freedBytes += (uInt) freed * page->block_size;
@@ -1013,16 +1051,18 @@ void heap_census(int shown) {
     }
 }
 
-void heap_sweep(bool full, heap_sweep_result &result) {
+void heap_sweep(sweep_kind kind, heap_sweep_result &result) {
+    const bool full = kind == sweep_everything;
     result = heap_sweep_result();
     std::vector<std::pair<heap_page*, heap_cache*>> kept;       // the pages their threads go on in (below)
+    std::vector<heap_page*> withAged;                           // the pages that have aged blocks now
 
     if(full) {
         // every page: what was reached lives, nothing else
         for(int c = 0; c < SIZE_CLASSES; c++) heap.partial[c].clear();
         each_page([&result](heap_page *page) {
             if(page->place == page_empty) return;
-            sweep_page(page, true, result);
+            sweep_page(page, sweep_everything, result);
             if(page->live_count == 0) to_empty_pages(page);
             else if(page->live_count < page->block_count) {
                 page->place = page_partial;
@@ -1034,11 +1074,13 @@ void heap_sweep(bool full, heap_sweep_result &result) {
             std::sort(heap.partial[c].begin(), heap.partial[c].end(),
                       [](heap_page *a, heap_page *b) { return a->live_count > b->live_count; });
     } else {
-        // the pages threads took since the last collection: the only ones young objects can be in
+        // the pages threads took since the last collection and the ones with aged blocks: the only
+        // ones young objects can be in
         // (a large object's page among them has one block: alive and in use, or empty)
         for(heap_page *page : heap.taken) {
             uint32_t countedBefore = page->counted_blocks;
-            sweep_page(page, false, result);
+            sweep_page(page, kind, result);
+            if(page->aged_count != 0) withAged.push_back(page);
             bool listed = page->place == page_partial;
             if(page->live_count == 0) {
                 if(listed) {
@@ -1086,6 +1128,13 @@ void heap_sweep(bool full, heap_sweep_result &result) {
             page->place = page_partial;
             heap.partial[page->size_class].push_back(page);
         }
+    }
+    // a page with aged blocks is swept by the next minor collection whether a thread takes it or not:
+    // that sweep is what frees the aged blocks nobody reached
+    for(heap_page *page : withAged) {
+        if(page->taken) continue;       // (its thread keeps it: listed already)
+        page->taken = 1;
+        heap.taken.push_back(page);
     }
     for(int c = 0; c < SIZE_CLASSES; c++) partial_changed(c);
 

@@ -69,7 +69,7 @@ bool reserve_bytes_if_room(size_t bytes, bool unsafe) {
     }
 
     // out of memory (tracing_collector.h). What was asked for now is not made and not counted.
-    if(answer == allocation_raises) next_out_of_memory_can_be_caught();
+    if(answer == allocation_raises) allow_out_of_memory_catch();
     else tgc_out_of_memory_is_fatal();
     return false;
 }
@@ -325,6 +325,7 @@ void gc_startup() {
     );
 }
 
+#ifdef SHARP_DEBUG_VM
 struct object_count {
     long types[type_label + 1] = {};
     long total = 0, permanent = 0;
@@ -337,7 +338,7 @@ static void count_object(sharp_object *o, void *data) {
     if(o->is_permanent()) count.permanent++;
 }
 
-/** Printed when the program runs out of memory. */
+/** Printed when the program runs out of memory (the debug VM only). */
 void print_memory_diagnostics() {
     cout << "Memory Diagnostics\n";
     cout << "====================================\n\n";
@@ -360,3 +361,4 @@ void print_memory_diagnostics() {
 
     cout << "most found type: " << highestIndex << ":" << highestCount << endl;
 }
+#endif

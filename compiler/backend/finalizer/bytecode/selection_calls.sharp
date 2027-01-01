@@ -31,6 +31,7 @@ import (
  */
 def select_call(out: code_emitter, made: ir_instruction, context: selection_context) {
     arguments : number_list = made.arguments!!;
+    if(made.number == CALL_HOW_DIRECT && select_atomic_step(out, made, context) == 1) { return; }
     for(i : long = 0; i < arguments.count; i++) {
         slot : long = arguments.at(i);
         if(context.is_reference(slot)) { out.class_d(OP_PUSHL, slot); }
@@ -50,6 +51,68 @@ def select_call(out: code_emitter, made: ir_instruction, context: selection_cont
     if(made.target < 0) { out.class_e(OP_POP); return; }
     if(context.is_reference(made.target)) { out.class_d(OP_POPL, made.target); }
     else { out.class_d(OP_IPOPL, made.target); }
+}
+
+/**
+ * ONE STEP ON AN ATOMIC NUMBER IS ONE INSTRUCTION, NOT A CALL
+ *
+ *      call %5, std.io#whole_swap(%cell, %expected, %wanted)   ->  atomic_s 5, <cell>, 3; <expected>, <wanted>
+ *
+ * std.io's atomic_int and atomic_bool keep their value in an array of one
+ * number and change it through five functions of the library
+ * (stdlib/platform/kernel/threads/atomic.sharp), each an `asm` block that asks
+ * the VM with an interrupt. A direct call of one of them - told by its module,
+ * its name and how many values it takes - is the VM's `atomic_s` here: the
+ * JITs make that the processor's own instruction. The step numbers are the
+ * VM's (runtime/interrupts/atomics.h).
+ *
+ *      whole_load(cell)                    0       the value
+ *      whole_store(cell, value)            1       gives nothing
+ *      whole_exchange(cell, value)         2       the value it had
+ *      whole_swap(cell, expected, wanted)  3       1 when it did
+ *      whole_add(cell, amount)             4       the value it has after
+ *
+ * A slot above 127 does not fit the instruction: the call stays a call, which
+ * is just as right. 1 when the instruction was written.
+ *
+ *      C++ comparison: std::atomic's functions are built into the compiler.
+ */
+def select_atomic_step(out: code_emitter, made: ir_instruction, context: selection_context) : long {
+    function := made.declaration as sharp_function;
+    name : string = function.name;
+    if(!name.starts_with("whole_") || function.owner != null || function.module.name != "std.io") { return 0; }
+
+    arguments : number_list = made.arguments!!;
+    step : long = 0 - 1;
+    if(name == "whole_load" && arguments.count == 1) { step = 0; }
+    else if(name == "whole_store" && arguments.count == 2) { step = 1; }
+    else if(name == "whole_exchange" && arguments.count == 2) { step = 2; }
+    else if(name == "whole_swap" && arguments.count == 3) { step = 3; }
+    else if(name == "whole_add" && arguments.count == 2) { step = 4; }
+    if(step < 0) { return 0; }
+
+    cell : long = arguments.at(0);
+    first : long = 0;
+    second : long = 0;
+    if(!context.is_reference(cell)) { return 0; }
+    // (a value the step does not read stays 0 in the instruction: only the ones handed over are looked at)
+    if(arguments.count > 1) {
+        first = arguments.at(1);
+        if(context.is_reference(first)) { return 0; }
+    }
+    if(arguments.count > 2) {
+        second = arguments.at(2);
+        if(context.is_reference(second)) { return 0; }
+    }
+    if(slots_in_reach(cell, first, second) == 0 || made.target > 127) { return 0; }
+    if(made.target >= 0 && context.is_reference(made.target)) { return 0; }
+
+    // the answer's slot, or -1 when nobody reads it; the second word is a class B word of the two values
+    answer : long = made.target;
+    if(answer < 0) { answer = 0 - 1; }
+    out.class_b(OP_ATOMIC_S, answer, cell, step);
+    out.class_b(OP_ILL, first, second, 0);
+    return 1;
 }
 
 /**

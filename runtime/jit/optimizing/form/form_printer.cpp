@@ -83,6 +83,7 @@ const char *name_of(operation_kind kind) {
         case SWITCH: return "switch";
         case TEXT_SAME: return "text_same";
         case TEXT_HASH: return "text_hash";
+        case ATOMIC_STEP: return "atomic_step";
         case RETURN: return "return";
         case FALL_BACK: return "fall_back";
         case SAFE_POINT: return "safe_point";

@@ -46,6 +46,8 @@ const OP_IMUL            : long = 0x17;
 const OP_IMOD            : long = 0x19;      // regs[r] %= k
 const OP_POP            : long = 0x1a;
 const OP_MOVR            : long = 0x1d;
+const OP_ATOMIC_S        : long = 0x1e;      // one step on an atomic number        d, the array, the step; then a word of the two values
+                                             // (the number was `brh`, a jump to the pc in adx that no compiler wrote)
 const OP_LT              : long = 0x21;
 const OP_GT              : long = 0x22;
 const OP_LTE             : long = 0x23;
@@ -200,7 +202,7 @@ opcode_names : string[]? = null;
 def opcode_name(opcode: long) : string {
     if(opcode_names == null) {
         opcode_names = split_names("nop int movi ret hlt newarray cast mov8 mov16 mov32 mov64 movu8 movu16 movu32 movu64 "
-            + "rstore add sub mul ddiv mod iadd isub imul didiv imod pop inc dec movr brh ife ifne lt gt lte gte movl "
+            + "rstore add sub mul ddiv mod iadd isub imul didiv imod pop inc dec movr atomic_s ife ifne lt gt lte gte movl "
             + "movsl sizeof put putc checklen jmp loadpc pushobj del call newclass movn sleep test tne lock ulock movg "
             + "movnd newobjarray not skip loadval shl shr skpe skne and uand or xor throw checknull returnobj "
             + "newclassarray newstring addl subl mull ddivl modl iaddl isubl imull didivl imodl loadl popobj smovr "
@@ -255,7 +257,7 @@ def is_two_words(opcode: long) : long {
         || opcode == OP_INVOKE_DELEGATE || opcode == 0x66 || opcode == 0x6a || opcode == 0x75 || opcode == OP_SMOVR_4
         || (opcode >= 0x86 && opcode <= 0x89) || (opcode >= 0x8d && opcode <= 0x93) || is_slot_jump(opcode)
         || (opcode >= OP_IADD_S && opcode < OP_PUTOBJ_S) || (opcode >= OP_IAND_S && opcode <= OP_DJNE_K)
-        || opcode == OP_CLASSOF_S || opcode == OP_IDIV_S || opcode == OP_IMOD_S;
+        || opcode == OP_CLASSOF_S || opcode == OP_IDIV_S || opcode == OP_IMOD_S || opcode == OP_ATOMIC_S;
 }
 
 /** is it one of the slot forms that compare and jump (its second word is the target)? */
@@ -290,9 +292,10 @@ def register_number(name: string) : long {
  * raw second word, X class E and a raw second word, G invoke_delegate, J class
  * B and the target of a jump in the second word (the slot forms that jump),
  * I class B and a constant in the second word, T class D and two raw words
- * (jtab_s), V class D and four raw words (vtab_s).
+ * (jtab_s), V class D and four raw words (vtab_s), A class B and a second
+ * word that holds two more slots (atomic_s).
  */
-opcode_forms : string = "EDKDECDCCCCCCCCDBBBBBKKKKKEDDCEEECCCCDDDDDDDDEEDXXDCCEEDDDCDDBBCCCCCCEDEKDCCCCCKKKKKCECCCCCDXCKDEDDDGDKDDDKDCDEEECDCBKDDKBBBCDDCCCCCCCKKKKCCCKKKKXKKDCCCCCCCCCCCCCCCBBBBBBBBBBBBBBJJJJJJJJJJJJBBBBBBBBBBBBBBBBKKJBBBBBBBBDDIIIBBIIIIIJJJJJJJJJJJJCCCCBBBTKVIICB";
+opcode_forms : string = "EDKDECDCCCCCCCCDBBBBBKKKKKEDDCAEECCCCDDDDDDDDEEDXXDCCEEDDDCDDBBCCCCCCEDEKDCCCCCKKKKKCECCCCCDXCKDEDDDGDKDDDKDCDEEECDCBKDDKBBBCDDCCCCCCCKKKKCCCKKKKXKKDCCCCCCCCCCCCCCCBBBBBBBBBBBBBBJJJJJJJJJJJJBBBBBBBBBBBBBBBBKKJBBBBBBBBDDIIIBBIIIIIJJJJJJJJJJJJCCCCBBBTKVIICB";
 
 /** the form letter of an opcode ('?' for one the VM does not have) */
 def opcode_form(opcode: long) : long {

@@ -99,6 +99,10 @@ enum operation_kind : uint8_t {
     WRITE_ELEMENT,              // a[b] = inputs[2], cut to `detail` bits
     READ_REFERENCE_ELEMENT,     // a[b] of an array of references
     WRITE_REFERENCE_ELEMENT,    // a[b] = inputs[2], and the collector is told
+    ATOMIC_STEP,                // step `detail` (atomic_step, interrupts/atomics.h) on the atomic whole number in item 0
+                                // of array a, with the values b and inputs[2]: one step no other thread gets into.
+                                // Its value is the step's answer. It has a frame state: for null, or an array
+                                // without an item, it falls back BEFORE doing anything
 
     // ---- guards: when it is not so, fall back (they have a frame state)
     GUARD_NOT_NULL,             // a != null

@@ -14,6 +14,9 @@
 // costs nothing where it is not asked. A function with no loop and no call is never the one that answers; its caller
 // is, and the optimizing compiler builds such a function into its caller.
 //
+// A DEBUG BUILD (sharpc -dbg, the manifest's debug flag) IS NEVER ASKED: its functions stay in the first compiler's
+// code, which is the program's instructions one by one, in their order. Nothing is built in, removed or moved.
+//
 // THE DEBUG VM:   SHARP_OPTIMIZE=all      every function is handed over as soon as the first compiler made it, and
 //                                         gets optimized code even when only part of it is in the form (the rest
 //                                         falls back: that is what this setting is for - to run the falling back)

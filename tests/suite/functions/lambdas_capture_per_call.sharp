@@ -169,11 +169,12 @@ tests "suite.functions.lambdas_capture_per_call" {
         fiber_done.value = 0;
         carried := new box();
         carried.value = 9;
-        slice({ fiber_args: object[] -> (int)
+        other := new fiber("other", null, { fiber_args: object[] -> (int)
             seen_on_fiber.value = carried.value;
             fiber_done.value = 1;
             return 0;
         });
+        other.start(null);
         for(i : double = 0; i < 200 && fiber_done.value == 0; i++) {
             delay(5);
         }

@@ -139,6 +139,12 @@ void memcopy() {
  */
 void resized() {
     auto task = thread_self->task;
+    // (before anything is taken off the stack: for a large array that does not fit a collection
+    //  runs here, and it finds the array being grown through its stack slot - make_room_for_array)
+    sharp_object *grown = (task->sp - 1)->obj.o;
+    if(grown != NULL && (grown->is_array() || grown->is_string()))
+        make_room_for_array(task->sp->var.i, grown->holds_numbers() ? (size_t) grown->element_bytes() : sizeof(object));
+
     Int length = pop_stack_number.i;
     auto from = pop_stack_object.o;
 

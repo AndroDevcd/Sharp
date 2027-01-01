@@ -116,6 +116,7 @@ void code_writer::write_operation(value_id id) {
         case LENGTH_OF:                         return write_length_of(id);
         case READ_ELEMENT:                      return write_read_element(id);
         case WRITE_ELEMENT:                     return write_write_element(id);
+        case ATOMIC_STEP:                       return write_atomic_step(id);
         case READ_REFERENCE_ELEMENT:            return write_read_reference_element(id);
         case STATICS_OF:                        return write_statics_of(id);
 

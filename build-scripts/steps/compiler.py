@@ -44,10 +44,9 @@ def memory_options():
 
 
 def say_if_out_of_memory(compile_output):
-    """A compile that ran out of memory says so in the VM's words only ("managed memory: ... kb of ... kb")."""
-    lines = [line for line in compile_output.splitlines() if line.startswith("managed memory:")]
-    if lines:
-        say("THE COMPILER RAN OUT OF MEMORY: %s" % lines[0],
+    """A compile that ran out of memory says so in the VM's words only ("out_of_memory_exception: out of memory")."""
+    if any(line.startswith("out_of_memory_exception") for line in compile_output.splitlines()):
+        say("THE COMPILER RAN OUT OF MEMORY.",
             "    this machine has %d MB; compiling the compiler takes about 450 MB of it." % machine_memory_mb(),
             "    Close other programs or add swap, and run this again.")
 

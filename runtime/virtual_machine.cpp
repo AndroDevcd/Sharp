@@ -22,6 +22,7 @@
 #include "jit/optimizing/hot_functions.h"
 #include "interrupts/native/math_functions.h"
 #include "interrupts/text_support.h"
+#include "interrupts/atomics.h"
 #include "interrupts/native/random_numbers.h"
 #include "vm_initializer.h"
 #include "util/File.h"
@@ -179,6 +180,7 @@ void main_vm_loop(sharp_function *frame)
                 return;
             NEWARRAY:
                 TC(TC_REG_INT(dual_arg1))
+                make_room_for_array(regs[dual_arg1].i, element_size((data_type)dual_arg2));
                 grow_stack
                 stack_overflow_check
                 store_object(
@@ -300,11 +302,16 @@ void main_vm_loop(sharp_function *frame)
                 TC(TC_RT(dual_arg1) = TC_RT(dual_arg2);)
                 regs[dual_arg1] = regs[dual_arg2];
                 branch
-            BRH:
-                TC(TC_REG_INT(ADX))
-                SDB_BEFORE_JUMP(task, task->rom + (Int)regs[ADX].i)
-                task->pc = task->rom + (Int)regs[ADX].i;
-                check_state(0)
+            ATOMIC_S: {  // one step on the atomic number in the array of slot b; its values are in the second word's slots
+                const opcode_instr values = *(task->pc + 1);
+                const Int answer = atomic_whole_step((task->fp + triple_arg2)->obj.o, (Int)triple_arg3,
+                                                     SLOT(GET_Ba(values)).i, SLOT(GET_Bb(values)).i);
+                if(triple_arg1 >= 0) {
+                    TC(TC_ST(task->fp + triple_arg1) = tk_int;)
+                    SLOT(triple_arg1).i = answer;
+                }
+                branch_for(2)
+            }
             IFE:
                 TC(TC_REG_INT(CMT) TC_REG_INT(ADX))
                 if(regs[CMT].i) {
@@ -474,6 +481,7 @@ void main_vm_loop(sharp_function *frame)
                 branch
             NEWOBJARRAY:
                 TC(TC_REG_INT(single_arg))
+                make_room_for_array(regs[single_arg].i, sizeof(object));
                 grow_stack
                 stack_overflow_check
                 store_object(&push_stack_object, create_object(regs[single_arg].i));
@@ -545,6 +553,7 @@ void main_vm_loop(sharp_function *frame)
                 branch
             NEWCLASSARRAY:
                 TC(TC_REG_INT(single_arg))
+                make_room_for_array(regs[single_arg].i, sizeof(object));
                 grow_stack
                 stack_overflow_check
                 store_object(
@@ -1381,6 +1390,7 @@ static bool is_class_or_subclass(sharp_class *thrown, sharp_class *handler) {
 bool catch_exception() {
     auto thread = thread_self;
     auto task = thread->task;
+
     Int pc = current_pc;
     sharp_class *handlingClass = vm.classes + task->exceptionObject.o->class_id();
 

@@ -96,10 +96,10 @@ void fill_stack_trace_from_frame_info() {
     }
 }
 
-// Is this call part of an exception MAKING ITSELF? An exception notes where it is when it is made
+// Is this function part of CONSTRUCTING an exception? An exception notes where it is when it is made
 // (throwable's `init`, through vm.get_frame_info), so the calls it remembers end with its own
 // constructors - of throwable and of every class between it and the one thrown.
-static bool makes_the_exception(sharp_function *function) {
+static bool  is_exception_constructor(sharp_function *function) {
     static const string noting = "vm.get_frame_info";
     const string &full = function->fullName;
     if(full.size() >= noting.size() && full.compare(full.size() - noting.size(), noting.size(), noting) == 0) return true;
@@ -115,10 +115,10 @@ static bool makes_the_exception(sharp_function *function) {
 }
 
 // The calls an exception remembers, the oldest first, ENDING AT THE LINE THAT THREW IT: the calls
-// in which the exception made itself are left off the end (Java and Python do the same - the
+// that constructed the exception are left off the end (Java and Python do the same - the
 // last line of a list of calls is where to look).
 void fill_stack_trace(string &output, std::list<KeyPair<Int, Int>> frameInfo) {
-    while(!frameInfo.empty() && makes_the_exception(&vm.methods[frameInfo.back().key])) {
+    while(!frameInfo.empty() && is_exception_constructor(&vm.methods[frameInfo.back().key])) {
         frameInfo.pop_back();
     }
     for(KeyPair<Int, Int> &info : frameInfo) {
@@ -130,7 +130,7 @@ void fill_stack_trace(string &output, std::list<KeyPair<Int, Int>> frameInfo) {
 // this one can be caught (memory/tracing_collector.h, OUT OF MEMORY).
 static thread_local bool catchableOutOfMemory = false;
 
-void next_out_of_memory_can_be_caught() {
+void allow_out_of_memory_catch() {
     catchableOutOfMemory = true;
 }
 
@@ -143,8 +143,11 @@ void vm_exception::push_exception() {
             bool fatal = !catchableOutOfMemory;
             catchableOutOfMemory = false;
 
+#ifdef SHARP_DEBUG_VM
             if(fatal) print_memory_diagnostics();
-            if(thread->task != NULL && thread->task != NULL) {
+#endif
+
+            if(thread->task != NULL) {
                 /*
                  * The exception object was made when the VM started: there may be
                  * no memory for one now.
@@ -226,10 +229,12 @@ void print_thrown_exception() {
         if(!said.empty()) cout << ": " << said;
         cout << "\n";
 
-        // nobody caught an out of memory: what memory looked like
+#ifdef SHARP_DEBUG_VM
+        // nobody caught an out of memory: what memory looked like, in the debug VM only
         // (one that stopped the thread at once has printed it already: push_exception)
         if(exceptionClass != NULL && exceptionClass->guid == vm.out_of_memory_except->guid
            && !hasSignal(thread->signal, tsig_kill))
             print_memory_diagnostics();
+#endif
     }
 }

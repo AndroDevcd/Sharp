@@ -275,10 +275,6 @@ opcode_instr OpBuilder::aload8(_register outRegister, _register indexRegister) {
     return SET_Ci(tmpInstr, ALOAD8, outRegister, POSITIVE, indexRegister, POSITIVE);
 }
 
-opcode_instr OpBuilder::brh() {
-    return SET_Ei(tmpInstr, BRH);
-}
-
 opcode_instr OpBuilder::ife() {
     return SET_Ei(tmpInstr, IFE);
 }

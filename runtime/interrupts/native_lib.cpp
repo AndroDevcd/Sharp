@@ -105,3 +105,47 @@ void op_c_serve_one(Int interrupt) {
 void op_c_serve_start(Int interrupt) {
     c_serve_start();
 }
+
+//
+// c_struct_size(struct): how many bytes C has for the struct an object is (cffi/c_bind.h). The
+// object is popped; the size goes in EBX.
+//
+void op_c_struct_size(Int interrupt) {
+    auto task = thread_self->task;
+    sharp_object *made = pop_stack_object.o;
+    registers[EBX].i = (Int) c_struct_size(made);
+}
+
+//
+// c_struct_copy(struct, bytes): EBX 0 - the object's fields are laid out into the array as C's
+// bytes; EBX 1 - the array's bytes are read back into the fields. The array is popped, then the
+// object - when the copy is done: reading back may make objects (a struct inside the struct, an
+// array member), and until then the stack is what keeps the two alive for the collector.
+//
+void op_c_struct_copy(Int interrupt) {
+    // (a destructor, not a line at the end: the copy can throw, and the two must come off then too)
+    struct popped_when_done {
+        ~popped_when_done() { thread_self->task->sp -= 2; }
+    } both;
+    auto task = thread_self->task;
+    sharp_object *bytes = task->sp->obj.o;
+    sharp_object *made = (task->sp - 1)->obj.o;
+    if(registers[EBX].i == 0) c_struct_to_bytes(made, bytes);
+    else c_struct_from_bytes(made, bytes);
+}
+
+//
+// c_struct_at(struct), the address in ECX: EBX 0 - the struct C has at that address is read into
+// the object's fields; EBX 1 - the fields are laid out there. The object is popped when it is
+// done, for the same reason as above.
+//
+void op_c_struct_at(Int interrupt) {
+    // (a destructor, not a line at the end: the copy can throw, and the object must come off then too)
+    struct popped_when_done {
+        ~popped_when_done() { thread_self->task->sp--; }
+    } object;
+    sharp_object *made = thread_self->task->sp->obj.o;
+    uintptr_t address = (uintptr_t) registers[ECX].i;
+    if(registers[EBX].i == 0) c_struct_read_at(made, address);
+    else c_struct_write_at(made, address);
+}

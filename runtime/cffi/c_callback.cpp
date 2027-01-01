@@ -72,30 +72,33 @@ typedef uintptr_t word_t;
 static const uint32_t WORD_BYTES = (uint32_t) sizeof(void*);
 static const int STACK_WORDS = 8;
 
-/** One thunk's entry in the table: which Sharp function it stands for right now. */
+/**
+ * One thunk's entry in the table: which Sharp function it stands for right now.
+ * (A free slot is all zeros and owns nothing, so the slots nobody uses take no memory.)
+ */
 struct c_slot {
     bool used = false;
     bool kept = false;
     sharp_object *function = nullptr;       // the function value (pinned while the slot is used)
-    c_signature signature;                  // what C calls it with
+    c_signature *signature = nullptr;       // what C calls it with (the slot's own while it is used)
     sharp_function *made_for = nullptr;     // the extern function it was handed to (for messages)
 };
 
+// A FAMILY is the thunks C can call the same way: a function gets a thunk of the family its signature belongs to.
 #if defined(CB_WIN64)
 static const int FAMILIES = 32;             // which of the four first arguments are floating point (16) x the result is (2)
-static const int PER_FAMILY = 64;
 #elif defined(__x86_64__)
 static const int FAMILIES = 4;              // the registers the result travels in: c_call.cpp's four shapes
-static const int PER_FAMILY = 64;
 #elif defined(__aarch64__)
 static const int FAMILIES = 3;              // the result travels in whole-number registers / in floating point ones / is written where x8 says
-static const int PER_FAMILY = 64;
 #else
 static const int FAMILIES = 2;              // the result travels in whole-number / in floating point registers
-static const int PER_FAMILY = 64;
 #endif
+// How many functions of one family C can have at the same time (the thunks are written out below, ROW2048).
+static const int PER_FAMILY = 2048;
 
 static c_slot slots[FAMILIES][PER_FAMILY];
+static int used_end[FAMILIES];              // per family, one past the highest slot in use: the slots from there on are all free
 static std::recursive_mutex slots_mutex;
 
 /** What a thunk hands on: the registers and stack words it was called with. */
@@ -208,7 +211,7 @@ static void run_here(c_slot &slot, const c_arrival &arrival, c_returned &out, bo
     // an exception is already on its way out of an earlier callback: nothing more runs until C has returned
     if(hasSignal(thread->signal, tsig_except)) return;
 
-    const c_signature &sig = slot.signature;
+    const c_signature &sig = *slot.signature;
     if(inside_c_call) tgc_leave_safe(thread);       // back in the VM: objects may be touched again
     {
         fiber *task = thread->task;
@@ -330,8 +333,12 @@ static void run_here(c_slot &slot, const c_arrival &arrival, c_returned &out, bo
 // The thunks
 // ---------------------------------------------------------------------------------
 
+// One family's thunks, numbers 0 to PER_FAMILY - 1: eight, eight of those, and so on.
 #define ROW8(F, K) (void*) F<K>, (void*) F<K + 1>, (void*) F<K + 2>, (void*) F<K + 3>, (void*) F<K + 4>, (void*) F<K + 5>, (void*) F<K + 6>, (void*) F<K + 7>
-#define ROW64(F) { ROW8(F, 0), ROW8(F, 8), ROW8(F, 16), ROW8(F, 24), ROW8(F, 32), ROW8(F, 40), ROW8(F, 48), ROW8(F, 56) }
+#define ROW64(F, K) ROW8(F, K), ROW8(F, K + 8), ROW8(F, K + 16), ROW8(F, K + 24), ROW8(F, K + 32), ROW8(F, K + 40), ROW8(F, K + 48), ROW8(F, K + 56)
+#define ROW512(F, K) ROW64(F, K), ROW64(F, K + 64), ROW64(F, K + 128), ROW64(F, K + 192), ROW64(F, K + 256), ROW64(F, K + 320), ROW64(F, K + 384), ROW64(F, K + 448)
+#define ROW2048(F) { ROW512(F, 0), ROW512(F, 512), ROW512(F, 1024), ROW512(F, 1536) }
+static_assert(PER_FAMILY == 2048, "a family has as many thunks as ROW2048 writes out");
 
 #if defined(CB_WIN64)
 
@@ -369,9 +376,12 @@ template<int M, int N> static double thunk_decimal(CB_PARAMS) {
     return result;
 }
 
+// (ROW2048 for a thunk that has a mask too)
 #define WROW8(F, M, K) (void*) F<M, K>, (void*) F<M, K + 1>, (void*) F<M, K + 2>, (void*) F<M, K + 3>, (void*) F<M, K + 4>, (void*) F<M, K + 5>, (void*) F<M, K + 6>, (void*) F<M, K + 7>
-#define WROW64(F, M) { WROW8(F, M, 0), WROW8(F, M, 8), WROW8(F, M, 16), WROW8(F, M, 24), WROW8(F, M, 32), WROW8(F, M, 40), WROW8(F, M, 48), WROW8(F, M, 56) }
-#define MASK(M) WROW64(thunk_whole, M), WROW64(thunk_decimal, M)
+#define WROW64(F, M, K) WROW8(F, M, K), WROW8(F, M, K + 8), WROW8(F, M, K + 16), WROW8(F, M, K + 24), WROW8(F, M, K + 32), WROW8(F, M, K + 40), WROW8(F, M, K + 48), WROW8(F, M, K + 56)
+#define WROW512(F, M, K) WROW64(F, M, K), WROW64(F, M, K + 64), WROW64(F, M, K + 128), WROW64(F, M, K + 192), WROW64(F, M, K + 256), WROW64(F, M, K + 320), WROW64(F, M, K + 384), WROW64(F, M, K + 448)
+#define WROW2048(F, M) { WROW512(F, M, 0), WROW512(F, M, 512), WROW512(F, M, 1024), WROW512(F, M, 1536) }
+#define MASK(M) WROW2048(thunk_whole, M), WROW2048(thunk_decimal, M)
 static void *const thunks[FAMILIES][PER_FAMILY] = {
     MASK(0), MASK(1), MASK(2), MASK(3), MASK(4), MASK(5), MASK(6), MASK(7),
     MASK(8), MASK(9), MASK(10), MASK(11), MASK(12), MASK(13), MASK(14), MASK(15)
@@ -413,7 +423,7 @@ template<int N> static cb_ii thunk_0(CB_PARAMS) { CB_ARRIVE c_returned out; run(
 template<int N> static cb_dd thunk_1(CB_PARAMS) { CB_ARRIVE c_returned out; run(1, N, a, out); cb_dd back; memcpy(&back, out.fps, 16); return back; }
 template<int N> static cb_id thunk_2(CB_PARAMS) { CB_ARRIVE c_returned out; run(2, N, a, out); cb_id back; memcpy(&back.a, out.ints, 8); memcpy(&back.b, out.fps, 8); return back; }
 template<int N> static cb_di thunk_3(CB_PARAMS) { CB_ARRIVE c_returned out; run(3, N, a, out); cb_di back; memcpy(&back.a, out.fps, 8); memcpy(&back.b, out.ints, 8); return back; }
-static void *const thunks[FAMILIES][PER_FAMILY] = { ROW64(thunk_0), ROW64(thunk_1), ROW64(thunk_2), ROW64(thunk_3) };
+static void *const thunks[FAMILIES][PER_FAMILY] = { ROW2048(thunk_0), ROW2048(thunk_1), ROW2048(thunk_2), ROW2048(thunk_3) };
 #elif CB_INTS == 8
 // ARM64: two whole-number registers, or up to four floating point ones
 template<int N> static cb_ii thunk_0(CB_PARAMS) { CB_ARRIVE c_returned out; run(0, N, a, out); cb_ii back; memcpy(&back, out.ints, 16); return back; }
@@ -433,12 +443,12 @@ template<int N> static cb_big thunk_2(CB_PARAMS) {
     run(2, N, a, out);
     return back;
 }
-static void *const thunks[FAMILIES][PER_FAMILY] = { ROW64(thunk_0), ROW64(thunk_1), ROW64(thunk_2) };
+static void *const thunks[FAMILIES][PER_FAMILY] = { ROW2048(thunk_0), ROW2048(thunk_1), ROW2048(thunk_2) };
 #else
 // ARM32: r0:r1, or the floating point registers
 template<int N> static uint64_t thunk_0(CB_PARAMS) { CB_ARRIVE c_returned out; run(0, N, a, out); uint64_t back; memcpy(&back, out.ints, 8); return back; }
 template<int N> static cb_d4 thunk_1(CB_PARAMS) { CB_ARRIVE c_returned out; run(1, N, a, out); cb_d4 back; memcpy(&back, out.fps, 32); return back; }
-static void *const thunks[FAMILIES][PER_FAMILY] = { ROW64(thunk_0), ROW64(thunk_1) };
+static void *const thunks[FAMILIES][PER_FAMILY] = { ROW2048(thunk_0), ROW2048(thunk_1) };
 #endif
 
 static int family_of(const c_signature &sig) {
@@ -481,15 +491,16 @@ void *c_callback_for(sharp_object *function, const std::string &signature, sharp
 
     // a function the program keeps has its thunk already
     int free_one = -1;
-    for(int n = 0; n < PER_FAMILY; n++) {
+    for(int n = 0; n < used_end[wanted]; n++) {
         c_slot &slot = slots[wanted][n];
-        if(slot.used && slot.kept && slot.function == function && slot.signature.text == signature) {
+        if(slot.used && slot.kept && slot.function == function && slot.signature->text == signature) {
             family = wanted;
             number = n;
             return thunks[wanted][n];
         }
         if(!slot.used && free_one < 0) free_one = n;
     }
+    if(free_one < 0 && used_end[wanted] < PER_FAMILY) free_one = used_end[wanted];
     if(free_one < 0) {
         throw vm_exception(vm.ill_state_except,
             "too many functions are handed to C at once: " + std::to_string(PER_FAMILY) + " of this shape is the most (handing one to `" + made_for->fullName + "`)."
@@ -499,12 +510,22 @@ void *c_callback_for(sharp_object *function, const std::string &signature, sharp
     slot.used = true;
     slot.kept = c_is_kept(function);
     slot.function = function;
-    slot.signature = sig;
+    slot.signature = new c_signature(sig);
     slot.made_for = made_for;
     tgc_pin(function);
+    if(free_one >= used_end[wanted]) used_end[wanted] = free_one + 1;
     family = wanted;
     number = free_one;
     return thunks[wanted][free_one];
+}
+
+/** The slot's function is C's no longer: its thunk is free for another one. */
+static void free_slot(int family, int number) {
+    c_slot &slot = slots[family][number];
+    tgc_unpin(slot.function);
+    delete slot.signature;
+    slot = c_slot();
+    while(used_end[family] > 0 && !slots[family][used_end[family] - 1].used) used_end[family]--;
 }
 
 void c_callback_done(int family, int number) {
@@ -512,8 +533,7 @@ void c_callback_done(int family, int number) {
     std::lock_guard<std::recursive_mutex> guard(slots_mutex);
     c_slot &slot = slots[family][number];
     if(!slot.used || slot.kept) return;
-    tgc_unpin(slot.function);
-    slot = c_slot();
+    free_slot(family, number);
 }
 
 // ---------------------------------------------------------------------------------
@@ -537,7 +557,7 @@ void c_keep(sharp_object *function) {
     tgc_pin(function);                      // (C may be the only one that still knows it)
     // a thunk it has right now, from a call that is still running, stays its own
     for(int f = 0; f < FAMILIES; f++)
-        for(int n = 0; n < PER_FAMILY; n++)
+        for(int n = 0; n < used_end[f]; n++)
             if(slots[f][n].used && slots[f][n].function == function) slots[f][n].kept = true;
 }
 
@@ -551,12 +571,10 @@ void c_drop(sharp_object *function) {
         break;
     }
     for(int f = 0; f < FAMILIES; f++) {
-        for(int n = 0; n < PER_FAMILY; n++) {
+        // (from the top down: freeing a slot can lower used_end)
+        for(int n = used_end[f] - 1; n >= 0; n--) {
             c_slot &slot = slots[f][n];
-            if(slot.used && slot.kept && slot.function == function) {
-                tgc_unpin(slot.function);
-                slot = c_slot();
-            }
+            if(slot.used && slot.kept && slot.function == function) free_slot(f, n);
         }
     }
 }

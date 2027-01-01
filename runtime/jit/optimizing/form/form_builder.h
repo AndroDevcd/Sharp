@@ -227,6 +227,7 @@ private:
     // build_objects.cpp
     built build_slot_fields();
     built build_slot_elements();
+    built build_atomic_step();
     built build_slot_references();
 
     // build_registers.cpp

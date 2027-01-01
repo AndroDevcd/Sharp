@@ -1,7 +1,7 @@
 //
 // Jumps and branches. A jump to a known pc is a jump to that instruction's
 // label; a jump backwards also looks at the thread's signals (the loop safe
-// point, sections/slow_paths.cpp). BRH / IFE / IFNE take the pc from the adx
+// point, sections/slow_paths.cpp). IFE / IFNE take the pc from the adx
 // register and go through the jump table (sections/dispatch.cpp).
 //
 
@@ -50,9 +50,6 @@ emit_result X64Generator::emit_control_flow() {
             a.je(labels[pc + dual2]);
             return emitted;
         }
-        case Opcode::BRH:       // goto regs[ADX]
-            jump_to_computed_instruction();
-            return emitted;
         case Opcode::IFE: {     // if(regs[CMT]) goto regs[ADX]
             Label skip = a.newLabel();
             a.emit(x86::Inst::kIdCmp, vm_register(CMT), Imm(0));

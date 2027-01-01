@@ -84,12 +84,13 @@ KeyPair<int, string> process_exe() {
 
 //
 // The extern section: the C functions the program calls (the compiler: backend/finalizer/output,
-// write_externs). It stands after the meta section and only in a program that has extern
-// functions - an executable that ends with the meta section has none.
+// write_externs), and its struct classes. It stands after the meta section and only in a program
+// that has extern functions or struct classes - an executable that ends with the meta section has none.
 //
 //      0x3d   then per function:  0x3f, its address (int32), the library, the C function, the signature (texts)
 //             per library the project placed:  0x3e, the library, the system ("" for every one), the place (texts)
 //             the project's folder:  0x3c, the folder (text)
+//             per struct class:  0x40, the struct as a signature spells it (text)
 //      0x1d
 //
 void process_extern_data(KeyPair<int, string> &result) {
@@ -127,6 +128,10 @@ void process_extern_data(KeyPair<int, string> &result) {
             string folder;
             next_string(folder);
             c_project_folder(folder);
+        } else if(tag == 0x40) {
+            string text;
+            next_string(text);
+            c_declare_struct(text);
         } else {
             result.with(CORRUPT_FILE, "file `" + executable + "` may be corrupt (its extern section).\n");
             throw runtime_error("");

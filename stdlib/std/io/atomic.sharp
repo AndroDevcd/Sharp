@@ -71,7 +71,7 @@ mod std.io;
 
 // (the steps the VM is asked for, and the calls themselves: platform/kernel/threads/atomic.sharp)
 
-// (whole_step, decimal_step, decimal_swap, reference_load, reference_load_as, reference_exchange_as, reference_store, reference_swap: platform/kernel/threads/atomic.sharp)
+// (whole_load, whole_store, whole_exchange, whole_swap, whole_add, decimal_step, decimal_swap, reference_load, reference_load_as, reference_exchange_as, reference_store, reference_swap: platform/kernel/threads/atomic.sharp)
 
 
 /** A WHOLE NUMBER many threads may change at once (the top of this file says all of it) */
@@ -83,34 +83,34 @@ class atomic_int {
 
     /** starts at `initial` */
     atomic_int(initial: long) {
-        whole_step(cell, ATOMIC_STORE, initial, 0);
+        whole_store(cell, initial);
     }
 
     /** the value now */
-    def read() : long { return whole_step(cell, ATOMIC_LOAD, 0, 0); }
+    def read() : long { return whole_load(cell); }
 
     /** becomes `value` */
-    def write(value: long) { whole_step(cell, ATOMIC_STORE, value, 0); }
+    def write(value: long) { whole_store(cell, value); }
 
     /** becomes `value`; gives the value it HAD */
-    def exchange(value: long) : long { return whole_step(cell, ATOMIC_EXCHANGE, value, 0); }
+    def exchange(value: long) : long { return whole_exchange(cell, value); }
 
     /** becomes `value` only if it is `expected` right now; true when it did */
     def compare_and_set(expected: long, value: long) : bool {
-        return whole_step(cell, ATOMIC_COMPARE_AND_SET, expected, value) != 0;
+        return whole_swap(cell, expected, value) != 0;
     }
 
     /** `amount` more (less, when negative); gives the new value */
-    def add(amount: long) : long { return whole_step(cell, ATOMIC_ADD, amount, 0); }
+    def add(amount: long) : long { return whole_add(cell, amount); }
 
     /** `amount` less; gives the new value */
-    def subtract(amount: long) : long { return whole_step(cell, ATOMIC_ADD, 0 - amount, 0); }
+    def subtract(amount: long) : long { return whole_add(cell, 0 - amount); }
 
     /** one more; gives the new value */
-    def increment() : long { return whole_step(cell, ATOMIC_ADD, 1, 0); }
+    def increment() : long { return whole_add(cell, 1); }
 
     /** one less; gives the new value */
-    def decrement() : long { return whole_step(cell, ATOMIC_ADD, 0 - 1, 0); }
+    def decrement() : long { return whole_add(cell, 0 - 1); }
 
     /**
      * Becomes what `change` makes of it; gives the new value. The block may
@@ -252,7 +252,7 @@ class atomic_bool {
     atomic_bool() {}
 
     atomic_bool(initial: bool) {
-        whole_step(cell, ATOMIC_STORE, as_number(initial), 0);
+        whole_store(cell, as_number(initial));
     }
 
     private static def as_number(value: bool) : long {
@@ -260,15 +260,15 @@ class atomic_bool {
         return 0;
     }
 
-    def read() : bool { return whole_step(cell, ATOMIC_LOAD, 0, 0) != 0; }
-    def write(value: bool) { whole_step(cell, ATOMIC_STORE, as_number(value), 0); }
+    def read() : bool { return whole_load(cell) != 0; }
+    def write(value: bool) { whole_store(cell, as_number(value)); }
 
     /** becomes `value`; gives what it WAS */
-    def exchange(value: bool) : bool { return whole_step(cell, ATOMIC_EXCHANGE, as_number(value), 0) != 0; }
+    def exchange(value: bool) : bool { return whole_exchange(cell, as_number(value)) != 0; }
 
     /** becomes `value` only if it is `expected` right now; true when it did */
     def compare_and_set(expected: bool, value: bool) : bool {
-        return whole_step(cell, ATOMIC_COMPARE_AND_SET, as_number(expected), as_number(value)) != 0;
+        return whole_swap(cell, as_number(expected), as_number(value)) != 0;
     }
 
     /** the other one; gives the new value */

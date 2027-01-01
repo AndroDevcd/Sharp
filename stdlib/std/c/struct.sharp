@@ -54,8 +54,56 @@ mod std.c;
  * of after the call returns (a callback's user data, a node C links into a
  * list), use memory of C's own: `pointer` and c_memory (std/c/memory.sharp).
  *
+ * A STRUCT AT AN ADDRESS - a `void *` you know points to one, the `next` of
+ * a node, one of an array of structs - is read and written without a C
+ * function of your own:
+ *
+ *      r := c_memory.read<SDL_Rect>(address);          // a new object: a copy of what C has there
+ *      r.w = 300;
+ *      r.write_to(address);                            // C's struct now has it
+ *      r.read_from(address);                           // ... and the object what C has now
+ *      second := c_memory.read<SDL_Rect>(address + r.c_size());   // the next one of an array
+ *
+ * and to_bytes() / from_bytes() give and take the struct as C's bytes, for
+ * a file or a connection that carries a C struct.
+ *
  *      Java comparison: a MemoryLayout.structLayout(...) with VarHandles for
- *      the members, written as a class; C#: a [StructLayout(Sequential)] struct.
+ *      the members, written as a class; C#: a [StructLayout(Sequential)] struct,
+ *      Marshal.PtrToStructure and Marshal.StructureToPtr.
  */
 class c_struct {
+    // (c_size(), copy_bytes() and copy_at(): platform/kernel/c/struct.sharp)
+
+    /** the struct as C's bytes: a new array, laid out as C lays the struct out on this machine */
+    def to_bytes() : char[] {
+        bytes := new char[c_size()];
+        copy_bytes(bytes, FIELDS_TO_BYTES);
+        return bytes;
+    }
+
+    /**
+     * The fields, read from C's bytes (what to_bytes() gives).
+     * Throws out_of_bounds_exception when `bytes` has fewer than c_size().
+     */
+    def from_bytes(bytes: char[]) {
+        copy_bytes(bytes, BYTES_TO_FIELDS);
+    }
+
+    /**
+     * The fields, read from the struct C has at `address`.
+     * Throws illegal_argument_exception for the address 0.
+     */
+    def read_from(address: pointer) {
+        if(address == 0) { throw new illegal_argument_exception("c_struct.read_from: the address is 0 (C's NULL)"); }
+        copy_at(address, ADDRESS_TO_FIELDS);
+    }
+
+    /**
+     * The fields, laid out at `address` as C's struct: c_size() bytes are
+     * written there. Throws illegal_argument_exception for the address 0.
+     */
+    def write_to(address: pointer) {
+        if(address == 0) { throw new illegal_argument_exception("c_struct.write_to: the address is 0 (C's NULL)"); }
+        copy_at(address, FIELDS_TO_ADDRESS);
+    }
 }

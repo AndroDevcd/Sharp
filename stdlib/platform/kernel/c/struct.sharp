@@ -1,0 +1,52 @@
+mod std.c;
+
+// which way copy_bytes goes (the VM, interrupt 0x85)
+protected const FIELDS_TO_BYTES : long = 0;
+protected const BYTES_TO_FIELDS : long = 1;
+// which way copy_at goes (the VM, interrupt 0x86)
+protected const ADDRESS_TO_FIELDS : long = 0;
+protected const FIELDS_TO_ADDRESS : long = 1;
+
+mutate c_struct {
+    /**
+     * How many bytes C has for this struct on this machine: its members laid
+     * out as C lays them out, with the gaps C leaves between them.
+     * Throws invalid_operation_exception for a class C could not have as a
+     * struct (a field that is a string, an array without its count).
+     */
+    def c_size() : long {
+        made := self;
+        bytes : long = 0;
+        asm {
+            pushl [made]
+            int 0x84
+            smovr2 [bytes], ebx
+        }
+        return bytes;
+    }
+
+    /** FIELDS_TO_BYTES: the fields into `bytes`, as C lays the struct out; BYTES_TO_FIELDS: `bytes` back into the fields */
+    private def copy_bytes(bytes: char[], direction: long) {
+        made := self;
+        asm {
+            pushl [made]
+            pushl [bytes]
+            loadl ebx, [direction]
+            int 0x85
+        }
+    }
+
+    /**
+     * ADDRESS_TO_FIELDS: the struct C has at `address`, into the fields; FIELDS_TO_ADDRESS: the fields, laid out
+     * there. One step of the VM: nothing is copied by way of an array.
+     */
+    private def copy_at(address: pointer, direction: long) {
+        made := self;
+        asm {
+            pushl [made]
+            loadl ebx, [direction]
+            loadl ecx, [address]
+            int 0x86
+        }
+    }
+}

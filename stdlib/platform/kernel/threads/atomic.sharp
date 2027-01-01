@@ -8,14 +8,72 @@ protected const ATOMIC_COMPARE_AND_SET : long = 3;
 protected const ATOMIC_ADD : long = 4;
 protected const ATOMIC_ADD_DECIMAL : long = 5;
 
-/** one atomic step on a whole number: the cell, which step, its values; the answer */
-protected def whole_step(cell: long[], operation: long, first: long, second: long) : long {
+// THE FIVE STEPS ON A WHOLE NUMBER. Each asks the VM with an interrupt - and a call of one of them is not a call
+// in a compiled program: the compiler writes the VM's `atomic_s` instruction in its place (compiler
+// backend/finalizer/bytecode/selection_calls.sharp tells them by these names), and the JITs make that the
+// processor's own instruction. What is written here is what the instruction does.
+
+/** the value */
+protected def whole_load(cell: long[]) : long {
+    operation : long = ATOMIC_LOAD;
     answer : long = 0;
     asm {
         pushl [cell]
         loadl ebx, [operation]
-        loadl ecx, [first]
-        loadl egx, [second]
+        int 0x6b
+        smovr2 [answer], ebx
+    }
+    return answer;
+}
+
+/** becomes `value` */
+protected def whole_store(cell: long[], value: long) {
+    operation : long = ATOMIC_STORE;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        loadl ecx, [value]
+        int 0x6b
+    }
+}
+
+/** becomes `value`; the value it had */
+protected def whole_exchange(cell: long[], value: long) : long {
+    operation : long = ATOMIC_EXCHANGE;
+    answer : long = 0;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        loadl ecx, [value]
+        int 0x6b
+        smovr2 [answer], ebx
+    }
+    return answer;
+}
+
+/** becomes `wanted` if it is `expected`; 1 when it did */
+protected def whole_swap(cell: long[], expected: long, wanted: long) : long {
+    operation : long = ATOMIC_COMPARE_AND_SET;
+    answer : long = 0;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        loadl ecx, [expected]
+        loadl egx, [wanted]
+        int 0x6b
+        smovr2 [answer], ebx
+    }
+    return answer;
+}
+
+/** `amount` more; the value it has after */
+protected def whole_add(cell: long[], amount: long) : long {
+    operation : long = ATOMIC_ADD;
+    answer : long = 0;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        loadl ecx, [amount]
         int 0x6b
         smovr2 [answer], ebx
     }

@@ -20,7 +20,7 @@ extern "c_test" {
     def call_int(f: (c_int, c_int)(c_int), a: c_int, b: c_int) : c_int;
     def call_mixed(f: (c_int, c_double, c_float, long, pointer)(c_double), data: pointer) : c_double;
     def sort_ints(values: int[], count: c_int, compare: (pointer, pointer)(c_int));
-    def keep_callback(f: (c_int, c_int)(c_int));
+    def keep_callback(f: (c_int, c_int)(c_int)?);
     def call_kept(a: c_int, b: c_int) : c_int;
     def call_on_other_thread(f: (c_int, c_int)(c_int), a: c_int, b: c_int) : c_int;
 }
@@ -76,7 +76,7 @@ def main(args: string[]) {
     same("mixed arguments", call_mixed({ a: c_int, b: c_double, c: c_float, d: long, data: pointer -> return a + b + c + d + data; }, 5), (7 + 2.5 + 1.25 + 9000000000 + 5) * 2);
     // ---- a null function is C's NULL (the C side would crash calling it: it is only handed over)
     nothing : (c_int, c_int)(c_int)? = null;
-    keep_callback(nothing!!);
+    keep_callback(nothing);
     same("no function kept", call_kept(1, 2), 0 - 1);
 
     // ---- C's own qsort calls back once per comparison
@@ -112,7 +112,7 @@ def main(args: string[]) {
     same("C calls what it kept", call_kept(6, 7), 42);
     same("... and again", call_kept(0 - 3, 5), 0 - 15);
     c_drop(kept);
-    keep_callback(nothing!!);
+    keep_callback(nothing);
 
     // ---- an exception thrown inside a callback comes out of the C call
     caught : long = 0;
@@ -150,17 +150,18 @@ def main(args: string[]) {
         return made;
     }, 5), 5000000035 + 11.5);
 
-    // ---- many functions kept at once: more than there used to be room for
-    kept_many := new object[40];
-    for(i : long = 0; i < 40; i++) {
+    // ---- many functions kept at once
+    kept_many := new object[1000];
+    for(i : long = 0; i < 1000; i++) {
         one_of : (c_int, c_int)(c_int) = { a: c_int, b: c_int -> return a + b; };
         kept_many[i] = one_of;
         c_keep(one_of);
         keep_callback(one_of);
     }
-    same("forty functions kept, the last one called", call_kept(20, 22), 42);
-    for(i : long = 0; i < 40; i++) { c_drop(kept_many[i]); }
-    keep_callback(nothing!!);
+    same("a thousand functions kept, the last one called", call_kept(20, 22), 42);
+    for(i : long = 0; i < 1000; i++) { c_drop(kept_many[i]); }
+    keep_callback(nothing);
+    same("... and after they are dropped another is handed over", call_int(add_them, 1, 2), 4);
 
     // ---- a callback from a thread C started itself: nothing serves it yet, it answers 0 and says why
     same("a callback on a thread of C's own, not served, answers 0", call_on_other_thread(add_them, 1, 2), 0);

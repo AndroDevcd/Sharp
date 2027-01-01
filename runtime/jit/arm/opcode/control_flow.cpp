@@ -41,11 +41,6 @@ emit_result ArmGenerator::emit_control_flow() {
             load_register(V0, dual1);
             m.v_jump_if_zero(V0, labels[pc + dual2]);
             return emitted;
-        case Opcode::BRH:       // goto regs[ADX]
-            load_register(V0, ADX);
-            m.v_to_pointer(PA, V0);
-            m.jump(dispatch);
-            return emitted;
         case Opcode::IFE: {     // if(regs[CMT]) goto regs[ADX]
             int skip = m.label();
             load_register(V0, CMT);

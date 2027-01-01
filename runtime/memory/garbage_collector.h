@@ -66,7 +66,9 @@ fib_mutex* find_mutex(sharp_object*);
 /** after the marking of a collection: the locks of objects that died go (`alive` says which did not) */
 void forget_locks_of_dead_objects(bool (*alive)(sharp_object *o));
 void release_all_mutexes(fiber *task);
+#ifdef SHARP_DEBUG_VM
 void print_memory_diagnostics();
+#endif
 void gc_startup();
 void sedate_gc();
 void wake_gc();

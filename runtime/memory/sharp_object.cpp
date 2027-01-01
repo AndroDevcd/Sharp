@@ -117,10 +117,28 @@ static size_t array_data_bytes(Int length, size_t elementBytes) {
     if(__builtin_mul_overflow((size_t) length, elementBytes, &bytes) || bytes > SIZE_MAX - sizeof(sized_object) - HEAP_PAGE_BYTES) {
         // (more than any machine of this size could ever hold, like a request past the memory
         //  limit: an out of memory the program can catch - tracing_collector.h, OUT OF MEMORY)
-        next_out_of_memory_can_be_caught();
+        allow_out_of_memory_catch();
         throw vm_exception(vm.out_of_memory_except, "out of memory");
     }
     return bytes;
+}
+
+/*
+ * ROOM FOR A LARGE ARRAY, made by the instruction that is about to make the array. An array that
+ * does not fit in the memory ordinary code may use is not an out of memory before a full
+ * collection has run: the collection runs here, and then the array is made, or there really is no
+ * room for it (tracing_collector.h, A COLLECTION COMES FIRST).
+ *
+ * THE CALLER IS AT THE START OF ITS INSTRUCTION: what it works on is still in the fiber's stack
+ * (nothing popped yet), and no C++ variable holds an object the collector cannot see.
+ *
+ * Nothing for an array that is no large object: small ones come from lists counted long before.
+ */
+void make_room_for_array(Int length, size_t elementBytes) {
+    if(length <= 0 || (uInt) length > (uInt) UINT32_MAX) return;       // (none is made, or create_object refuses it)
+    uInt bytes = sizeof(sized_object) + (uInt) length * elementBytes;
+    if(bytes <= LARGEST_BLOCK) return;
+    tgc_collect_before(bytes);
 }
 
 /*

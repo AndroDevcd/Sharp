@@ -39,14 +39,18 @@
 //      YOUNG   created since the last collection      its header says so; it can
 //                                                     only be in a page a thread
 //                                                     took since then
-//      OLD     survived a collection                  its page's live bits
+//      AGED    survived one minor collection:         a bit of its header and its
+//              young still                            page's aged bits
+//      OLD     survived two, or a full one            its page's live bits
 //
 //   MINOR collection (the usual one, after about 32 MB of new objects):
-//      mark    from the roots, through YOUNG objects only. An old object is
-//              alive by definition and is not followed. What is reached
-//              becomes OLD there and then.
-//      sweep   the pages threads took since the last collection only: what
-//              was alive before and what was reached stays, the rest is free.
+//      mark    from the roots, through YOUNG objects only - the aged ones are
+//              young. An old object is alive by definition and is not
+//              followed. What is reached AGES there and then: a young object
+//              becomes aged, an aged one old.
+//      sweep   the pages threads took since the last collection and the ones
+//              with aged objects only: what was old before and what was
+//              reached stays, the rest is free.
 //              Nothing is copied and no object ever changes its address.
 //   FULL collection (when the old objects take three times the bytes the last
 //      full one left, when the memory limit is near, or when the program asks):
@@ -55,16 +59,29 @@
 // The cost of a minor collection follows what was created since the last one,
 // not everything that is alive.
 //
+// WHY OLD ONLY THE SECOND TIME. An object that is alive when a collection runs
+// is often in the middle of a short life: a request being answered, an entry
+// of a queue, a tree that is dropped a moment later. Made old there and then,
+// it stayed in memory, dead, until the next full collection. Aged, it is freed
+// by the next minor one. A program that keeps what it builds gains nothing
+// from that and has every survivor looked at twice, so the collector watches
+// how many aged objects live on, and while most do an object is old the first
+// time it survives (tracing_collector.cpp, WHEN AGEING PAYS).
+//
 // THE WRITE BARRIER. A minor collection does not follow old objects, so a
 // young object that only an OLD object refers to would be missed. Hence every
 // store of a reference into an object goes through a write barrier
 // (memory/sharp_object.h): an old object that a young one is stored into is
 // REMEMBERED, and the next minor collection looks at its slots as if it were
-// a root. After a minor collection no young object is left (the survivors are
-// old), so the remembered set starts empty again.
+// a root. An aged object is a young one to the barrier. After a minor
+// collection the aged objects are the only young ones left: an old object
+// that refers to one of them stays remembered - the collector sees to that
+// itself - and the rest of the remembered set is dropped.
 //
-//      This is the "sticky mark bit" design (Demers et al., POPL 1990). Ruby
-//      (since 2.1) and Lua 5.4 are generational in the same non-moving way.
+//      This is the "sticky mark bit" design (Demers et al., POPL 1990) with
+//      one step of age. Ruby (since 2.1) and Lua 5.4 are generational in the
+//      same non-moving way, and both make an object old after it survived
+//      more than once.
 //
 //      C++ comparison: none - C++ has no collector. Java, C# and V8 MOVE the
 //      survivors instead, which is faster still but changes every address an
@@ -116,24 +133,28 @@
 //
 // OUT OF MEMORY: A RESERVE, A HOOK, ONE EXCEPTION
 // ----------------------------------------------
-// The memory limit (-mem) is what ordinary code may use. Past it lies a
-// RESERVE - a 32nd of the limit, 4 MB at most - that only the handling of an
-// out of memory may use: a handler that cannot make one object cannot print
-// a message or drop a cache.
+// THE MEMORY LIMIT (-mem) IS THE LIMIT: nothing is allocated past it. Its end
+// is a RESERVE - a 32nd of the limit, 4 MB at most, 64 KB at least - that only
+// the handling of an out of memory may use: a handler that cannot make one
+// object cannot print a message or drop a cache. Ordinary code has the rest.
 //
-//      0 --------------------- the limit ---- the limit + the reserve
-//          ordinary use                reserve
+//      0 ------------------------- the limit - the reserve ---- the limit
+//          ordinary use                                 reserve
 //
-// An allocation that would cross the limit (and, in normal mode, that a full
-// collection could not make room for) OPENS the reserve. Then, in this order:
+// (What the VM needs for itself - a fiber's stack - is counted and never
+//  refused, so it alone can take memory a little past the limit.)
+//
+// An allocation that would cross the ordinary part (and, in normal mode, that
+// a full collection could not make room for) OPENS the reserve. Then, in this
+// order:
 //
 //   1. THE HOOK, when the program has one (gc.on_out_of_memory). The
 //      allocation goes through, into the reserve. At its next safe point the
 //      thread wakes the thread that runs the hook and waits for it. A hook
-//      that collects memory back under the limit ends it there: the reserve
-//      closes, the program goes on where it was, nothing was raised.
+//      that collects memory back under the ordinary part ends it there: the
+//      reserve closes, the program goes on where it was, nothing was raised.
 //   2. ONE EXCEPTION, when there is no hook or the hook did not help: the next
-//      allocation over the limit fails with an out_of_memory_exception, which
+//      allocation over the ordinary part fails with an out_of_memory_exception, which
 //      a try/catch takes like any other. Its handler has the reserve to work
 //      in.
 //   3. THE END, when the reserve is used up too. No third chance: the VM
@@ -142,10 +163,20 @@
 // So an out of memory cannot follow an out of memory without end: one hook
 // run, one exception, then the reserve runs out.
 //
-// IT IS OVER when a collection leaves memory under the limit again - there is
-// nothing to clear: the reserve is a line in the accounting, and what the
-// handler made are ordinary objects. An allocation that was simply too large
-// (a 2 GB array) takes nothing; the next out of memory is a new one.
+// IT IS OVER when a collection leaves memory under the ordinary part again -
+// there is nothing to clear: the reserve is a line in the accounting, and what
+// the handler made are ordinary objects. An allocation that was simply too
+// large (a 2 GB array) takes nothing; the next out of memory is a new one.
+//
+// A COLLECTION COMES FIRST. Small objects cross the ordinary part a few KB at a
+// time: the one that crosses it asks for a full collection and waits for it in
+// the reserve, and it is an out of memory only when that collection left the
+// heap full. A LARGE ARRAY does not fit in the reserve, and a collection cannot
+// run inside the allocation (SAFE POINTS, below) - so the instruction that
+// makes it collects AT ITS START, where it is at a safe point
+// (tgc_collect_before): the array is made if there is room then, and is an out
+// of memory if there is not. Large arrays the VM's own C++ code makes in the
+// middle of its work have no such collection first.
 //
 // Not catchable: the operating system itself having no memory left (malloc
 // gave null). That ends the program as before.
@@ -181,6 +212,10 @@
 // SAFE POINT: the interpreter's `state_check:` and the same check in JIT
 // compiled code. They already look at thread->signal on every backward branch,
 // call and return; the collector adds one signal bit, tsig_gc.
+// One more, taken without a signal: the start of an instruction that makes a
+// large array which does not fit (tgc_collect_before). Nothing has been taken
+// off the stack there, and compiled code has written its registers back to the
+// fiber before it calls C++ for the array - as it does at the other safe points.
 //
 // SAFE REGION: a thread that is blocked (sleeping, waiting for a fiber, joining
 // a thread, reading the keyboard, running a shell command) cannot reach a safe
@@ -294,6 +329,15 @@ enum allocation_answer {
  * fits. mayFail = false only counts: the answer is always allocation_fits.
  */
 allocation_answer tgc_note_allocation(size_t bytes, bool mayFail = true);
+
+/** what ordinary code may use: the memory limit without the reserve at its end (OUT OF MEMORY, above) */
+uInt tgc_ordinary_limit();
+
+/**
+ * An instruction is about to make a large array of `bytes`, and is at a safe point (its start: no
+ * C++ variable holds an object). When the array does not fit, a full collection runs here first.
+ */
+void tgc_collect_before(uInt bytes);
 
 /** An allocation was answered allocation_is_fatal: nobody waits for the program's hook any longer. */
 void tgc_out_of_memory_is_fatal();
