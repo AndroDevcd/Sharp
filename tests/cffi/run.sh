@@ -50,6 +50,11 @@ if [ -f "$WORK/mistakes" ]; then
             echo "the crash report names the C function   [$which]"
         else echo "FAIL  $which: the crash was not reported as a crash inside C:"; tail -12 "$WORK/$which.txt" | cut -c1-200; bad=1; fi
     done
+    # ... and a struct read at an address that is no memory, as the program's use of C's memory
+    ( cd "$WORK" && timeout ${TIME:-120} "$VM" mistakes "$WORK" crash_struct > "$WORK/crash_struct.txt" 2>&1 )
+    if grep -q "crashed reading the C struct" "$WORK/crash_struct.txt" && grep -q "at the address 0x10" "$WORK/crash_struct.txt" && ! grep -q "contact the language developer" "$WORK/crash_struct.txt"; then
+        echo "the crash report names the struct and the address   [crash_struct]"
+    else echo "FAIL  crash_struct: the crash was not reported as a struct read at a bad address:"; tail -12 "$WORK/crash_struct.txt" | cut -c1-200; bad=1; fi
 fi
 # a project: settings.json lists its ready-made C library ("native": "libraries"), and the program is started
 # from another folder - a place that is not absolute is looked for in the project's folder too

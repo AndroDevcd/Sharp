@@ -148,6 +148,9 @@ static const interrupt_row interrupt_rows[] = {
     { OP_C_DROP,                "c_drop",               op_c_drop },
     { OP_C_SERVE_ONE,           "c_serve_one",          op_c_serve_one },
     { OP_C_SERVE_START,         "c_serve_start",        op_c_serve_start },
+    { OP_C_STRUCT_SIZE,         "c_struct_size",        op_c_struct_size },
+    { OP_C_STRUCT_COPY,         "c_struct_copy",        op_c_struct_copy },
+    { OP_C_STRUCT_AT,           "c_struct_at",          op_c_struct_at },
 
     // ---- native_lib.cpp
     { OP_LOAD_LIBRARY,          "load_library",         op_load_library },

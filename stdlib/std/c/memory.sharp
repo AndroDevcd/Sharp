@@ -29,6 +29,11 @@ mod std.c;
  * c_memory.view(address, bytes): the same reads and writes, checked against
  * the size you say it has. A view is not yours to release.
  *
+ * AS AN ARRAY, when what C gave you is items of one type (an `int *`, a
+ * `double *`): c_memory.int32(address, count) and its like, used with [ ]
+ * (std/c/views.sharp). AS A STRUCT, when it points to one:
+ * c_memory.read<SDL_Rect>(address) (std/c/struct.sharp).
+ *
  * This whole file is Sharp: malloc, free and memcpy called directly.
  *
  *      Java comparison: MemorySegment and Arena (allocate, get/set with a
@@ -73,6 +78,7 @@ class c_memory {
     private start : pointer = 0;                // the first byte the program may use
     private bytes : long = 0;
     private owned : bool = false;               // made by `new c_memory(n)`: ours to release
+    private bounded : bool = true;              // false: C's memory of a size nobody said - it has no end to check against
     private released : bool = false;
     // one item of each width, for reading and writing through memcpy
     private one8 := new char[1];
@@ -115,6 +121,80 @@ class c_memory {
         return new c_memory(address, size, true);
     }
 
+    /**
+     * C's memory at `address`, of a size nobody said: a read or write is
+     * refused for a negative offset only - there is no end to check against.
+     */
+    private static def of_unknown_size(address: pointer) : c_memory {
+        if(address == 0) { throw new illegal_argument_exception("c_memory: the address is 0 (C's NULL)"); }
+        memory := new c_memory(address, 0, true);
+        memory.bounded = false;
+        return memory;
+    }
+
+    // ---- C's memory as an array, one function per C type (std/c/views.sharp)
+
+    /**
+     * The items of one C type at `address`, read and written like an array:
+     *
+     *      numbers := c_memory.int32(address, 10);     // int numbers[10]
+     *      third := numbers[2];
+     *      numbers[2] = 7;
+     *
+     * `count` is how many items the address has: the index is checked
+     * against it. Whether the address really has that many is yours to know.
+     *
+     * WITHOUT A COUNT, when you do not know how many there are:
+     *
+     *      numbers := c_memory.int32(address);         // int *numbers
+     *      third := numbers[2];
+     *
+     * the view is a C pointer and no more: a negative index is refused, an
+     * index too far reads or writes whatever memory is there.
+     *
+     * Throws illegal_argument_exception for the address 0 or a count below 1.
+     */
+    static def int8(address: pointer, count: long) : int8_view { return new int8_view(view(address, count)); }
+    static def uint8(address: pointer, count: long) : uint8_view { return new uint8_view(view(address, count)); }
+    static def int16(address: pointer, count: long) : int16_view { return new int16_view(view(address, count * 2)); }
+    static def uint16(address: pointer, count: long) : uint16_view { return new uint16_view(view(address, count * 2)); }
+    static def int32(address: pointer, count: long) : int32_view { return new int32_view(view(address, count * 4)); }
+    static def uint32(address: pointer, count: long) : uint32_view { return new uint32_view(view(address, count * 4)); }
+    static def int64(address: pointer, count: long) : int64_view { return new int64_view(view(address, count * 8)); }
+    /** C's `float` */
+    static def float32(address: pointer, count: long) : float32_view { return new float32_view(view(address, count * 4)); }
+    /** C's `double` */
+    static def float64(address: pointer, count: long) : float64_view { return new float64_view(view(address, count * 8)); }
+    /** addresses, each as wide as an address is on this machine */
+    static def pointer(address: pointer, count: long) : pointer_view { return new pointer_view(view(address, count * pointer_size())); }
+
+    static def int8(address: pointer) : int8_view { return new int8_view(of_unknown_size(address)); }
+    static def uint8(address: pointer) : uint8_view { return new uint8_view(of_unknown_size(address)); }
+    static def int16(address: pointer) : int16_view { return new int16_view(of_unknown_size(address)); }
+    static def uint16(address: pointer) : uint16_view { return new uint16_view(of_unknown_size(address)); }
+    static def int32(address: pointer) : int32_view { return new int32_view(of_unknown_size(address)); }
+    static def uint32(address: pointer) : uint32_view { return new uint32_view(of_unknown_size(address)); }
+    static def int64(address: pointer) : int64_view { return new int64_view(of_unknown_size(address)); }
+    static def float32(address: pointer) : float32_view { return new float32_view(of_unknown_size(address)); }
+    static def float64(address: pointer) : float64_view { return new float64_view(of_unknown_size(address)); }
+    static def pointer(address: pointer) : pointer_view { return new pointer_view(of_unknown_size(address)); }
+
+    /**
+     * The struct C has at `address`, as a new object of its class (a class
+     * based on c_struct): a COPY of what is there now.
+     *
+     *      first := c_memory.read<SDL_Rect>(address);
+     *      next := c_memory.read<list_node>(node.next);        // following a pointer inside a struct
+     *
+     * To put it back where C has it: first.write_to(address) (std/c/struct.sharp).
+     * Throws illegal_argument_exception for the address 0.
+     */
+    static def read<t base c_struct>(address: pointer) : t {
+        made := new t();
+        made.read_from(address);
+        return made;
+    }
+
     /** the address of the block's first byte: what a C function is handed */
     def address() : pointer {
         usable();
@@ -127,8 +207,9 @@ class c_memory {
         return start + offset;
     }
 
-    /** how many bytes the block has */
+    /** how many bytes the block has; -1 for C's memory of a size nobody said */
     def size() : long {
+        if(!bounded) { return 0 - 1; }
         return bytes;
     }
 
@@ -141,9 +222,15 @@ class c_memory {
         if(released) { throw new illegal_state_exception("c_memory: the block was released - its memory is no longer the program's"); }
     }
 
-    /** `count` bytes starting at `offset` must be inside the block */
+    /** `count` bytes starting at `offset` must be inside the block (memory of a size nobody said has a start and no end) */
     private def room(offset: long, count: long) {
         usable();
+        if(!bounded) {
+            if(offset < 0 || count < 0) {
+                throw new out_of_bounds_exception("c_memory: " + count + " byte(s) at offset " + offset + " are in front of the address the memory begins at");
+            }
+            return;
+        }
         if(offset < 0 || count < 0 || offset + count > bytes) {
             throw new out_of_bounds_exception("c_memory: " + count + " byte(s) at offset " + offset + " are not inside a block of " + bytes + " bytes");
         }

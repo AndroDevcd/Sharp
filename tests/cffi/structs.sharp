@@ -25,7 +25,7 @@ class pad16 base c_struct { a : c_char; b : long; }
 class small4 base c_struct { a : c_short; b : c_char; }
 class tiny3 base c_struct { a : c_char; b : c_char; c : c_char; }
 class odd8 base c_struct { a : c_int; b : c_char; }
-class nested12 base c_struct { at : vec2; tint : color4; }
+class nested12 base c_struct { at : vec2 = new vec2(); tint : color4 = new color4(); }
 class if8 base c_struct { a : c_int; b : c_float; }
 class fid16 base c_struct { a : c_float; b : c_int; c : c_double; }
 // an array member, and the size C has for the struct (checked when a function that uses it is linked)
@@ -93,6 +93,9 @@ extern "c_test" {
     def take_block160(v: block160) : c_double;
     def make_block160(seed: c_int) : block160;
     def take_rect16(v: wrong_size) : c_double;
+    // the same two C functions, handed an address of C's own memory
+    def fill_rect(into: pointer, first: c_int);
+    def read_rect(from: pointer) : c_double;
 }
 
 checks : long = 0;
@@ -212,6 +215,56 @@ def main(args: string[]) {
     expected : double = 0;
     for(i : long = 0; i < 39; i++) { expected = expected + (i + 1) * (2 * (i + 1)); }
     same("forty items in", take_block160(blocks), expected + 40);
+
+    // ---- a struct at an address: read as a new object, written back, read again
+    block := new c_memory(64);
+    fill_rect(block.address(), 7);
+    there := c_memory.read<rect16>(block.address());
+    same("a struct read at an address", there.x * 1000 + there.y * 100 + there.w * 10 + there.h, 7000 + 800 + 90 + 10);
+    same("c_size", there.c_size(), 16);
+    there.h = 100;
+    there.write_to(block.address());
+    same("... written back: C reads it", read_rect(block.address()), 7 + 16 + 27 + 400);
+    fill_rect(block.address(), 20);
+    there.read_from(block.address());
+    same("... and read again", there.x + there.h, 20 + 23);
+    fill_rect(block.address_at(16), 30);
+    second := c_memory.read<rect16>(block.address() + there.c_size());
+    same("the second of two structs side by side", second.x + second.h, 30 + 33);
+    block.release();
+
+    // ---- a struct as C's bytes, there and back: the gaps C leaves, a struct inside a struct, an array member
+    same("the size counts the gap behind a char", p16.c_size(), 16);
+    same("... and a struct inside a struct", n12.c_size(), 12);
+    kept_bytes := n12.to_bytes();
+    same("to_bytes gives c_size() bytes", sizeof(kept_bytes), 12);
+    n12.at.x = 0; n12.tint.a = 0;
+    n12.from_bytes(kept_bytes);
+    same("from_bytes puts every member back", n12.at.x + n12.at.y + n12.tint.r + n12.tint.a, 5.5 + 6.25 + 12 + 15);
+    twin := new record32();
+    twin.from_bytes(rec.to_bytes());
+    same("an array member through bytes", twin.name[0] + twin.name[1] + twin.n + twin.v, 'd' + 'e' + 3 + 3.125);
+    try {
+        twin.from_bytes(new char[31]);
+        failures++;
+        println("FAIL  a struct of 32 bytes was read from 31");
+    } catch(problem: out_of_bounds_exception) {
+        checks++;
+    }
+    try {
+        twin.read_from(0);
+        failures++;
+        println("FAIL  a struct was read from the address 0");
+    } catch(problem: illegal_argument_exception) {
+        checks++;
+    }
+    try {
+        new wrong_size().c_size();
+        failures++;
+        println("FAIL  a struct declared 24 bytes that is 16 gave a size");
+    } catch(problem: unsatisfied_link_error) {
+        checks++;
+    }
 
     // ---- a struct declared with a size it does not have
     try {

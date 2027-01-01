@@ -23,7 +23,7 @@ import (
  *      data                0E  <one record per function, in address order>
  *      code                <one code record per function, in the same order>  0A 1D
  *      meta                06  <one record per source file>  0A 1D
- *      externs             3D  <the C functions the program calls>  0A 1D          (only when it has any)
+ *      externs             3D  <the C functions the program calls, its struct classes>  0A 1D   (only when it has any)
  *      debugger            3B  <local variables, bool fields: debug_locals.sharp>  0A 1D   (only with -dbg or -obf)
  *
  * Each section marker is read as ONE byte, so nothing may stand between the
@@ -58,6 +58,7 @@ const EXE_EXTERNS        : long = 0x3d;   // the section after the meta section:
 const EXE_EXTERN         : long = 0x3f;
 const EXE_EXTERN_PLACE   : long = 0x3e;   // where the project says a C library is, on one system
 const EXE_EXTERN_PROJECT : long = 0x3c;   // the project's folder
+const EXE_EXTERN_STRUCT  : long = 0x40;   // a struct class of the program, as a signature spells it
 const EXE_FILE_VERSION   : long = 10;     // file_vers of runtime/exe/exe_macros.h (10: instruction 0x1e is atomic_s; a VM
                                           // from before does not take the file)
 
@@ -462,13 +463,17 @@ def write_meta(out: byte_buffer, layout: program_layout, options: executable_opt
  * Before them: the project's folder, and where its settings.json says each
  * library is - every system's places; the VM takes its own.
  *
+ * After them: every struct class of the program as a signature spells it
+ * (struct_classes_of), for a struct laid out where no C function is called.
+ *
  * It stands AFTER the meta section, where the loader of an older VM has
- * stopped reading, and only in a program that has extern functions: every
- * other executable is byte for byte what it was.
+ * stopped reading, and only in a program that has extern functions or struct
+ * classes: every other executable is byte for byte what it was.
  */
 def write_externs(out: byte_buffer, layout: program_layout, options: executable_options) {
     externs := extern_functions_of(layout);
-    if(externs.size() == 0) { return; }
+    structs := struct_classes_of(layout);
+    if(externs.size() == 0 && structs.size() == 0) { return; }
     out.int8(EXE_EXTERNS);
     if(sizeof(options.project_folder.data) > 0) {
         out.int8(EXE_EXTERN_PROJECT);
@@ -490,6 +495,10 @@ def write_externs(out: byte_buffer, layout: program_layout, options: executable_
         out.text(entry.library);
         out.text(entry.symbol);
         out.text(entry.signature);
+    }
+    for(i : long = 0; i < structs.size(); i++) {
+        out.int8(EXE_EXTERN_STRUCT);
+        out.text(structs.at(i));
     }
     out.int8(0x0a);
     out.int8(EXE_END);

@@ -180,6 +180,7 @@ void main_vm_loop(sharp_function *frame)
                 return;
             NEWARRAY:
                 TC(TC_REG_INT(dual_arg1))
+                make_room_for_array(regs[dual_arg1].i, element_size((data_type)dual_arg2));
                 grow_stack
                 stack_overflow_check
                 store_object(
@@ -480,6 +481,7 @@ void main_vm_loop(sharp_function *frame)
                 branch
             NEWOBJARRAY:
                 TC(TC_REG_INT(single_arg))
+                make_room_for_array(regs[single_arg].i, sizeof(object));
                 grow_stack
                 stack_overflow_check
                 store_object(&push_stack_object, create_object(regs[single_arg].i));
@@ -551,6 +553,7 @@ void main_vm_loop(sharp_function *frame)
                 branch
             NEWCLASSARRAY:
                 TC(TC_REG_INT(single_arg))
+                make_room_for_array(regs[single_arg].i, sizeof(object));
                 grow_stack
                 stack_overflow_check
                 store_object(
@@ -1387,6 +1390,7 @@ static bool is_class_or_subclass(sharp_class *thrown, sharp_class *handler) {
 bool catch_exception() {
     auto thread = thread_self;
     auto task = thread->task;
+
     Int pc = current_pc;
     sharp_class *handlingClass = vm.classes + task->exceptionObject.o->class_id();
 

@@ -44,8 +44,12 @@ enum gc_mode {
  *      if(gc.pressure() > 0.8) { gc.collect(); }           // between two levels
  *      if(gc.allocated_since_collection() > 4 * 1024 * 1024) { gc.collect_young(); }
  *
- * OUT OF MEMORY, in either mode, is not the end at once. Past the limit lies
- * a small reserve (a 32nd of the limit, 4 MB at most) that ordinary code can
+ * THE LIMIT IS THE LIMIT: the program never holds more memory than it says.
+ * A large array that does not fit is made only after a full collection has
+ * run, and is out of memory when there is still no room for it.
+ *
+ * OUT OF MEMORY, in either mode, is not the end at once. The end of the limit
+ * is a small reserve (a 32nd of it, 4 MB at most) that ordinary code can
  * never use; it is there so that what answers an out of memory has room to
  * work in. Three things happen, in this order:
  *
@@ -58,7 +62,7 @@ enum gc_mode {
  *
  *      The thread that ran out waits; the hook runs on a thread of its own
  *      (`memory watcher`, like the hooks of `signals`), so it is ordinary
- *      code. When it has brought memory back under the limit the program
+ *      code. When it has brought memory back out of the reserve the program
  *      goes on exactly where it was - nothing was thrown, nothing unwound.
  *   2. ONE EXCEPTION, when there is no hook or it did not help: the next
  *      `new` throws an out_of_memory_exception, for a try/catch to take:
@@ -76,7 +80,7 @@ enum gc_mode {
  *      like and the program ends. There is no third chance, so an out of
  *      memory can never follow an out of memory without end.
  *
- * It is over as soon as a collection leaves memory under the limit: the
+ * It is over as soon as a collection leaves memory out of the reserve: the
  * reserve is whole again for the next time. gc.collect() and
  * gc.collect_young() make no objects themselves and always work.
  *

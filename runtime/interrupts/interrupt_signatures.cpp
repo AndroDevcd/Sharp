@@ -96,6 +96,9 @@ static const interrupt_signature signatures[] = {
     // ---- native libraries
     { OP_FREE_LIBRARY,          "free_library",         "",                     "o",            "ebx:i" },
     { OP_LINK_FUNC,             "link_function",        "",                     "o o",          "ebx:i" },
+    { OP_C_STRUCT_SIZE,         "c_struct_size",        "",                     "o",            "ebx:i" },
+    { OP_C_STRUCT_COPY,         "c_struct_copy",        "ebx:i",                "o o",          "" },
+    { OP_C_STRUCT_AT,           "c_struct_at",          "ebx:i ecx:i",          "o",            "" },
 };
 
 const interrupt_signature* find_interrupt_signature(int flag) {

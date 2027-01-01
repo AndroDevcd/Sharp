@@ -62,7 +62,7 @@ public:
 };
 
 /** The out of memory raised next on this thread can be caught by the program (vm_exception.cpp). */
-void next_out_of_memory_can_be_caught();
+void allow_out_of_memory_catch();
 
 class vm_exception : public std::runtime_error {
 public:

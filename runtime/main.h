@@ -7,7 +7,8 @@
 
 #include "stdimports.h"
 
-int str_start(int argc, const char* argv[]);
+// Reads the VM's options, then loads and runs the program. Returns the program's exit code.
+int start_vm(int argc, const char* argv[]);
 
 void error(string message);
 
@@ -16,7 +17,6 @@ void error(string message);
 #define progvers "4.1.17" rev
 
 struct options {
-    bool debugMode = true;
     bool jit = true;
 };
 

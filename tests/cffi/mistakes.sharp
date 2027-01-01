@@ -11,8 +11,11 @@ import ( std.c, std.io, platform )
  *      no_function     a function the library does not have
  *      said_late       c_library() after the library was opened
  *      crash           C reads the address 0: the crash report names the C function, not the VM
+ *      crash_struct    a struct read at an address that is no memory: the report names the struct and the address
  *      all             the first three, each caught; prints MISTAKES: PASS (n checks)
  */
+
+class probe base c_struct { x : c_int; y : c_int; }
 
 extern "no_such_library_12345" {
     def nowhere(a: c_int) : c_int;
@@ -50,6 +53,11 @@ def main(args: string[]) {
     if(which == "crash_array") {
         empty := new int[0];
         sum_array(empty, 5);
+        return;
+    }
+    if(which == "crash_struct") {
+        c_memory.read<probe>(16);
+        println("after the crash?!");
         return;
     }
 

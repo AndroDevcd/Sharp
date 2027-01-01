@@ -133,24 +133,28 @@
 //
 // OUT OF MEMORY: A RESERVE, A HOOK, ONE EXCEPTION
 // ----------------------------------------------
-// The memory limit (-mem) is what ordinary code may use. Past it lies a
-// RESERVE - a 32nd of the limit, 4 MB at most - that only the handling of an
-// out of memory may use: a handler that cannot make one object cannot print
-// a message or drop a cache.
+// THE MEMORY LIMIT (-mem) IS THE LIMIT: nothing is allocated past it. Its end
+// is a RESERVE - a 32nd of the limit, 4 MB at most, 64 KB at least - that only
+// the handling of an out of memory may use: a handler that cannot make one
+// object cannot print a message or drop a cache. Ordinary code has the rest.
 //
-//      0 --------------------- the limit ---- the limit + the reserve
-//          ordinary use                reserve
+//      0 ------------------------- the limit - the reserve ---- the limit
+//          ordinary use                                 reserve
 //
-// An allocation that would cross the limit (and, in normal mode, that a full
-// collection could not make room for) OPENS the reserve. Then, in this order:
+// (What the VM needs for itself - a fiber's stack - is counted and never
+//  refused, so it alone can take memory a little past the limit.)
+//
+// An allocation that would cross the ordinary part (and, in normal mode, that
+// a full collection could not make room for) OPENS the reserve. Then, in this
+// order:
 //
 //   1. THE HOOK, when the program has one (gc.on_out_of_memory). The
 //      allocation goes through, into the reserve. At its next safe point the
 //      thread wakes the thread that runs the hook and waits for it. A hook
-//      that collects memory back under the limit ends it there: the reserve
-//      closes, the program goes on where it was, nothing was raised.
+//      that collects memory back under the ordinary part ends it there: the
+//      reserve closes, the program goes on where it was, nothing was raised.
 //   2. ONE EXCEPTION, when there is no hook or the hook did not help: the next
-//      allocation over the limit fails with an out_of_memory_exception, which
+//      allocation over the ordinary part fails with an out_of_memory_exception, which
 //      a try/catch takes like any other. Its handler has the reserve to work
 //      in.
 //   3. THE END, when the reserve is used up too. No third chance: the VM
@@ -159,10 +163,20 @@
 // So an out of memory cannot follow an out of memory without end: one hook
 // run, one exception, then the reserve runs out.
 //
-// IT IS OVER when a collection leaves memory under the limit again - there is
-// nothing to clear: the reserve is a line in the accounting, and what the
-// handler made are ordinary objects. An allocation that was simply too large
-// (a 2 GB array) takes nothing; the next out of memory is a new one.
+// IT IS OVER when a collection leaves memory under the ordinary part again -
+// there is nothing to clear: the reserve is a line in the accounting, and what
+// the handler made are ordinary objects. An allocation that was simply too
+// large (a 2 GB array) takes nothing; the next out of memory is a new one.
+//
+// A COLLECTION COMES FIRST. Small objects cross the ordinary part a few KB at a
+// time: the one that crosses it asks for a full collection and waits for it in
+// the reserve, and it is an out of memory only when that collection left the
+// heap full. A LARGE ARRAY does not fit in the reserve, and a collection cannot
+// run inside the allocation (SAFE POINTS, below) - so the instruction that
+// makes it collects AT ITS START, where it is at a safe point
+// (tgc_collect_before): the array is made if there is room then, and is an out
+// of memory if there is not. Large arrays the VM's own C++ code makes in the
+// middle of its work have no such collection first.
 //
 // Not catchable: the operating system itself having no memory left (malloc
 // gave null). That ends the program as before.
@@ -198,6 +212,10 @@
 // SAFE POINT: the interpreter's `state_check:` and the same check in JIT
 // compiled code. They already look at thread->signal on every backward branch,
 // call and return; the collector adds one signal bit, tsig_gc.
+// One more, taken without a signal: the start of an instruction that makes a
+// large array which does not fit (tgc_collect_before). Nothing has been taken
+// off the stack there, and compiled code has written its registers back to the
+// fiber before it calls C++ for the array - as it does at the other safe points.
 //
 // SAFE REGION: a thread that is blocked (sleeping, waiting for a fiber, joining
 // a thread, reading the keyboard, running a shell command) cannot reach a safe
@@ -311,6 +329,15 @@ enum allocation_answer {
  * fits. mayFail = false only counts: the answer is always allocation_fits.
  */
 allocation_answer tgc_note_allocation(size_t bytes, bool mayFail = true);
+
+/** what ordinary code may use: the memory limit without the reserve at its end (OUT OF MEMORY, above) */
+uInt tgc_ordinary_limit();
+
+/**
+ * An instruction is about to make a large array of `bytes`, and is at a safe point (its start: no
+ * C++ variable holds an object). When the array does not fit, a full collection runs here first.
+ */
+void tgc_collect_before(uInt bytes);
 
 /** An allocation was answered allocation_is_fatal: nobody waits for the program's hook any longer. */
 void tgc_out_of_memory_is_fatal();

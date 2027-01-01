@@ -42,7 +42,7 @@ sdb [options]                                       the program that sdb.json na
 | `-machine <port>` | Be driven by an editor: see [the machine mode](#driving-sdb-from-an-editor-the-machine-mode) |
 | `-V`, `-h` | The version; this list |
 
-The VM's own options (`-mem`, `-stack`, `-istack`, `-maxlmt`, `-gclog`, `-gcstress`) may be given too.
+The VM's own options (`-mem`, `-stack`, `-istack`, `-gclog`, `-gcstress`) may be given too.
 
 Two runs have no prompt at all: [code coverage](#code-coverage-which-lines-ran), which `sharpc -coverage` starts, and
 [the instruction profile](#where-the-time-goes-the-profile), `sdb -profile`. `sdb -h` is about debugging.

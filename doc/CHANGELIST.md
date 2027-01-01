@@ -22,6 +22,16 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Standard library
+        * C'S MEMORY READ LIKE AN ARRAY (`std.c`). `c_memory.int32(address, count)` gives the items at an
+          address C returned, read and written with `[ ]`: `numbers[2]`, `numbers[2] = 7`. One function per
+          C type: `int8`, `uint8`, `int16`, `uint16`, `int32`, `uint32`, `int64`, `float32`, `float64` and
+          `pointer`. The index counts items and is checked against the count; without a count,
+          `c_memory.int32(address)`, it is a C pointer and only a negative index is refused.
+        * A C STRUCT AT ANY ADDRESS (`std.c`). `c_memory.read<SDL_Rect>(address)` gives the struct C has at
+          an address as a new object - a `void *` that points to one, the `next` of a node, one of an array
+          of structs - and an object of a struct class has `write_to(address)`, `read_from(address)`,
+          `c_size()`, and `to_bytes()` / `from_bytes(bytes)` for the struct as C's bytes. Before, a struct
+          only came out of C's memory as the declared result of an extern function.
         * A `mutex` MANY COROUTINES WANT IS MANY TIMES FASTER (`std.io.coroutines.sync`). A mutex that is given
           back is free now: whoever asks first has it, and the coroutine that has waited longest is woken to ask
           again. Before, it was handed straight to that coroutine, so with many coroutines after one mutex every
@@ -33,12 +43,26 @@ not know the language: what can be done now, or what behaves differently.
           the coroutine library (`launch`, `task.run`) starts background work. `fiber` has one constructor,
           which takes the thread (or null): `new fiber(name, thread, function)`.
     # Virtual machine
+        * THE MEMORY LIMIT IS THE LIMIT. A program given `-mem 100mb` never holds more than 100 MB of objects.
+          Before, it could pass its limit by up to a quarter while a collection was on its way, and the reserve
+          an out of memory is handled in lay past the limit as well. The reserve is the end of the limit now (a
+          32nd of it, 4 MB at most, 64 KB at least), so ordinary code has a little less than the limit says.
+          WHAT IS DIFFERENT: a program that ran close to its limit can be out of memory where it was not
+          before, and needs a larger `-mem`.
+        * A LARGE ARRAY THAT DOES NOT FIT WAITS FOR A COLLECTION. `new long[n]`, `new thing[n]` and a list or
+          text that grows (`resized`) run a full collection first when there is no room for the array, and
+          are an `out_of_memory_exception` only when there is still none afterwards.
+        * THE MEMORY REPORT AT AN OUT OF MEMORY IS IN THE DEBUG VM ONLY. A program that ends out of memory
+          prints the exception and where it was thrown. The count of objects and of memory in use that came
+          with it is printed by `sharp --debug` alone.
         * AN OBJECT IS OLD THE SECOND TIME IT SURVIVES A COLLECTION, NOT THE FIRST. An object that was alive at
           one collection and dropped soon after - a request being answered, an entry of a queue, a tree built
           and thrown away - counted as old at once and stayed in memory until a full collection. It is now
           freed by the next ordinary collection. Programs with many such objects run faster and hold a third
           to a half less memory; a program that keeps nearly everything it makes gains nothing from it, and
           the collector then goes back to "old the first time" for a while. No object changes its address.
+        * C CAN HOLD 2048 SHARP FUNCTIONS OF ONE SHAPE AT THE SAME TIME (it was 64). A program that keeps many
+          functions for C to call later (`c_keep`: event handlers, timers) reached the old limit quickly.
         * ONE STEP ON AN ATOMIC NUMBER IS ONE INSTRUCTION OF THE PROCESSOR. Reading, writing, exchanging,
           "compare and set" and adding on an `atomic_int` or an `atomic_bool` each left compiled code for the
           VM before. The VM has an instruction for them now (`atomic_s`), the compiler writes it in the place
@@ -54,6 +78,8 @@ not know the language: what can be done now, or what behaves differently.
         * A DEBUG BUILD (`sharpc -dbg`) IS NOT GIVEN TO THE OPTIMIZING COMPILER. Its functions stay in the first
           machine-code compiler's code - the program's instructions one by one, in their order - so what runs is
           what the compiler wrote: nothing is built into its caller, removed or moved. It runs slower for it.
+        * BREAKING: TWO OPTIONS OF `sharp` ARE GONE. `-maxlmt` was a second name for `-mem`, and `-debug` did
+          nothing. Either one is now an invalid option. `sharp -h` lists `-h` as it is written (it said `--h`).
 
 ##### Version 0.8.11 (December 28, 2026)
     # Virtual machine: a second machine-code compiler

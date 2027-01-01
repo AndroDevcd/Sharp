@@ -325,7 +325,7 @@ static bool count_as_in_use(heap_cache *cache, size_t bytes, bool unsafe) {
     size_t wanted = bytes - credit;
     size_t more = wanted > CREDIT_BYTES ? wanted : CREDIT_BYTES;
     // (near the memory limit only what is wanted: out of memory comes exactly where it did without credit)
-    if(gc.managedBytes.load(std::memory_order_relaxed) + more + CREDIT_BYTES >= gc.memoryLimit) more = wanted;
+    if(gc.managedBytes.load(std::memory_order_relaxed) + more + CREDIT_BYTES >= tgc_ordinary_limit()) more = wanted;
     if(!reserve_bytes_if_room(more, false)) return false;
     cache->credit.store(credit + more - bytes, std::memory_order_relaxed);
     return true;
@@ -692,7 +692,7 @@ static void shape_large(heap_page *page, size_t blockBytes, size_t front, size_t
 static void* allocate_large(size_t bytes, bool unsafe, bool &zeroed) {
     size_t front = header_bytes(1);
     if(bytes > SIZE_MAX - front - HEAP_PAGE_BYTES) {        // (a size that wraps around)
-        next_out_of_memory_can_be_caught();     // (no machine could hold it: the program may catch it)
+        allow_out_of_memory_catch();     // (no machine could hold it: the program may catch it)
         throw vm_exception(vm.out_of_memory_except, "out of memory");
     }
 

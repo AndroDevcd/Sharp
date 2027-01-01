@@ -195,18 +195,29 @@ sharp_object* jit_rt_new_class(Int classAddress) {
     return nullptr;
 }
 
+// (an array: make_room_for_array first, as in the interpreter - a collection may run there. The code that
+//  calls these wrote its registers back to the fiber before the call, as it does at a safe point.)
 sharp_object* jit_rt_new_number_array(Int size, Int type) {
-    GUARDED( return create_object(size, (data_type)type); )
+    GUARDED(
+        make_room_for_array(size, element_size((data_type)type));
+        return create_object(size, (data_type)type);
+    )
     return nullptr;
 }
 
 sharp_object* jit_rt_new_object_array(Int size) {
-    GUARDED( return create_object(size); )
+    GUARDED(
+        make_room_for_array(size, sizeof(object));
+        return create_object(size);
+    )
     return nullptr;
 }
 
 sharp_object* jit_rt_new_class_array(Int classAddress, Int size) {
-    GUARDED( return create_object(vm.classes + classAddress, size); )
+    GUARDED(
+        make_room_for_array(size, sizeof(object));
+        return create_object(vm.classes + classAddress, size);
+    )
     return nullptr;
 }
 

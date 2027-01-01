@@ -811,6 +811,9 @@ sharp_object* create_object(Int size, data_type type, bool unsafe = false);
 sharp_object* create_empty_array(data_type type);   // length 0, but an object
 // a new array like `from` (its kind and element type), `length` long, its first elements copied from `from`, the rest 0
 sharp_object* create_resized(sharp_object *from, Int length);
+// called by an instruction at its start, before it makes an array: for a large one that does not fit, a full
+// collection runs right there (sharp_object.cpp)
+void make_room_for_array(Int length, size_t elementBytes);
 // a new string with this text (one object: the header, then the bytes - also for an empty text)
 sharp_object* create_string(std::string_view text, bool unsafe = false);
 // a new string of two texts, one after the other: made once, each copied once

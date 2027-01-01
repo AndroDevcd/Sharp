@@ -88,8 +88,77 @@ def main(args: string[]) {
     inside.put_int32(0, 55);
     same("... and writes it", block.int32_at(4), 55);
 
+    // ---- C's memory as an array: one item per index, every C type
+    items := new c_memory(40);
+    fill_rect(items.address(), 7);                              // four ints: 7 8 9 10
+    numbers := c_memory.int32(items.address(), 10);
+    same("a view's size", numbers.size(), 10);
+    same("a view's address", numbers.address(), items.address());
+    same("int32 view reads what C wrote", numbers[0] * 1000 + numbers[3], 7010);
+    numbers[3] = 100;
+    same("... and C reads what it wrote", read_rect(items.address()), 7 + 16 + 27 + 400);
+    numbers[3] += 5;
+    same("... += on an item", items.int32_at(12), 105);
+    numbers[9] = 0 - 4;
+    same("int32 view, a negative item", numbers[9], 0 - 4);
+    unsigned32 := c_memory.uint32(items.address(), 10);
+    same("uint32 view", unsigned32[9], 4294967292);
+    small8 := c_memory.int8(items.address(), 40);
+    small8[39] = 0 - 2;
+    same("int8 view", small8[39], 0 - 2);
+    unsigned8 := c_memory.uint8(items.address(), 40);
+    same("uint8 view", unsigned8[39], 254);
+    same("int8 view's size", small8.size(), 40);
+    short16 := c_memory.int16(items.address(), 20);
+    short16[19] = 0 - 30000;
+    same("int16 view", short16[19], 0 - 30000);
+    unsigned16 := c_memory.uint16(items.address(), 20);
+    same("uint16 view", unsigned16[19], 35536);
+    wide64 := c_memory.int64(items.address(), 5);
+    wide64[4] = 0 - 9000000000;
+    same("int64 view", wide64[4], 0 - 9000000000);
+    same("... is the block's own memory", items.int64_at(32), 0 - 9000000000);
+    floats := c_memory.float32(items.address(), 10);
+    floats[1] = 2.75;
+    same("float32 view", floats[1], 2.75);
+    same("... is 4 bytes an item", items.float_at(4), 2.75);
+    doubles := c_memory.float64(items.address(), 5);
+    doubles[2] = 0 - 1234.5625;
+    same("float64 view", doubles[2], 0 - 1234.5625);
+    addresses := c_memory.pointer(items.address(), 40 / c_memory.pointer_size());
+    addresses[1] = items.address();
+    same("pointer view", addresses[1], items.address());
+    same("... is as wide as an address", items.pointer_at(c_memory.pointer_size()), items.address());
+
+    // ---- a view made without a count: a C pointer, with no end to check against
+    open := c_memory.int32(items.address());
+    same("a view without a count reads", open[0], 7);
+    open[2] = 64;
+    same("... and writes", items.int32_at(8), 64);
+    same("... its size is not known", open.size(), 0 - 1);
+    same("float64, without a count", c_memory.float64(items.address())[2], 0 - 1234.5625);
+
     // ---- what is refused
     did : long = 0;
+    try { before := open[0 - 1]; } catch(problem: out_of_bounds_exception) { did = 1; }
+    refused("a negative index of a view without a count", did);
+    did = 0;
+    try { c_memory.int32(0); } catch(problem: illegal_argument_exception) { did = 1; }
+    refused("a view without a count of the address 0", did);
+    did = 0;
+    try { behind := numbers[10]; } catch(problem: out_of_bounds_exception) { did = 1; }
+    refused("an item behind a view's last", did);
+    did = 0;
+    try { numbers[0 - 1] = 1; } catch(problem: out_of_bounds_exception) { did = 1; }
+    refused("a negative index", did);
+    did = 0;
+    try { c_memory.int32(0, 4); } catch(problem: illegal_argument_exception) { did = 1; }
+    refused("a typed view of the address 0", did);
+    did = 0;
+    try { c_memory.int32(items.address(), 0); } catch(problem: illegal_argument_exception) { did = 1; }
+    refused("a typed view of no items", did);
+    items.release();
+    did = 0;
     try { block.int32_at(61); } catch(problem: out_of_bounds_exception) { did = 1; }
     refused("a read that ends outside the block", did);
     did = 0;

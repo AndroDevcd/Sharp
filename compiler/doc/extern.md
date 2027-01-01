@@ -131,7 +131,7 @@ A kept function has one address in C until it is dropped, however often it is ha
   based on `c_struct`: it arrives as a new object, and a returned object is laid out as C's struct).
   A text or a pointer to a struct arrives as a `pointer`: read it with `c_memory.view`.
 - An exception thrown inside a callback is raised in Sharp when the C call returns.
-- At most 64 functions of one shape are handed to C at the same time.
+- At most 2048 functions of one shape are handed to C at the same time.
 
 **From a thread C started itself** (an audio thread, a library's workers) Sharp code cannot run:
 that thread is not a Sharp thread. Call `c_serve_other_threads()` once; such a call is then handed
@@ -157,6 +157,35 @@ header := c_memory.view(pointer_from_c, 24);        // C's memory: read and writ
 Every read and write is checked against the block's size; a released block refuses every use.
 Guard bytes around a block of ours show when C wrote past an end: `damaged()`, and `release()`
 throws. The class is written in Sharp alone, with `malloc`, `free` and `memcpy` called directly.
+
+**As an array**, when what C gave you is items of one type (an `int *`, a `double *`):
+
+```
+numbers := c_memory.int32(pointer_from_c, 10);      // int numbers[10]
+third := numbers[2];
+numbers[2] = 7;
+```
+
+One function per C type: `int8`, `uint8`, `int16`, `uint16`, `int32`, `uint32`, `int64`, `float32`
+(C's `float`), `float64` (C's `double`) and `pointer`. The index counts items and is checked
+against the count; the items stay C's and are read and written in place (`std/c/views.sharp`).
+Without a count - `c_memory.int32(pointer_from_c)` - the view is a C pointer and no more, for
+when you do not know how many items there are: only a negative index is refused.
+
+**As a struct**, when the address points to one - a `void *` you know the type of, the `next` of
+a node, one of an array of structs:
+
+```
+r := c_memory.read<SDL_Rect>(pointer_from_c);       // a new object: a copy of what C has there
+r.w = 300;
+r.write_to(pointer_from_c);                         // C's struct now has it
+r.read_from(pointer_from_c);                        // ... and the object what C has now
+second := c_memory.read<SDL_Rect>(pointer_from_c + r.c_size());
+```
+
+`to_bytes()` and `from_bytes(bytes)` give and take the struct as C's bytes. The executable lists
+every struct class of the program as a signature spells it, which is how the VM knows a class's
+layout where no extern function names it (`runtime/cffi/c_bind.h`, `c_declare_struct`).
 
 ## 4. Which file is the library
 
@@ -212,6 +241,8 @@ shows when the program starts and not at its first call.
 | a struct whose fields are not laid out to the size it declares (`c_bytes`) | `unsatisfied_link_error` with both sizes |
 | `...` in a function that is not in an `extern` block | a compile error |
 | a read or write outside a `c_memory` block, or after `release()` | `out_of_bounds_exception`, `illegal_state_exception` |
+| an index outside a typed view (`c_memory.int32(...)`) | `out_of_bounds_exception` |
+| a struct read from, or written to, the address 0 | `illegal_argument_exception` |
 | C wrote past the end of a `c_memory` block | `damaged()` is true; `release()` throws |
 | too many functions handed to C at once | `illegal_state_exception` naming the limit |
 | C crashes | the report says `crashed inside the C function ...`, with its declaration and what it was handed - never "contact the language developer", which is kept for a fault of the VM itself |

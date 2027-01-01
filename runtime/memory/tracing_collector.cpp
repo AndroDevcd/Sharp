@@ -359,26 +359,48 @@ static std::mutex hook_mut;
 static std::condition_variable hookChanged;
 static bool hookWanted = false;                 // guarded by hook_mut: a thread is waiting for the hook to run
 
-/** the memory past the limit that only the handling of an out of memory may use */
+// a full collection just ran for the large array this thread is about to make (tgc_collect_before):
+// the array fits now, or it is an out of memory
+static thread_local bool collectedFirst = false;
+
+/**
+ * The end of the limit that only the handling of an out of memory may use: a 32nd of it, 4 MB at
+ * most. At least 64 KB - memory is counted 4 KB at a time (heap.cpp, LINK_BYTES), and a handler
+ * needs a few of those - but never more than a quarter of a small limit.
+ */
 static uInt memory_reserve() {
     uInt part = gc.memoryLimit / 32;
-    return part < MB_TO_BYTES(4) ? part : MB_TO_BYTES(4);
+    if(part > MB_TO_BYTES(4)) part = MB_TO_BYTES(4);
+    if(part < KB_TO_BYTES(64)) part = KB_TO_BYTES(64);
+    if(part > gc.memoryLimit / 4) part = gc.memoryLimit / 4;
+    return part;
+}
+
+uInt tgc_ordinary_limit() {
+    return gc.memoryLimit - memory_reserve();
 }
 
 /**
- * THE MEMORY LIMIT. A collection cannot run inside an allocation, so reaching
- * the limit cannot be answered with "collect now and try again" like before.
+ * THE MEMORY LIMIT IS THE LIMIT: nothing is allocated past it. Its end is the
+ * reserve (memory_reserve); ordinary code has what is before it
+ * (tgc_ordinary_limit).
+ *
+ * A collection cannot run inside an allocation, so an allocation that crosses
+ * the ordinary part cannot be answered with "collect now and try again".
  * Instead, in NORMAL mode:
  *
- *   - over the limit for the first time: ask for a full collection and let the
- *     allocation through. The thread collects at its next safe point, a few
- *     instructions later.
- *   - still over the limit although a collection just ran (it could not free
- *     enough), or more than a quarter over it (somebody allocates a lot without
- *     reaching a safe point): out of memory.
+ *   - over it for the first time: ask for a full collection and let the
+ *     allocation through, into the reserve. The thread collects at its next
+ *     safe point, a few instructions later.
+ *   - still over it although a collection just ran (it could not free enough),
+ *     or too large to fit under the limit: out of memory.
  *
- * In MANUAL mode nobody collects but the program. It did not, and the limit is
- * reached: out of memory, at once.
+ * A large array made by an instruction does better (tgc_collect_before): the
+ * collection runs at the start of the instruction, before the allocation, so
+ * the array fails only when a full collection has left no room for it.
+ *
+ * In MANUAL mode nobody collects but the program. It did not, and the ordinary
+ * part is used up: out of memory, at once.
  *
  * What "out of memory" is, is told in tracing_collector.h (OUT OF MEMORY): the
  * reserve opens, the program's hook runs, one exception is raised, and only
@@ -393,13 +415,18 @@ allocation_answer tgc_note_allocation(size_t bytes, bool mayFail) {
     if(!mayFail)
         return allocation_fits;
 
+    bool collected = collectedFirst;    // (a full collection ran for this very allocation)
+    collectedFirst = false;
+
     uInt inUse = gc.managedBytes;
     uInt wanted = inUse + bytes;
-    if(wanted < gc.memoryLimit)
+    uInt ordinary = tgc_ordinary_limit();
+    if(wanted < ordinary)
         return allocation_fits;
 
+    bool inReserve = wanted < gc.memoryLimit;
     if(!reserveOpen.load()) {
-        if(gc.state != SLEEPING && !lastCollectionLeftHeapFull.load() && wanted < gc.memoryLimit + gc.memoryLimit / 4) {
+        if(gc.state != SLEEPING && !collected && !lastCollectionLeftHeapFull.load() && inReserve) {
             tgc_request(true);
             return allocation_fits;
         }
@@ -409,7 +436,6 @@ allocation_answer tgc_note_allocation(size_t bytes, bool mayFail) {
         reserveOpen.store(true);
     }
 
-    bool inReserve = wanted < gc.memoryLimit + memory_reserve();
     if(inReserve && hookSet.load() && !hookRan.load()) {
         // the hook first: this thread waits for it at its next safe point (tgc_safepoint)
         hookPending.store(true);
@@ -419,15 +445,52 @@ allocation_answer tgc_note_allocation(size_t bytes, bool mayFail) {
     if(!raisedOnce.exchange(true)) {
         // An allocation that could never fit, not even into the reserve (a 2 GB array), takes
         // nothing: that out of memory is over as soon as it is raised, and the next one is a new
-        // one. (Memory merely being under the limit again does not end one: memory is counted a
-        // page at a time - memory/heap.h - so the allocation that ran out may have been a 64 KB
-        // page that did not fit while memory was under the limit, and the handler's first
+        // one. (Memory merely being under the ordinary part again does not end one: memory is
+        // counted a few KB at a time - memory/heap.h - so the allocation that ran out may have
+        // been a piece that did not fit while memory was under it, and the handler's first
         // objects would then have started a second out of memory instead of using the reserve.
-        // A collection that leaves memory under the limit ends it: collect_now.)
-        if(!inReserve && inUse < gc.memoryLimit) reserveOpen.store(false);
+        // A collection that leaves memory under the ordinary part ends it: collect_now.)
+        if(!inReserve && inUse < ordinary) reserveOpen.store(false);
         return allocation_raises;
     }
     return inReserve ? allocation_fits : allocation_is_fatal;
+}
+
+/**
+ * COLLECT FIRST. An instruction is about to make a large array of `bytes`. When
+ * the array does not fit in the ordinary part and a collection could make room,
+ * a full one runs RIGHT HERE, on the calling thread. The array is then made if
+ * it fits, and is an out of memory if it does not (tgc_note_allocation is told
+ * that the collection ran).
+ *
+ * THE CALLER IS AT A SAFE POINT: it is the start of the instruction, every
+ * reference the code still needs is in the fiber's stack, and no C++ variable
+ * holds an object. That is so wherever an array is made:
+ *   - the interpreter keeps nothing outside the fiber;
+ *   - the first compiler writes its registers back before it calls C++
+ *     (prepare_runtime_call: the same steps its safe point takes);
+ *   - the optimizing compiler writes the frame state first (ask_runtime_for_object:
+ *     the same steps its safe point takes), and its register allocator refuses a
+ *     function that needs a reference across the making of an object which that
+ *     state does not name (check_the_collector_sees).
+ * Nothing the code holds changes: objects never move.
+ */
+void tgc_collect_before(uInt bytes) {
+    if(gc.state != RUNNING) return;             // manual mode: the program collects; shut down: nobody does
+
+    uInt ordinary = tgc_ordinary_limit();
+    uInt counted = (bytes + 4095) & ~(uInt) 4095;       // (a large object is counted in whole 4 KB: heap.cpp, allocate_large)
+    if(counted >= ordinary || gc.managedBytes + counted < ordinary)
+        return;             // it fits - or never could, whatever is collected
+
+    // (asked again when the collection this thread met was another thread's, under way already
+    //  and not a full one: the next is. Not for ever: a program that is ending collects nothing.)
+    uInt before = fullCollectionsDone.load();
+    for(int asked = 0; asked < 3 && fullCollectionsDone.load() == before; asked++) {
+        tgc_request(true);
+        tgc_safepoint();
+    }
+    collectedFirst = fullCollectionsDone.load() != before;
 }
 
 /** the hook is not waited for any longer, by anybody */
@@ -1393,7 +1456,7 @@ static bool full_collection_is_due() {
     if(liveAfterLast >= due) return true;
 
     // the memory limit is near: a minor collection cannot give back what old garbage holds
-    return gc.managedBytes + youngBudget >= gc.memoryLimit;
+    return gc.managedBytes + youngBudget >= tgc_ordinary_limit();
 }
 
 /** Runs with world_mut held and every other thread stopped. */
@@ -1404,23 +1467,24 @@ static void collect_now() {
     bool full = !youngOnly && full_collection_is_due();
     collect(full);
 
-    // "full" heap = the collection left less than 1/32 of the limit free
+    // "full" heap = the collection left less than 1/32 of the limit free for ordinary code
+    uInt ordinary = tgc_ordinary_limit();
     uInt live = gc.managedBytes;
-    if(!full && !youngOnly && live + gc.memoryLimit / 32 >= gc.memoryLimit) {
+    if(!full && !youngOnly && live + gc.memoryLimit / 32 >= ordinary) {
         collect(true);      // the minor one was not enough: look at everything before giving up
         live = gc.managedBytes;
     }
     // (a minor one the program asked for says nothing about what a full one could free)
-    bool heapFull = live + gc.memoryLimit / 32 >= gc.memoryLimit;
+    bool heapFull = live + gc.memoryLimit / 32 >= ordinary;
     if(!youngOnly || !heapFull) lastCollectionLeftHeapFull.store(heapFull);
 
-    // an out of memory is over when memory is back under the limit: the reserve is whole again
-    if(reserveOpen.load() && live < gc.memoryLimit) reserveOpen.store(false);
+    // an out of memory is over when memory is back under the ordinary part: the reserve is whole again
+    if(reserveOpen.load() && live < ordinary) reserveOpen.store(false);
 
     // when to collect next (see section 3)
     uInt next = youngBudget;
-    if(live < gc.memoryLimit && next > gc.memoryLimit - live)
-        next = gc.memoryLimit - live;       // do not plan to run past the limit
+    if(live < ordinary && next > ordinary - live)
+        next = ordinary - live;             // do not plan to run into the reserve
     if(next < MB_TO_BYTES(1)) next = MB_TO_BYTES(1);
     trigger.store(next);
     bytesSinceCollection.store(0);

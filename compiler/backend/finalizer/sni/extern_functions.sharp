@@ -280,6 +280,27 @@ def c_type_text(written: sharp_type?, type: resolved_type?, is_result: long) : s
 }
 
 /**
+ * Every struct class the program keeps (a class based on c_struct), as a
+ * signature spells it, in the order of their addresses. The VM needs them to
+ * lay an object out as C's bytes where no C function is called: to_bytes,
+ * from_bytes, read_from and write_to of std/c/struct.sharp.
+ *
+ * A class C could not have as a struct (c_member_text says why) is left out;
+ * the VM refuses an object of it by the class's name.
+ */
+def struct_classes_of(layout: program_layout) : list<string> {
+    found := new list<string>();
+    for(i : long = 0; i < layout.classes.size(); i++) {
+        made := layout.classes.at(i);
+        if(is_c_struct(made.of) == 0) { continue; }
+        text : string = c_struct_text(made.of, 0);
+        if(sizeof(text.data) > 0 && text.data!![0] == '!') { continue; }
+        found.add(text);
+    }
+    return found;
+}
+
+/**
  * Every extern function the program keeps, in the order of their addresses
  * (so two compiles of one program write the same file).
  */

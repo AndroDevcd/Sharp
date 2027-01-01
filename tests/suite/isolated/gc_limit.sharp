@@ -16,6 +16,8 @@ import ( std.testing, std.io, std.system, platform )
  *                      thrown at all, when it does not the exception follows
  *      too large       an allocation that could never fit throws, takes nothing, and can be
  *                      tried as often as the program likes
+ *      the limit       memory in use never passes the limit; a large array that does not fit
+ *                      is made after a full collection, and thrown when there is still no room
  */
 kept : char[]?;                // the last piece of garbage made: the optimizer may not drop a `new` nobody keeps
 hook_runs : long = 0;         // how often the out of memory hook ran
@@ -28,6 +30,20 @@ def make_garbage(megabytes: long) {
         kept = piece;
     }
     kept = null;
+}
+
+/** one array of `megabytes`, the only one: the one before it is let go of first */
+def make_piece(megabytes: long) {
+    kept = null;
+    kept = new char[megabytes * 1024 * 1024];
+    kept!![0] = 1;
+}
+
+/** the same, as a small array grown to `megabytes` (how a list or a text grows) */
+def grow_piece(megabytes: long) {
+    kept = null;
+    kept = resized(new char[16], megabytes * 1024 * 1024);
+    kept!![0] = 1;
 }
 
 /** a megabyte that stays in use */
@@ -157,6 +173,36 @@ def be_the_child(what: string) {
         try { kept_grown := resized(new char[4], 4294967297); kept_grown[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
         make_garbage(100);
         println("too much " + too_much + " times, too long " + too_long + " times, the neighbour holds " + neighbour[0]);
+    } else if(what == "ceiling") {
+        // 20 MB stay in use, and 16 MB arrays are made one after the other: three of them do not
+        // fit, so they are made only because the ones before are collected first
+        // (two fit: a slot of the stack that was not written since may still hold the last one)
+        held := new char[20 * 1024 * 1024];
+        held[0] = 1;
+        highest : double = 0;
+        for(i : long = 0; i < 30; i++) {
+            make_piece(16);
+            if(gc.pressure() > highest) { highest = gc.pressure(); }
+        }
+        for(i : long = 0; i < 30; i++) {
+            grow_piece(16);
+            if(gc.pressure() > highest) { highest = gc.pressure(); }
+        }
+        println("made 60 arrays of 16 MB beside " + (sizeof(held) / (1024 * 1024)) + " MB in 64, above the limit: " + (highest > 1));
+    } else if(what == "no_room") {
+        // 50 MB beside 20 that stay in use: no collection makes room for it
+        held := new char[20 * 1024 * 1024];
+        held[0] = 1;
+        before : long = gc.full_collections();
+        thrown : long = 0;
+        try {
+            make_piece(50);
+        } catch(none_left: out_of_memory_exception) {
+            thrown++;
+        }
+        collected := gc.full_collections() > before;
+        make_piece(16);
+        println("no room for 50 MB beside " + (sizeof(held) / (1024 * 1024)) + ": thrown " + thrown + " time(s), a collection ran first: " + collected + ", then 16 MB fitted");
     } else if(what == "threads") {
         // four threads run out together, in manual mode; the hook collects for all of them
         gc.set_mode(gc_mode.manual);
@@ -210,7 +256,6 @@ tests "gc_limit" {
             starved := child_said("starve");
             expect_false(starved.find("made 400 MB in 64"));
             expect(starved).should_contain("out_of_memory_exception");
-            expect(starved).should_contain("managed memory");       // the VM's report of what ran out
             expect(starved).should_contain("ended badly");
         }
 
@@ -233,7 +278,7 @@ tests "gc_limit" {
 
         test "caught again and again and nothing freed: the reserve runs out and the program ends" {
             stubborn := child_said("stubborn");
-            expect(stubborn).should_contain("managed memory");
+            expect(stubborn).should_contain("out_of_memory_exception");
             expect(stubborn).should_contain("ended badly");
         }
     }
@@ -271,6 +316,20 @@ tests "gc_limit" {
             too_long := child_said("too_long");
             expect(too_long).should_contain("too much 4 times, too long 2 times, the neighbour holds 11");
             expect(too_long).should_contain("ended well");
+        }
+    }
+
+    tests "the_limit" {
+        test "large arrays that fit only one at a time are each made after a collection, and memory never passes the limit" {
+            ceiling := child_said("ceiling");
+            expect(ceiling).should_contain("made 60 arrays of 16 MB beside 20 MB in 64, above the limit: false");
+            expect(ceiling).should_contain("ended well");
+        }
+
+        test "a large array no collection makes room for is thrown after a full collection, and the program goes on" {
+            no_room := child_said("no_room");
+            expect(no_room).should_contain("no room for 50 MB beside 20: thrown 1 time(s), a collection ran first: true, then 16 MB fitted");
+            expect(no_room).should_contain("ended well");
         }
     }
 }

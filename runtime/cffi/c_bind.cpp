@@ -39,6 +39,7 @@
 #include "../opcode/opcode_macros.h"
 #include "../util/File.h"
 #include <mutex>
+#include <atomic>
 #include <cstring>
 #include <cstdio>
 #include <deque>
@@ -169,7 +170,8 @@ static void *open_c_runtime(std::string &file) {
 #endif
 }
 
-static std::string why_not_opened() {
+/** Why the system refused the library that was just tried (asked right after the failed open). */
+static std::string open_failure_reason() {
 #ifdef _WIN32
     DWORD code = GetLastError();
     if(code == ERROR_BAD_EXE_FORMAT) return "it is not a 64-bit Windows library";
@@ -209,7 +211,7 @@ static void open_library(c_library &library, const std::string &wanted_by) {
             library.file = file;
             return;
         }
-        std::string why = why_not_opened();
+        std::string why = open_failure_reason();
         if(refused.empty() && file_is_there(file)) refused = "\n    `" + file + "` is there, but the system would not open it: " + why;
         looked += "\n        " + file;
     }
@@ -238,11 +240,14 @@ struct c_shape_field {
     int inner;                              // a struct inside the struct: its shape (an index into the binding's shapes); else -1
     uint32_t count = 0;                     // an array member: how many items (0: not an array) ...
     uint32_t item_size = 0;                 // ... and how many bytes each
+    sharp_field *field = nullptr;           // the field of the shape's own class it comes from (find_fields); null: not found yet
 };
 
 struct c_shape {
     uint32_t size = 0;
+    uint32_t declared_size = 0;             // what the class says C has for it (c_bytes); 0 when it does not say
     std::string class_name;                 // the Sharp class it is ("" when the text does not say)
+    sharp_class *of = nullptr;              // that class, once every member's field was found in it (find_fields)
     std::vector<c_shape_field> fields;
 };
 
@@ -296,16 +301,17 @@ static int parse_shape(const char *&p, std::deque<c_shape> &shapes, std::string 
         shapes[(size_t) index].fields.push_back(field);
     }
     shapes[(size_t) index].size = rounded(size, align);
-    if(*p == '=') {                         // =16: the declared size (c_call.cpp checks it)
+    if(*p == '=') {                         // =16: the declared size (c_call.cpp checks it for a call, struct_of for the rest)
         p++;
-        while(*p >= '0' && *p <= '9') p++;
+        uint32_t declared = 0;
+        while(*p >= '0' && *p <= '9') declared = declared * 10 + (uint32_t) (*p++ - '0');
+        shapes[(size_t) index].declared_size = declared;
     }
     return index;
 }
 
-/** The field `name` of the class `o` is an object of (not a static one); null when it has none. */
-static sharp_field *field_named(sharp_object *o, const std::string &name) {
-    sharp_class *of = &vm.classes[o->class_id()];
+/** The field `name` of the class `of` (not a static one); null when it has none. */
+static sharp_field *field_named(sharp_class *of, const std::string &name) {
     for(Int i = 0; i < of->totalFieldCount; i++) {
         sharp_field &field = of->fields[i];
         if(field.name == name && !check_flag(field.flags, flag_static)) return &field;
@@ -313,8 +319,28 @@ static sharp_field *field_named(sharp_object *o, const std::string &name) {
     return nullptr;
 }
 
+/**
+ * Finding a member's field by its name costs a walk over the class's fields. Each shape names its class, so
+ * the walk is made ONCE, here, when the shapes were just read: pack and unpack then take the field straight
+ * from the member, for every object that is of exactly that class; an object of a class below it is still
+ * looked through by name (member_field).
+ */
+static void find_fields(std::deque<c_shape> &shapes) {
+    for(c_shape &shape : shapes) {
+        sharp_class *of = shape.class_name.empty() ? nullptr : locate_class(shape.class_name.c_str());
+        if(of == nullptr) continue;
+        bool every_one = true;
+        for(c_shape_field &member : shape.fields) {
+            member.field = field_named(of, member.name);
+            if(member.field == nullptr) every_one = false;
+        }
+        if(every_one) shape.of = of;
+    }
+}
+
+/** The field of `o` a member comes from. Throws when the class of `o` has no field of that name. */
 static sharp_field *member_field(sharp_object *o, const c_shape_field &member) {
-    sharp_field *field = field_named(o, member.name);
+    sharp_field *field = field_named(&vm.classes[o->class_id()], member.name);
     if(field == nullptr) {
         throw vm_exception(vm.runtime_except, "the struct class `" + vm.classes[o->class_id()].fullName + "` has no field `" + member.name
                            + "`: the object is not of the class the extern function was declared with");
@@ -375,6 +401,7 @@ static c_known_struct *known_struct(const std::string &text, std::string &why) {
     const char *p = text.c_str();
     made.index = parse_shape(p, made.shapes, why);
     if(made.index < 0) return nullptr;
+    find_fields(made.shapes);
     return &(known_structs[text] = made);
 }
 
@@ -397,11 +424,150 @@ bool c_struct_from_object(const std::string &text, sharp_object *o, uint8_t *byt
     return true;
 }
 
+// ---- a struct where no C function is called (c_bind.h): the program's struct classes, by their names
+
+static std::map<std::string, std::string> struct_texts;    // the full name of a struct class -> the struct as a signature spells it
+// by a class's number: its struct, from the first time struct_of looked it up by name (the loader makes the table)
+static std::atomic<c_known_struct*> *struct_by_class = nullptr;
+
+void c_declare_struct(const std::string &text) {
+    // "{@module#class x:i32 y:i32}": the name stands between the `@` and the first blank
+    if(text.compare(0, 2, "{@") != 0) return;
+    size_t end = text.find_first_of(" }");
+    if(end == std::string::npos) return;
+    std::lock_guard<std::recursive_mutex> guard(known_mutex);
+    struct_texts[text.substr(2, end - 2)] = text;
+    if(struct_by_class == nullptr) struct_by_class = new std::atomic<c_known_struct*>[(size_t) vm.mf.classes]();
+}
+
+/** The shapes of the struct class `o` is an object of. Throws when `o` is null or its class is not a struct of the program. */
+static c_known_struct &struct_of(sharp_object *o) {
+    if(o == nullptr) throw vm_exception(vm.nullptr_except, "a C struct was expected, and this is null");
+    if(!o->is_instance()) throw vm_exception(vm.invalid_operation_except, "a C struct was expected, and this is not an object of a class");
+    if(struct_by_class != nullptr) {
+        c_known_struct *seen = struct_by_class[o->class_id()].load(std::memory_order_acquire);
+        if(seen != nullptr) return *seen;
+    }
+    const std::string &name = vm.classes[o->class_id()].fullName;
+    std::string text;
+    {
+        std::lock_guard<std::recursive_mutex> guard(known_mutex);
+        auto found = struct_texts.find(name);
+        if(found != struct_texts.end()) text = found->second;
+    }
+    if(text.empty()) {
+        throw vm_exception(vm.invalid_operation_except, "`" + name + "` cannot be laid out as a C struct: every field of a struct class"
+            " is a number, a `pointer`, a struct or an array of numbers with its count (std/c/struct.sharp)");
+    }
+    std::string why;
+    c_known_struct *known = known_struct(text, why);
+    if(known == nullptr) throw vm_exception(vm.invalid_operation_except, "the struct `" + name + "`: " + why);
+    const c_shape &shape = known->shapes[(size_t) known->index];
+    if(shape.declared_size != 0 && shape.declared_size != shape.size) {
+        throw vm_exception(vm.unsatisfied_link_except, "the struct `" + name + "` is " + std::to_string(shape.size)
+            + " bytes the way its fields are laid out on this system (" + c_convention() + "), and it is declared to be "
+            + std::to_string(shape.declared_size) + " (c_bytes)");
+    }
+    struct_by_class[o->class_id()].store(known, std::memory_order_release);
+    return *known;
+}
+
+/** The bytes of the array a struct is laid out into or read from. Throws when it is not an array of at least `size` bytes. */
+static uint8_t *struct_bytes_of(sharp_object *bytes, uint32_t size) {
+    if(bytes == nullptr) throw vm_exception(vm.nullptr_except, "the array of a C struct's bytes is null");
+    // (an array, not a string: a string's bytes never change)
+    if(!bytes->is_number_array() || !bytes->holds_bytes() || (uint64_t) bytes->length() < size) {
+        throw vm_exception(vm.bounds_except, "a C struct of " + std::to_string(size) + " bytes needs an array of at least that many bytes");
+    }
+    return bytes->elements<uint8_t>();
+}
+
+uint32_t c_struct_size(sharp_object *o) {
+    c_known_struct &known = struct_of(o);
+    return known.shapes[(size_t) known.index].size;
+}
+
+void c_struct_to_bytes(sharp_object *o, sharp_object *bytes) {
+    c_known_struct &known = struct_of(o);
+    uint32_t size = known.shapes[(size_t) known.index].size;
+    uint8_t *to = struct_bytes_of(bytes, size);
+    memset(to, 0, size);                    // (the bytes between two members are 0, as in a struct C cleared)
+    pack(known.shapes, known.index, o, to);
+}
+
+void c_struct_from_bytes(sharp_object *o, sharp_object *bytes) {
+    c_known_struct &known = struct_of(o);
+    const uint8_t *from = struct_bytes_of(bytes, known.shapes[(size_t) known.index].size);
+    unpack(known.shapes, known.index, from, o);
+}
+
+/**
+ * What a thread that reads or writes a struct at an address is doing right now. The address is the program's
+ * word: when it is not memory the program may use, the crash is reported as that (c_describe_call).
+ */
+struct c_raw_access {
+    // "reading" or "writing"; null: no such access is running. (volatile: nothing in the C++ reads it between its
+    // being set and cleared - only the crash handler does - and the compiler would otherwise leave the setting out)
+    const char *volatile doing = nullptr;
+    uintptr_t address = 0;
+    sharp_class *of = nullptr;
+};
+static thread_local c_raw_access raw_access;
+
+static void raw_access_begins(const char *doing, uintptr_t address, sharp_object *o) {
+    raw_access.address = address;
+    raw_access.of = &vm.classes[o->class_id()];
+    raw_access.doing = doing;
+}
+
+static void raw_access_is_over() {
+    raw_access.doing = nullptr;
+}
+
+/** Room for one struct's bytes, on the machine's stack for every usual size. */
+struct c_struct_room {
+    uint8_t few[256];
+    std::vector<uint8_t> many;
+
+    uint8_t *of(uint32_t size) {
+        if(size <= sizeof(few)) return few;
+        many.resize(size);
+        return many.data();
+    }
+};
+
+void c_struct_read_at(sharp_object *o, uintptr_t address) {
+    c_known_struct &known = struct_of(o);
+    if(address == 0) throw vm_exception(vm.nullptr_except, "the address of a C struct is 0 (C's NULL)");
+    uint32_t size = known.shapes[(size_t) known.index].size;
+    c_struct_room room;
+    uint8_t *bytes = room.of(size);
+    // (C's bytes are taken in one copy, and the object is filled from the copy: filling it may make objects)
+    raw_access_begins("reading", address, o);
+    memcpy(bytes, (const void*) address, size);
+    raw_access_is_over();
+    unpack(known.shapes, known.index, bytes, o);
+}
+
+void c_struct_write_at(sharp_object *o, uintptr_t address) {
+    c_known_struct &known = struct_of(o);
+    if(address == 0) throw vm_exception(vm.nullptr_except, "the address of a C struct is 0 (C's NULL)");
+    uint32_t size = known.shapes[(size_t) known.index].size;
+    c_struct_room room;
+    uint8_t *bytes = room.of(size);
+    memset(bytes, 0, size);
+    pack(known.shapes, known.index, o, bytes);
+    raw_access_begins("writing", address, o);
+    memcpy((void*) address, bytes, size);
+    raw_access_is_over();
+}
+
 /** PACK: the object's fields, laid out as C's bytes. */
 static void pack(const std::deque<c_shape> &shapes, int index, sharp_object *o, uint8_t *bytes) {
     const c_shape &shape = shapes[(size_t) index];
+    const bool fields_found = shape.of == &vm.classes[o->class_id()];
     for(const c_shape_field &member : shape.fields) {
-        sharp_field *field = member_field(o, member);
+        sharp_field *field = fields_found ? member.field : member_field(o, member);
         uint8_t *to = bytes + member.offset;
         if(member.inner >= 0) {
             sharp_object *inner = o->ref_field(field->address);
@@ -439,8 +605,9 @@ static void pack(const std::deque<c_shape> &shapes, int index, sharp_object *o, 
 /** UNPACK: C's bytes, back into the object's fields. */
 static void unpack(const std::deque<c_shape> &shapes, int index, const uint8_t *bytes, sharp_object *o) {
     const c_shape &shape = shapes[(size_t) index];
+    const bool fields_found = shape.of == &vm.classes[o->class_id()];
     for(const c_shape_field &member : shape.fields) {
-        sharp_field *field = member_field(o, member);
+        sharp_field *field = fields_found ? member.field : member_field(o, member);
         const uint8_t *from = bytes + member.offset;
         if(member.inner >= 0) {
             object *slot = o->field_ref(field->address);
@@ -588,6 +755,7 @@ static void link(c_binding &binding) {
     }
     binding.result_role = role_of(binding.signature.result);
     binding.result_shape = shape_of(binding.signature.result);
+    find_fields(binding.shapes);
     if((Int) binding.signature.args.size() != fun->paramSize) {
         throw vm_exception(vm.unsatisfied_link_except, "the extern function `" + fun->fullName + "` has " + std::to_string(fun->paramSize)
             + " parameter(s) and its signature " + binding.text + " has " + std::to_string(binding.signature.args.size()));
@@ -815,6 +983,13 @@ void c_call_extern(sharp_function *fun, Int argSize) {
 // ---------------------------------------------------------------------------------
 
 std::string c_describe_call(sharp_thread *thread) {
+    if(raw_access.doing != nullptr) {
+        char address[32];
+        snprintf(address, sizeof(address), "0x%llx", (unsigned long long) raw_access.address);
+        return std::string("crashed ") + raw_access.doing + " the C struct `" + raw_access.of->fullName + "` at the address " + address
+            + "\n  = note: the crash is in the program's use of C's memory, not in the Sharp VM: the address is not memory the"
+              "\n          program may read or write a struct of that size at.";
+    }
     if(thread == nullptr || !sni_in_native(thread) || running.binding == nullptr) return "";
     c_binding &binding = *running.binding;
     char number[64];

@@ -1,0 +1,120 @@
+mod std.c;
+
+/**
+ * C'S MEMORY AS AN ARRAY: the items at an address, one C type each
+ *
+ *      numbers := c_memory.int32(address, 10);     // int numbers[10], at an address C returned
+ *      third := numbers[2];
+ *      numbers[2] = 7;
+ *      numbers[2] += 1;
+ *
+ * A view is made by c_memory (std/c/memory.sharp), one function per C type:
+ *
+ *      c_memory.int8   .uint8          char, unsigned char
+ *      c_memory.int16  .uint16         short, unsigned short
+ *      c_memory.int32  .uint32         int, unsigned int
+ *      c_memory.int64                  long long
+ *      c_memory.float32                float
+ *      c_memory.float64                double
+ *      c_memory.pointer                an address (8 bytes on a 64-bit machine, 4 on a 32-bit one)
+ *
+ * THE INDEX COUNTS ITEMS, not bytes, and is checked against the count the
+ * view was made with: an out_of_bounds_exception instead of memory that was
+ * quietly read or damaged. Whether the address really has that many items is
+ * yours to know - C cannot say.
+ *
+ * WITHOUT A COUNT - c_memory.int32(address) - the view is a C pointer and no
+ * more, for when you do not know how many items there are. A negative index
+ * is still refused; an index too far reads or writes whatever memory is
+ * there, as it would in C.
+ *
+ * THE ITEMS STAY C'S. A view copies nothing: every read looks at C's memory
+ * as it is now, every write changes it there.
+ *
+ *      Java comparison: MemorySegment.getAtIndex(JAVA_INT, i); C#: Span<int>
+ *      over a pointer.
+ */
+class memory_view {
+    protected memory : c_memory;
+    private count : long;
+
+    /** `memory`, seen as items of `item_bytes` bytes each */
+    memory_view(memory: c_memory, item_bytes: long) {
+        self->memory = memory;
+        count = 0 - 1;
+        if(memory.size() >= 0) { count = memory.size() / item_bytes; }
+    }
+
+    /** how many items the view has; -1 for a view made without a count */
+    def size() : long {
+        return count;
+    }
+
+    /** the address of the first item: what a C function is handed */
+    def address() : pointer {
+        return memory.address();
+    }
+}
+
+class int8_view base memory_view {
+    int8_view(memory: c_memory) -> base(memory, 1) {}
+    def operator[](index: long) : long { return memory.int8_at(index); }
+    def put(index: long, value: long) { memory.put_int8(index, value); }
+}
+
+class uint8_view base memory_view {
+    uint8_view(memory: c_memory) -> base(memory, 1) {}
+    def operator[](index: long) : long { return memory.uint8_at(index); }
+    def put(index: long, value: long) { memory.put_int8(index, value); }
+}
+
+class int16_view base memory_view {
+    int16_view(memory: c_memory) -> base(memory, 2) {}
+    def operator[](index: long) : long { return memory.int16_at(index * 2); }
+    def put(index: long, value: long) { memory.put_int16(index * 2, value); }
+}
+
+class uint16_view base memory_view {
+    uint16_view(memory: c_memory) -> base(memory, 2) {}
+    def operator[](index: long) : long { return memory.uint16_at(index * 2); }
+    def put(index: long, value: long) { memory.put_int16(index * 2, value); }
+}
+
+class int32_view base memory_view {
+    int32_view(memory: c_memory) -> base(memory, 4) {}
+    def operator[](index: long) : long { return memory.int32_at(index * 4); }
+    def put(index: long, value: long) { memory.put_int32(index * 4, value); }
+}
+
+class uint32_view base memory_view {
+    uint32_view(memory: c_memory) -> base(memory, 4) {}
+    def operator[](index: long) : long { return memory.uint32_at(index * 4); }
+    def put(index: long, value: long) { memory.put_int32(index * 4, value); }
+}
+
+class int64_view base memory_view {
+    int64_view(memory: c_memory) -> base(memory, 8) {}
+    def operator[](index: long) : long { return memory.int64_at(index * 8); }
+    def put(index: long, value: long) { memory.put_int64(index * 8, value); }
+}
+
+/** C's `float`: a decimal in Sharp, 32 bits in the memory */
+class float32_view base memory_view {
+    float32_view(memory: c_memory) -> base(memory, 4) {}
+    def operator[](index: long) : double { return memory.float_at(index * 4); }
+    def put(index: long, value: double) { memory.put_float(index * 4, value); }
+}
+
+/** C's `double` */
+class float64_view base memory_view {
+    float64_view(memory: c_memory) -> base(memory, 8) {}
+    def operator[](index: long) : double { return memory.double_at(index * 8); }
+    def put(index: long, value: double) { memory.put_double(index * 8, value); }
+}
+
+/** addresses: each as wide as an address is on this machine */
+class pointer_view base memory_view {
+    pointer_view(memory: c_memory) -> base(memory, c_memory.pointer_size()) {}
+    def operator[](index: long) : pointer { return memory.pointer_at(index * c_memory.pointer_size()); }
+    def put(index: long, value: pointer) { memory.put_pointer(index * c_memory.pointer_size(), value); }
+}

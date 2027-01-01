@@ -62,13 +62,8 @@
 // and expands to nothing otherwise (see runtime/telemetry/telemetry.h)
 // SDB_BEFORE_INSTRUCTION is the debugger hook: nothing in the plain VM (debugger/hooks.h)
 #define DISPATCH() TELEMETRY_OPCODE(GET_OP(*task->pc)) SDB_BEFORE_INSTRUCTION(thread, task) goto *opcode_table[GET_OP(*task->pc)];
-#ifdef VM_DEBUG
-#define branch task->pc++; goto run;
-#define branch_for(x) task->pc+=x; goto run;
-#else
 #define branch  task->pc++; DISPATCH()
 #define branch_for(x)  task->pc+=x; DISPATCH()
-#endif
 
 #define single_arg GET_Da(*task->pc)
 #define dual_arg1 GET_Ca(*task->pc)

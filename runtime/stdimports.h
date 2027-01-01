@@ -73,12 +73,9 @@ using namespace std;
 //   SHARP_DEBUGGER_        the debugger sdb (debugger/hooks.h), with SHARP_NO_JIT: the interpreter runs everything.
 //   COROUTINE_DEBUGGING    prints what the scheduler does with every fiber. For work on the scheduler only: it is too
 //                          much to read for anything else, which is why it is not part of the debug VM.
-//   VM_DEBUG               one `switch` instead of the table of labels, so that a C++ debugger can step the interpreter.
-//   SHARP_SHOW_RUN_TIME    two lines after the program's last: how long it ran.
 //
 //#define SHARP_DEBUG_VM
 //#define SAFE_EXECUTION
-//#define VM_DEBUG
 //#define COROUTINE_DEBUGGING
 
 // A SETTING OF THE DEBUG VM, read from the environment: its text, or null when it is not set. In the VM people run it
