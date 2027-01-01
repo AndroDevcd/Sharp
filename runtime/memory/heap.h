@@ -6,7 +6,7 @@
 //
 //      a page (64 KB, starting at a multiple of 64 KB)
 //      +--------------------------------------------------------------------------------------+
-//      | header: block size, count, the two bitmaps | block 0 | block 1 | block 2 | ...       |
+//      | header: block size, count, three bitmaps   | block 0 | block 1 | block 2 | ...       |
 //      +--------------------------------------------------------------------------------------+
 //
 // So the page of an object is found by rounding its address down to 64 KB - no table, no search -
@@ -68,12 +68,15 @@ inline int size_class_of(size_t bytes) {
 }
 
 /*
- * THE HEADER OF A PAGE. Two bitmaps follow it, one bit per block:
+ * THE HEADER OF A PAGE. Three bitmaps follow it, one bit per block:
  *
  *      mark bits   reached by the collection that is running (0 between collections)
- *      live bits   alive after the last collection - the OLD objects of the page
+ *      live bits   the OLD objects of the page: a minor collection leaves them alone
+ *      aged bits   young objects that survived one minor collection (tracing_collector.h,
+ *                  GENERATIONS): not free - nothing is linked over them - and not old, the next
+ *                  minor collection frees the ones it does not reach
  *
- * A block that is in neither was free after the last collection, or has been allocated since
+ * A block that is in none of them was free after the last collection, or has been allocated since
  * (a young object): only a page a thread took since then can have those (`taken`), and only in
  * front of `linked_up_to` - the blocks behind it have not been handed out since.
  */
@@ -83,19 +86,20 @@ struct heap_page {
     uint32_t first_block;       // where block 0 starts, counted from the start of the page
     uint32_t reciprocal;        // 2^32 / block_size, rounded up: the block of an address by a multiply (0 for a large object)
     uint32_t words;             // 64-bit words in each bitmap
-    uint32_t live_count;        // blocks alive after the last collection
+    uint32_t live_count;        // blocks alive after the last collection, old and aged
+    uint32_t aged_count;        // ... the aged ones of them
     uint32_t counted_blocks;    // blocks counted as in use in gc.managedBytes right now
     uint32_t given_back;        // blocks on free_list (a page handed back half used)
     uint32_t linked_up_to;      // the free blocks in front of this block were linked into a free list since the last collection
     int16_t  size_class;        // NOT_A_SIZE_CLASS for a large object
     uint8_t  place;             // where the page is (page_place in heap.cpp)
-    uint8_t  taken;             // a thread allocated from it since the last collection
+    uint8_t  taken;             // a minor collection sweeps it: a thread allocated from it since the last collection, or it has aged blocks
     uint32_t idle;              // a spare large region (heap.cpp): collections since it was put aside
     uint32_t touched;           // the bytes from the page's start written since the system gave it memory (what an empty page holds on to)
     size_t   mapped_bytes;      // a large object: the bytes of its region, this header included
     void    *free_list;         // a page handed back half used by a thread that ended; otherwise null
     struct heap_cache *owner;   // the thread cache that took it since the last collection (null: none, or the thread ended)
-    uint64_t bits[1];           // the mark bits (`words` of them), then the live bits
+    uint64_t bits[1];           // the mark bits (`words` of them), then the live bits, then the aged bits
 
     /** the number of the block `address` is in (the address must be in a block of this page) */
     uint32_t index_of(const void *address) const {
@@ -106,6 +110,7 @@ struct heap_page {
 
     uint64_t* mark_bits() { return bits; }
     uint64_t* live_bits() { return bits + words; }
+    uint64_t* aged_bits() { return bits + 2 * words; }
 
     /** marks the block of `o`; true when it was not marked yet */
     bool mark(const void *o) {
@@ -127,6 +132,12 @@ struct heap_page {
         return (bits[i >> 6] >> (i & 63)) & 1;
     }
     bool is_live(uint32_t index) const { return (bits[words + (index >> 6)] >> (index & 63)) & 1; }
+    bool is_aged(uint32_t index) const { return (bits[2 * words + (index >> 6)] >> (index & 63)) & 1; }
+    /** the block of `o` counts as aged before this collection: reached, it is old when the collection is over (heap.cpp, sweep_page) */
+    void set_aged(const void *o) {
+        uint32_t i = index_of(o);
+        bits[2 * words + (i >> 6)] |= (uint64_t) 1 << (i & 63);
+    }
 };
 
 /** the page of an object: its address rounded down to 64 KB */
@@ -185,10 +196,17 @@ sharp_object* heap_object_containing(const void *address);
 
 struct heap_sweep_result {
     uInt freedBlocks, freedBytes, liveBlocks;   // what the sweep found
+    uInt agedBlocks, agedBytes;                 // ... of what is alive: aged, young still (a minor sweep)
+    uInt agedLivedOn;                           // blocks that were aged before this collection and that it reached: old now
     uInt pages, emptyPages, largeObjects;       // what the heap is made of after it
 };
-/** frees what was not reached: young objects (`full`: every object) */
-void heap_sweep(bool full, heap_sweep_result &result);
+/** which objects a collection frees when it did not reach them, and what becomes of the young ones it did reach */
+enum sweep_kind {
+    sweep_young,            // minor: young and aged objects; every one reached is old
+    sweep_young_ageing,     // minor: young and aged objects; a young one reached is aged, an aged one old
+    sweep_everything        // full: every object; every one reached is old
+};
+void heap_sweep(sweep_kind kind, heap_sweep_result &result);
 
 /**
  * THE CENSUS (SHARP_GC=census): after a full collection, what the live objects are - per class for

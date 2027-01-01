@@ -33,6 +33,12 @@ not know the language: what can be done now, or what behaves differently.
           the coroutine library (`launch`, `task.run`) starts background work. `fiber` has one constructor,
           which takes the thread (or null): `new fiber(name, thread, function)`.
     # Virtual machine
+        * AN OBJECT IS OLD THE SECOND TIME IT SURVIVES A COLLECTION, NOT THE FIRST. An object that was alive at
+          one collection and dropped soon after - a request being answered, an entry of a queue, a tree built
+          and thrown away - counted as old at once and stayed in memory until a full collection. It is now
+          freed by the next ordinary collection. Programs with many such objects run faster and hold a third
+          to a half less memory; a program that keeps nearly everything it makes gains nothing from it, and
+          the collector then goes back to "old the first time" for a while. No object changes its address.
         * ONE STEP ON AN ATOMIC NUMBER IS ONE INSTRUCTION OF THE PROCESSOR. Reading, writing, exchanging,
           "compare and set" and adding on an `atomic_int` or an `atomic_bool` each left compiled code for the
           VM before. The VM has an instruction for them now (`atomic_s`), the compiler writes it in the place

@@ -580,10 +580,24 @@ static bool stop_the_world(sharp_thread *self) {
 //     every live object touched once more in every full collection.
 //   - the sweep works on the bitmaps alone and never reads a dead object.
 //
-// A MINOR collection does not use the marks to know what it has seen: there "seen" is "old".
-// An object it reaches is made OLD at once (the promotion; it survived a collection) and marked
-// in its page, which is what the sweep keeps. Old objects are not followed: alive by definition,
-// and what they refer to is found through the remembered set.
+// A MINOR collection marks young objects only. Old objects are not followed: alive by definition,
+// and what they refer to is found through the remembered set. A young object it reaches is marked
+// in its page, which is what the sweep keeps, and AGES (tracing_collector.h, GENERATIONS):
+//
+//      young  --reached-->  aged    young still: the next minor collection frees it when it is not
+//                                   reached then
+//      aged   --reached-->  old
+//
+// What has to hold when the collection is over: EVERY OLD OBJECT THAT REFERS TO A YOUNG ONE IS
+// REMEMBERED. The write barrier sees to the stores the program makes. Two more ways to such a
+// reference are the collector's own, now that a young object can be left behind:
+//
+//      an object it just made old, or a remembered one it looked at, refers to an object that is
+//      aged now                    -> remembered for the next collection too (refersToYoung)
+//      a large array's range       -> kept while one of its elements is aged (mark_ranges)
+//
+// Old the first time: a large object (a block of its own), and a value C++ code stored where it
+// could not say (keptYoung: nobody would look at that slot again).
 //
 // Marking uses an explicit list of objects whose fields still have to be looked at instead of
 // recursion: a linked list with a million nodes would otherwise need a million nested C++ calls.
@@ -591,14 +605,74 @@ static bool stop_the_world(sharp_thread *self) {
 static std::vector<sharp_object*> pending;     // marked, fields not followed yet
 static bool minorCollection = false;           // this collection looks at young objects only
 
-/** minor collection: a young object reached for the first time becomes old */
-static inline void mark_young(sharp_object *o) {
-    if(o->is_old()) return;
+/*
+ * WHEN AGEING PAYS. An aged object is looked at by two collections. That is work well spent when
+ * most of them are dead by the second - they are freed there, not by a full collection much later
+ * - and work done twice when most of them live on: a program that builds something it keeps. So
+ * the sweep of each minor collection counts how many of the objects the one before aged were
+ * reached again (from the bitmaps: heap.cpp, sweep_page). More than AGE_SURVIVAL_LIMIT percent:
+ * ageing RESTS for the next AGE_REST minor collections - an object is old the first time it
+ * survives, no young object is left behind, and a collection is what it was without ageing - and
+ * then goes on again.
+ */
+#define AGE_SURVIVAL_LIMIT 60
+#define AGE_REST 15
+#define AGE_ENOUGH_TO_JUDGE 1000       // fewer aged objects than this say nothing
+static bool ageing = true;             // the minor collection that runs, or runs next, ages what it reaches
+static int restLeft = 0;               // minor collections still to run without ageing
+static uInt agedBefore = 0;            // objects the minor collection before this one aged
+static bool refersToYoung = false;     // while the slots of ONE object are looked at: one refers to an object that is young after this collection
 
+/** a minor collection is swept - it aged `agedNow` objects and reached `livedOn` of the ones aged before it: does the next one age? */
+static void decide_ageing(uInt agedNow, uInt livedOn) {
+    if(agedBefore >= AGE_ENOUGH_TO_JUDGE && livedOn * 100 > agedBefore * AGE_SURVIVAL_LIMIT)
+        restLeft = AGE_REST;
+    ageing = restLeft == 0;
+    if(restLeft > 0) restLeft--;
+    agedBefore = agedNow;
+}
+
+/** a minor collection that does not age: a young object reached for the first time becomes old, an aged one too */
+static inline void mark_young(sharp_object *o) {
     o->make_old();
     page_of(o)->mark(o);
     // a number array has nothing to follow, everything else is slots
     // (an instance with no fields has none either)
+    if(!o->holds_numbers() && o->length() > 0)
+        pending.push_back(o);
+}
+
+/**
+ * A minor collection that ages: a young object reached for the first time becomes aged, an aged one old.
+ * (A function of its own: built into mark() it made mark() too big for the compiler to build into the
+ * loops over slots, and every slot of every collection paid for a call - 17 % of a minor collection.)
+ */
+[[gnu::noinline]] static void age_young(sharp_object *o) {
+    heap_page *page = page_of(o);
+    if(!page->mark(o)) {            // reached before in this collection, and young still: it aged a moment ago
+        refersToYoung = true;
+        return;
+    }
+    if(o->is_aged() || page->size_class == NOT_A_SIZE_CLASS) {
+        o->make_old();
+    } else {
+        o->make_aged();
+        refersToYoung = true;
+    }
+    if(!o->holds_numbers() && o->length() > 0)
+        pending.push_back(o);
+}
+
+/** minor collection: a young object that is old from now on, whatever its age (keptYoung) */
+static void mark_young_as_old(sharp_object *o) {
+    if(o == nullptr || o->is_old()) return;
+
+    heap_page *page = page_of(o);
+    page->mark(o);
+    // (the sweep of a collection that ages keeps as old what was reached and aged before: heap.cpp, sweep_page)
+    if(ageing && page->size_class != NOT_A_SIZE_CLASS) page->set_aged(o);
+    o->make_old();
+    // (looked at once more when this collection aged it a moment ago: old now, it is remembered when it refers to a young object)
     if(!o->holds_numbers() && o->length() > 0)
         pending.push_back(o);
 }
@@ -631,7 +705,12 @@ static inline void mark(sharp_object *o) {
 
     // (a minor collection looks at objects made a moment ago: they are in the cache still,
     //  and the queue only cost time there - measured, 4% of a minor collection)
-    if(minorCollection) { mark_young(o); return; }
+    if(minorCollection) {
+        if(o->is_old()) return;
+        if(ageing) age_young(o);
+        else mark_young(o);
+        return;
+    }
 
     if(!page_of(o)->mark(o)) return;       // reached before
     __builtin_prefetch(o);
@@ -674,7 +753,25 @@ static inline void mark_slots_of(sharp_object *o) {
     }
 }
 
+static std::vector<sharp_object*> rememberedAgain;     // old objects a minor collection found referring to aged ones
+
+/** a minor collection that ages: as below, and an object that is old now and refers to a young one is remembered */
+static void mark_everything_reachable_ageing() {
+    while(!pending.empty()) {
+        sharp_object *o = pending.back();
+        pending.pop_back();
+        refersToYoung = false;
+        mark_slots_of(o);
+        if(refersToYoung && o->is_old() && !o->is_remembered()) {
+            o->remember();
+            rememberedAgain.push_back(o);
+        }
+    }
+}
+
 static void mark_everything_reachable() {
+    // (a minor collection that does not age leaves no young object behind: nothing to remember)
+    if(minorCollection && ageing) { mark_everything_reachable_ageing(); return; }
     do {
         while(!pending.empty()) {
             sharp_object *o = pending.back();
@@ -973,16 +1070,19 @@ void gc_remember_range(sharp_object *owner, Int first, Int count) {
 
 /** minor collection: the elements of large arrays that were stored into */
 static void mark_ranges(std::vector<remembered_range> &ranges) {
+    size_t kept = 0;
     for(remembered_range &range : ranges) {
         sharp_object *o = range.owner;
         if(o->holds_numbers() || o->length() == 0) continue;
         uInt end = range.first + range.count;
         if(end > o->length()) end = o->length();        // (a range never runs past the end: kept as a guard)
+        refersToYoung = false;
         for(uInt i = range.first; i < end; i++)
             mark(o->object_at(i));
         if(end > range.first) rememberedSlots += end - range.first;
+        if(refersToYoung) ranges[kept++] = range;       // one of them is young still: looked at again next time
     }
-    ranges.clear();
+    ranges.resize(kept);
 }
 
 void gc_remember_store(sharp_object *owner, object *slot) {
@@ -1028,18 +1128,29 @@ void gc_keep_young(object *slot, sharp_object *value) {
 static void mark_from_remembered_set() {
     std::lock_guard<std::mutex> guard(remembered_mut);
     rememberedSlots = 0;
+    size_t kept = 0;
     for(sharp_object *o : rememberedSet) {
-        o->forget_remembered();
+        refersToYoung = false;
         mark_slots_of(o);
         if(!o->holds_numbers()) rememberedSlots += o->length();
+        // it refers to an object that is young still: remembered for the next collection too
+        if(refersToYoung) rememberedSet[kept++] = o;
+        else o->forget_remembered();
     }
+    rememberedSet.resize(kept);
     for(range_buffer *buffer : rangeBuffers)
         mark_ranges(buffer->ranges);
     mark_ranges(orphanRanges);
     for(sharp_object *o : keptYoung)
-        mark(o);
-    rememberedSet.clear();
+        mark_young_as_old(o);
     keptYoung.clear();
+}
+
+/** minor collection, after the marking: what it found referring to aged objects joins the remembered set */
+static void remember_what_refers_to_aged() {
+    std::lock_guard<std::mutex> guard(remembered_mut);
+    rememberedSet.insert(rememberedSet.end(), rememberedAgain.begin(), rememberedAgain.end());
+    rememberedAgain.clear();
 }
 
 /** full collection: everything is followed anyway, the lists only have to be emptied */
@@ -1161,15 +1272,15 @@ static void mark_roots() {
 // ---------------------------------------------------------------------------------
 //
 // The sweep is the heap's (heap_sweep in memory/heap.cpp): page by page, from the bitmaps alone.
-// A minor collection sweeps the pages threads allocated from since the last collection - the
-// only pages a young object can be in - and keeps what was alive before and what it marked; a
-// full one sweeps every page and keeps what it marked. What is left of the collector's work is
+// A minor collection sweeps the pages threads allocated from since the last collection and the
+// ones with aged objects - the only pages a young object can be in - and keeps the old objects
+// and what it marked; a full one sweeps every page and keeps what it marked. What is left of the collector's work is
 // the lock table: an object that dies takes its lock with it.
 
 /** after the marking: did the object survive this collection? */
 static bool survives(sharp_object *o) {
-    // (a minor collection made every young object it reached old; a full one marked everything it reached)
-    return minorCollection ? o->is_old() : page_of(o)->is_marked(o);
+    // (a minor collection marked every young object it reached, and frees no old one; a full one marked everything it reached)
+    return (minorCollection && o->is_old()) || page_of(o)->is_marked(o);
 }
 
 static heap_sweep_result swept;
@@ -1182,7 +1293,7 @@ static long long stoppingMicros = 0;
 // ---------------------------------------------------------------------------------
 
 static uInt liveAfterLastFull = 0;      // bytes the last full collection left
-static uInt liveAfterLast = 0;          // bytes the last collection of any kind left: the old objects of today
+static uInt liveAfterLast = 0;          // bytes of old objects the last collection of any kind left
 
 /** one collection, minor or full. Runs with world_mut held and every other thread stopped. */
 static void collect(bool full) {
@@ -1222,18 +1333,23 @@ static void collect(bool full) {
         if(markers > 1) mark_everything_reachable_in_parallel(markers);
         else mark_everything_reachable();
 
+        if(!full) remember_what_refers_to_aged();
+
         forget_locks_of_dead_objects(survives);
-        heap_sweep(full, swept);
+        heap_sweep(full ? sweep_everything : ageing ? sweep_young_ageing : sweep_young, swept);
         heap_collection_ends();
+
+        if(full) agedBefore = 0;        // (everything it reached is old: nothing to judge the next minor collection by)
+        else decide_ageing(swept.agedBlocks, swept.agedLivedOn);       // (`ageing` is the NEXT minor collection's from here on)
     }
 
     release_bytes(swept.freedBytes);
     collections++;
     minorCollection = false;
 
-    // what is alive now is all old: that is what the next decision looks at
+    // what is alive now and old is what the next decision looks at (the aged objects are young still)
     uInt live = gc.managedBytes;
-    liveAfterLast = live;
+    liveAfterLast = live > swept.agedBytes ? live - swept.agedBytes : 0;
     if(full) liveAfterLastFull = live;
 
     auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -1255,7 +1371,9 @@ static void collect(bool full) {
                 (unsigned long long)swept.largeObjects,
                 (unsigned long long)(bytesBefore / 1024), (unsigned long long)(live / 1024),
                 (long long)micros);
-        if(!full) fprintf(stderr, ", %llu remembered slots", (unsigned long long)rememberedSlots);
+        if(!full) fprintf(stderr, ", %llu remembered slots, %llu objects aged (%llu kb aged now), %llu aged before lived on",
+                          (unsigned long long)rememberedSlots, (unsigned long long)swept.agedBlocks,
+                          (unsigned long long)(swept.agedBytes / 1024), (unsigned long long)swept.agedLivedOn);
         fprintf(stderr, ", stopping the threads %lld us", stoppingMicros);
         fprintf(stderr, "\n");
     }

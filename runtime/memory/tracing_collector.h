@@ -39,14 +39,18 @@
 //      YOUNG   created since the last collection      its header says so; it can
 //                                                     only be in a page a thread
 //                                                     took since then
-//      OLD     survived a collection                  its page's live bits
+//      AGED    survived one minor collection:         a bit of its header and its
+//              young still                            page's aged bits
+//      OLD     survived two, or a full one            its page's live bits
 //
 //   MINOR collection (the usual one, after about 32 MB of new objects):
-//      mark    from the roots, through YOUNG objects only. An old object is
-//              alive by definition and is not followed. What is reached
-//              becomes OLD there and then.
-//      sweep   the pages threads took since the last collection only: what
-//              was alive before and what was reached stays, the rest is free.
+//      mark    from the roots, through YOUNG objects only - the aged ones are
+//              young. An old object is alive by definition and is not
+//              followed. What is reached AGES there and then: a young object
+//              becomes aged, an aged one old.
+//      sweep   the pages threads took since the last collection and the ones
+//              with aged objects only: what was old before and what was
+//              reached stays, the rest is free.
 //              Nothing is copied and no object ever changes its address.
 //   FULL collection (when the old objects take three times the bytes the last
 //      full one left, when the memory limit is near, or when the program asks):
@@ -55,16 +59,29 @@
 // The cost of a minor collection follows what was created since the last one,
 // not everything that is alive.
 //
+// WHY OLD ONLY THE SECOND TIME. An object that is alive when a collection runs
+// is often in the middle of a short life: a request being answered, an entry
+// of a queue, a tree that is dropped a moment later. Made old there and then,
+// it stayed in memory, dead, until the next full collection. Aged, it is freed
+// by the next minor one. A program that keeps what it builds gains nothing
+// from that and has every survivor looked at twice, so the collector watches
+// how many aged objects live on, and while most do an object is old the first
+// time it survives (tracing_collector.cpp, WHEN AGEING PAYS).
+//
 // THE WRITE BARRIER. A minor collection does not follow old objects, so a
 // young object that only an OLD object refers to would be missed. Hence every
 // store of a reference into an object goes through a write barrier
 // (memory/sharp_object.h): an old object that a young one is stored into is
 // REMEMBERED, and the next minor collection looks at its slots as if it were
-// a root. After a minor collection no young object is left (the survivors are
-// old), so the remembered set starts empty again.
+// a root. An aged object is a young one to the barrier. After a minor
+// collection the aged objects are the only young ones left: an old object
+// that refers to one of them stays remembered - the collector sees to that
+// itself - and the rest of the remembered set is dropped.
 //
-//      This is the "sticky mark bit" design (Demers et al., POPL 1990). Ruby
-//      (since 2.1) and Lua 5.4 are generational in the same non-moving way.
+//      This is the "sticky mark bit" design (Demers et al., POPL 1990) with
+//      one step of age. Ruby (since 2.1) and Lua 5.4 are generational in the
+//      same non-moving way, and both make an object old after it survived
+//      more than once.
 //
 //      C++ comparison: none - C++ has no collector. Java, C# and V8 MOVE the
 //      survivors instead, which is faster still but changes every address an
