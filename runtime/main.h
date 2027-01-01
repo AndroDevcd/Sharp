@@ -14,7 +14,7 @@ void error(string message);
 
 #define progname "sharp"
 #define rev "r21"
-#define progvers "4.1.17" rev
+#define progvers "4.1.18" rev
 
 struct options {
     bool jit = true;

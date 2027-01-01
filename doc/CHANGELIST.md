@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.8.12 (January 1, 2027)
     # Standard library
         * C'S MEMORY READ LIKE AN ARRAY (`std.c`). `c_memory.int32(address, count)` gives the items at an
           address C returned, read and written with `[ ]`: `numbers[2]`, `numbers[2] = 7`. One function per
@@ -80,6 +82,10 @@ not know the language: what can be done now, or what behaves differently.
           what the compiler wrote: nothing is built into its caller, removed or moved. It runs slower for it.
         * BREAKING: TWO OPTIONS OF `sharp` ARE GONE. `-maxlmt` was a second name for `-mem`, and `-debug` did
           nothing. Either one is now an invalid option. `sharp -h` lists `-h` as it is written (it said `--h`).
+
+    runtime version: 4.1.18r21
+    compiler version: 0.8.12
+    debugger (sdb) version: 0.3.5
 
 ##### Version 0.8.11 (December 28, 2026)
     # Virtual machine: a second machine-code compiler
