@@ -1369,13 +1369,82 @@ std.c  c_memory.def text_at(offset: long) : string
 std.c  c_memory.def uint16_at(offset: long) : long
 std.c  c_memory.def uint32_at(offset: long) : long
 std.c  c_memory.def uint8_at(offset: long) : long
+std.c  c_memory.static def float32(address: pointer) : float32_view
+std.c  c_memory.static def float32(address: pointer, count: long) : float32_view
+std.c  c_memory.static def float64(address: pointer) : float64_view
+std.c  c_memory.static def float64(address: pointer, count: long) : float64_view
+std.c  c_memory.static def int16(address: pointer) : int16_view
+std.c  c_memory.static def int16(address: pointer, count: long) : int16_view
+std.c  c_memory.static def int32(address: pointer) : int32_view
+std.c  c_memory.static def int32(address: pointer, count: long) : int32_view
+std.c  c_memory.static def int64(address: pointer) : int64_view
+std.c  c_memory.static def int64(address: pointer, count: long) : int64_view
+std.c  c_memory.static def int8(address: pointer) : int8_view
+std.c  c_memory.static def int8(address: pointer, count: long) : int8_view
+std.c  c_memory.static def pointer(address: pointer) : pointer_view
+std.c  c_memory.static def pointer(address: pointer, count: long) : pointer_view
 std.c  c_memory.static def pointer_size() : long
+std.c  c_memory.static def read<t base c_struct>(address: pointer) : t
+std.c  c_memory.static def uint16(address: pointer) : uint16_view
+std.c  c_memory.static def uint16(address: pointer, count: long) : uint16_view
+std.c  c_memory.static def uint32(address: pointer) : uint32_view
+std.c  c_memory.static def uint32(address: pointer, count: long) : uint32_view
+std.c  c_memory.static def uint8(address: pointer) : uint8_view
+std.c  c_memory.static def uint8(address: pointer, count: long) : uint8_view
 std.c  c_memory.static def view(address: pointer, size: long) : c_memory
 std.c  c_pointer_cell.value : pointer
+std.c  c_struct.def from_bytes(bytes: char[])
+std.c  c_struct.def read_from(address: pointer)
+std.c  c_struct.def to_bytes() : char[]
+std.c  c_struct.def write_to(address: pointer)
 std.c  class c_float_cell
 std.c  class c_memory
 std.c  class c_pointer_cell
 std.c  class c_struct
+std.c  class float32_view
+std.c  class float64_view
+std.c  class int16_view
+std.c  class int32_view
+std.c  class int64_view
+std.c  class int8_view
+std.c  class memory_view
+std.c  class pointer_view
+std.c  class uint16_view
+std.c  class uint32_view
+std.c  class uint8_view
+std.c  float32_view.def operator[](index: long) : double
+std.c  float32_view.def put(index: long, value: double)
+std.c  float32_view.float32_view(memory: c_memory) -> base(memory, 4)
+std.c  float64_view.def operator[](index: long) : double
+std.c  float64_view.def put(index: long, value: double)
+std.c  float64_view.float64_view(memory: c_memory) -> base(memory, 8)
+std.c  int16_view.def operator[](index: long) : long
+std.c  int16_view.def put(index: long, value: long)
+std.c  int16_view.int16_view(memory: c_memory) -> base(memory, 2)
+std.c  int32_view.def operator[](index: long) : long
+std.c  int32_view.def put(index: long, value: long)
+std.c  int32_view.int32_view(memory: c_memory) -> base(memory, 4)
+std.c  int64_view.def operator[](index: long) : long
+std.c  int64_view.def put(index: long, value: long)
+std.c  int64_view.int64_view(memory: c_memory) -> base(memory, 8)
+std.c  int8_view.def operator[](index: long) : long
+std.c  int8_view.def put(index: long, value: long)
+std.c  int8_view.int8_view(memory: c_memory) -> base(memory, 1)
+std.c  memory_view.def address() : pointer
+std.c  memory_view.def size() : long
+std.c  memory_view.memory_view(memory: c_memory, item_bytes: long)
+std.c  pointer_view.def operator[](index: long) : pointer
+std.c  pointer_view.def put(index: long, value: pointer)
+std.c  pointer_view.pointer_view(memory: c_memory) -> base(memory, c_memory.pointer_size())
+std.c  uint16_view.def operator[](index: long) : long
+std.c  uint16_view.def put(index: long, value: long)
+std.c  uint16_view.uint16_view(memory: c_memory) -> base(memory, 2)
+std.c  uint32_view.def operator[](index: long) : long
+std.c  uint32_view.def put(index: long, value: long)
+std.c  uint32_view.uint32_view(memory: c_memory) -> base(memory, 4)
+std.c  uint8_view.def operator[](index: long) : long
+std.c  uint8_view.def put(index: long, value: long)
+std.c  uint8_view.uint8_view(memory: c_memory) -> base(memory, 1)
 std.cache  bloom_filter.bloom_filter(expected: long, error_rate: double)
 std.cache  bloom_filter.def add(text: string) : bool
 std.cache  bloom_filter.def add_bytes(data: char[]) : bool
@@ -7572,10 +7641,6 @@ std.io.fiber  class lock_stripes
 std.io.fiber  class wait_queue
 std.io.fiber  class waiter
 std.io.fiber  def delay(tm: long)
-std.io.fiber  def slice(main: (object[])(int)) : fiber
-std.io.fiber  def slice(main: (object[])(int), args: object[]) : fiber
-std.io.fiber  def slice(main: (object[])(int), t: thread) : fiber
-std.io.fiber  def slice(main: (object[])(int), t: thread, args: object[]) : fiber
 std.io.fiber  enum fiber_state
 std.io.fiber  fiber.bound_thread : thread?
 std.io.fiber  fiber.def bind(t: thread) : int_ref
@@ -7587,8 +7652,7 @@ std.io.fiber  fiber.def suspend() : int_ref
 std.io.fiber  fiber.def unbind() : int_ref
 std.io.fiber  fiber.def unsuspend() : int_ref
 std.io.fiber  fiber.exit_val : long
-std.io.fiber  fiber.fiber(name : string, main : (object[])(int))
-std.io.fiber  fiber.fiber(name : string, t: thread, main : (object[])(int))
+std.io.fiber  fiber.fiber(name : string, t: thread?, main : (object[])(int))
 std.io.fiber  fiber.id : long
 std.io.fiber  fiber.main : (object[])(int)
 std.io.fiber  fiber.name : string

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.11</span>
+    <span class="version">0.8.12</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -81,7 +81,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.c</p>
 <h1>std.c <small>module</small></h1>
-<p class="contents"><a href="#c_float_cell">c_float_cell</a> <a href="#c_memory">c_memory</a> <a href="#c_pointer_cell">c_pointer_cell</a> <a href="#c_struct">c_struct</a></p>
+<p class="contents"><a href="#c_float_cell">c_float_cell</a> <a href="#c_memory">c_memory</a> <a href="#c_pointer_cell">c_pointer_cell</a> <a href="#c_struct">c_struct</a> <a href="#float32_view">float32_view</a> <a href="#float64_view">float64_view</a> <a href="#int16_view">int16_view</a> <a href="#int32_view">int32_view</a> <a href="#int64_view">int64_view</a> <a href="#int8_view">int8_view</a> <a href="#memory_view">memory_view</a> <a href="#pointer_view">pointer_view</a> <a href="#uint16_view">uint16_view</a> <a href="#uint32_view">uint32_view</a> <a href="#uint8_view">uint8_view</a></p>
 <section class="type" id="c_float_cell">
 <h2><span class="kind">class</span> c_float_cell</h2>
 <p class="meta"><code>base c_struct</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/memory.sharp">source</a></p>
@@ -100,12 +100,35 @@
 <div class="fn" id="c_memory.damaged"><div class="sig">def <b>damaged</b>() : bool</div><p>Was something written in front of the block or behind its end? (C writing more than the block has room for.) Always false for a view: memory that is C&#x27;s has no guards of ours.</p></div>
 <div class="fn" id="c_memory.double_at"><div class="sig">def <b>double_at</b>(offset: long) : double</div><p>a C <code>double_ref</code></p></div>
 <div class="fn" id="c_memory.fill"><div class="sig">def <b>fill</b>(value: long) : c_memory</div><p>every byte of the block set to <code>value</code></p></div>
+<div class="fn" id="c_memory.float32"><div class="sig">static def <b>float32</b>(address: pointer, count: long) : float32_view</div><p>C&#x27;s <code>float</code></p></div>
+<div class="fn" id="c_memory.float32-2"><div class="sig">static def <b>float32</b>(address: pointer) : float32_view</div></div>
+<div class="fn" id="c_memory.float64"><div class="sig">static def <b>float64</b>(address: pointer, count: long) : float64_view</div><p>C&#x27;s <code>double</code></p></div>
+<div class="fn" id="c_memory.float64-2"><div class="sig">static def <b>float64</b>(address: pointer) : float64_view</div></div>
 <div class="fn" id="c_memory.float_at"><div class="sig">def <b>float_at</b>(offset: long) : double</div><p>a C <code>float</code></p></div>
+<div class="fn" id="c_memory.int16"><div class="sig">static def <b>int16</b>(address: pointer, count: long) : int16_view</div></div>
+<div class="fn" id="c_memory.int16-2"><div class="sig">static def <b>int16</b>(address: pointer) : int16_view</div></div>
 <div class="fn" id="c_memory.int16_at"><div class="sig">def <b>int16_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.int32"><div class="sig">static def <b>int32</b>(address: pointer, count: long) : int32_view</div></div>
+<div class="fn" id="c_memory.int32-2"><div class="sig">static def <b>int32</b>(address: pointer) : int32_view</div></div>
 <div class="fn" id="c_memory.int32_at"><div class="sig">def <b>int32_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.int64"><div class="sig">static def <b>int64</b>(address: pointer, count: long) : int64_view</div></div>
+<div class="fn" id="c_memory.int64-2"><div class="sig">static def <b>int64</b>(address: pointer) : int64_view</div></div>
 <div class="fn" id="c_memory.int64_at"><div class="sig">def <b>int64_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.int8"><div class="sig">static def <b>int8</b>(address: pointer, count: long) : int8_view</div><p>The items of one C type at <code>address</code>, read and written like an array:</p>
+<div class="code"><pre class="sharp">numbers := c_memory.int32(address, 10);     // int numbers[10]
+third := numbers[2];
+numbers[2] = 7;</pre></div>
+<p><code>count</code> is how many items the address has: the index is checked against it. Whether the address really has that many is yours to know.</p>
+<p>WITHOUT A COUNT, when you do not know how many there are:</p>
+<div class="code"><pre class="sharp">numbers := c_memory.int32(address);         // int *numbers
+third := numbers[2];</pre></div>
+<p>the view is a C pointer and no more: a negative index is refused, an index too far reads or writes whatever memory is there.</p>
+<p>Throws illegal_argument_exception for the address 0 or a count below 1.</p></div>
+<div class="fn" id="c_memory.int8-2"><div class="sig">static def <b>int8</b>(address: pointer) : int8_view</div></div>
 <div class="fn" id="c_memory.int8_at"><div class="sig">def <b>int8_at</b>(offset: long) : long</div></div>
 <div class="fn" id="c_memory.is_released"><div class="sig">def <b>is_released</b>() : bool</div><p>was the block given back (release())?</p></div>
+<div class="fn" id="c_memory.pointer"><div class="sig">static def <b>pointer</b>(address: pointer, count: long) : pointer_view</div><p>addresses, each as wide as an address is on this machine</p></div>
+<div class="fn" id="c_memory.pointer-2"><div class="sig">static def <b>pointer</b>(address: pointer) : pointer_view</div></div>
 <div class="fn" id="c_memory.pointer_at"><div class="sig">def <b>pointer_at</b>(offset: long) : pointer</div><p>an address stored in the block (8 bytes on a 64-bit machine, 4 on a 32-bit one)</p></div>
 <div class="fn" id="c_memory.pointer_size"><div class="sig">static def <b>pointer_size</b>() : long</div><p>how many bytes an address has on this machine: 8, or 4 on a 32-bit one</p></div>
 <div class="fn" id="c_memory.put_bytes"><div class="sig">def <b>put_bytes</b>(offset: long, values: char[]) : c_memory</div><p>every byte of <code>values</code></p></div>
@@ -117,11 +140,21 @@
 <div class="fn" id="c_memory.put_int8"><div class="sig">def <b>put_int8</b>(offset: long, value: long) : c_memory</div></div>
 <div class="fn" id="c_memory.put_pointer"><div class="sig">def <b>put_pointer</b>(offset: long, value: pointer) : c_memory</div><p>an address (8 bytes on a 64-bit machine, 4 on a 32-bit one)</p></div>
 <div class="fn" id="c_memory.put_text"><div class="sig">def <b>put_text</b>(offset: long, text: string) : c_memory</div><p><code>text</code> as a C string: its characters and a 0 after them (so it takes one byte more than it has characters)</p></div>
+<div class="fn" id="c_memory.read"><div class="sig">static def <b>read</b>&lt;t base c_struct&gt;(address: pointer) : t</div><p>The struct C has at <code>address</code>, as a new object of its class (a class based on c_struct): a COPY of what is there now.</p>
+<div class="code"><pre class="sharp">first := c_memory.read&lt;SDL_Rect&gt;(address);
+next := c_memory.read&lt;list_node&gt;(node.next);        // following a pointer inside a struct</pre></div>
+<p>To put it back where C has it: first.write_to(address) (std/c/struct.sharp). Throws illegal_argument_exception for the address 0.</p></div>
 <div class="fn" id="c_memory.release"><div class="sig">def <b>release</b>()</div><p>Give the block back to C. Afterwards it refuses every use. Releasing twice does nothing; releasing a view does nothing (it is not ours). Throws illegal_state_exception - after the memory is given back - when the guard bytes around the block were written over: C wrote outside it.</p></div>
-<div class="fn" id="c_memory.size"><div class="sig">def <b>size</b>() : long</div><p>how many bytes the block has</p></div>
+<div class="fn" id="c_memory.size"><div class="sig">def <b>size</b>() : long</div><p>how many bytes the block has; -1 for C&#x27;s memory of a size nobody said</p></div>
 <div class="fn" id="c_memory.text_at"><div class="sig">def <b>text_at</b>(offset: long) : string</div><p>The C string that starts at <code>offset</code>: the characters up to the first 0. Throws out_of_bounds_exception when there is no 0 before the block ends.</p></div>
+<div class="fn" id="c_memory.uint16"><div class="sig">static def <b>uint16</b>(address: pointer, count: long) : uint16_view</div></div>
+<div class="fn" id="c_memory.uint16-2"><div class="sig">static def <b>uint16</b>(address: pointer) : uint16_view</div></div>
 <div class="fn" id="c_memory.uint16_at"><div class="sig">def <b>uint16_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.uint32"><div class="sig">static def <b>uint32</b>(address: pointer, count: long) : uint32_view</div></div>
+<div class="fn" id="c_memory.uint32-2"><div class="sig">static def <b>uint32</b>(address: pointer) : uint32_view</div></div>
 <div class="fn" id="c_memory.uint32_at"><div class="sig">def <b>uint32_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.uint8"><div class="sig">static def <b>uint8</b>(address: pointer, count: long) : uint8_view</div></div>
+<div class="fn" id="c_memory.uint8-2"><div class="sig">static def <b>uint8</b>(address: pointer) : uint8_view</div></div>
 <div class="fn" id="c_memory.uint8_at"><div class="sig">def <b>uint8_at</b>(offset: long) : long</div></div>
 <div class="fn" id="c_memory.view"><div class="sig">static def <b>view</b>(address: pointer, size: long) : c_memory</div><p>Memory that is C&#x27;s: <code>size</code> bytes at <code>address</code> (a pointer a C function returned, a field of a C struct). Reads and writes are checked against <code>size</code>; whether the address really has that many bytes is yours to know. Throws illegal_argument_exception for the address 0 or a size below 1.</p></div>
 </div>
@@ -160,8 +193,149 @@ rect: SDL_Rect?         a pointer to it; null is NULL       void f(SDL_Rect *rec
 <p>and the same for what a function returns: <code>: SDL_Rect</code> is a struct by value, <code>: SDL_Rect?</code> a pointer to one (null when C returns NULL).</p>
 <p>WHAT HAPPENS AT A CALL. The object is Sharp&#x27;s; C gets the struct as C lays it out, made from the object&#x27;s fields for the length of the call. After a call that took a POINTER, what C wrote is read back into the object&#x27;s fields - so a function that fills a struct fills your object. A struct that comes back is a new object; through a pointer it is a COPY of what C points to at that moment.</p>
 <p>So C never holds on to the object itself. For a struct C keeps the address of after the call returns (a callback&#x27;s user data, a node C links into a list), use memory of C&#x27;s own: <code>pointer</code> and c_memory (std/c/memory.sharp).</p>
+<p>A STRUCT AT AN ADDRESS - a <code>void *</code> you know points to one, the <code>next</code> of a node, one of an array of structs - is read and written without a C function of your own:</p>
+<div class="code"><pre class="sharp">r := c_memory.read&lt;SDL_Rect&gt;(address);          // a new object: a copy of what C has there
+r.w = 300;
+r.write_to(address);                            // C&#x27;s struct now has it
+r.read_from(address);                           // ... and the object what C has now
+second := c_memory.read&lt;SDL_Rect&gt;(address + r.c_size());   // the next one of an array</pre></div>
+<p>and to_bytes() / from_bytes() give and take the struct as C&#x27;s bytes, for a file or a connection that carries a C struct.</p>
 <div class="code"><pre class="sharp">Java comparison: a MemoryLayout.structLayout(...) with VarHandles for
-the members, written as a class; C#: a [StructLayout(Sequential)] struct.</pre></div>
+the members, written as a class; C#: a [StructLayout(Sequential)] struct,
+Marshal.PtrToStructure and Marshal.StructureToPtr.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="c_struct.from_bytes"><div class="sig">def <b>from_bytes</b>(bytes: char[])</div><p>The fields, read from C&#x27;s bytes (what to_bytes() gives). Throws out_of_bounds_exception when <code>bytes</code> has fewer than c_size().</p></div>
+<div class="fn" id="c_struct.read_from"><div class="sig">def <b>read_from</b>(address: pointer)</div><p>The fields, read from the struct C has at <code>address</code>. Throws illegal_argument_exception for the address 0.</p></div>
+<div class="fn" id="c_struct.to_bytes"><div class="sig">def <b>to_bytes</b>() : char[]</div><p>the struct as C&#x27;s bytes: a new array, laid out as C lays the struct out on this machine</p></div>
+<div class="fn" id="c_struct.write_to"><div class="sig">def <b>write_to</b>(address: pointer)</div><p>The fields, laid out at <code>address</code> as C&#x27;s struct: c_size() bytes are written there. Throws illegal_argument_exception for the address 0.</p></div>
+</div>
+</section>
+<section class="type" id="float32_view">
+<h2><span class="kind">class</span> float32_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+<p>C&#x27;s <code>float</code>: a decimal in Sharp, 32 bits in the memory</p>
+<h3>Functions</h3><div>
+<div class="fn" id="float32_view.float32_view"><div class="sig"><b>float32_view</b>(memory: c_memory) -&gt; base(memory, 4)</div></div>
+<div class="fn" id="float32_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : double</div></div>
+<div class="fn" id="float32_view.put"><div class="sig">def <b>put</b>(index: long, value: double)</div></div>
+</div>
+</section>
+<section class="type" id="float64_view">
+<h2><span class="kind">class</span> float64_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+<p>C&#x27;s <code>double</code></p>
+<h3>Functions</h3><div>
+<div class="fn" id="float64_view.float64_view"><div class="sig"><b>float64_view</b>(memory: c_memory) -&gt; base(memory, 8)</div></div>
+<div class="fn" id="float64_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : double</div></div>
+<div class="fn" id="float64_view.put"><div class="sig">def <b>put</b>(index: long, value: double)</div></div>
+</div>
+</section>
+<section class="type" id="int16_view">
+<h2><span class="kind">class</span> int16_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="int16_view.int16_view"><div class="sig"><b>int16_view</b>(memory: c_memory) -&gt; base(memory, 2)</div></div>
+<div class="fn" id="int16_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : long</div></div>
+<div class="fn" id="int16_view.put"><div class="sig">def <b>put</b>(index: long, value: long)</div></div>
+</div>
+</section>
+<section class="type" id="int32_view">
+<h2><span class="kind">class</span> int32_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="int32_view.int32_view"><div class="sig"><b>int32_view</b>(memory: c_memory) -&gt; base(memory, 4)</div></div>
+<div class="fn" id="int32_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : long</div></div>
+<div class="fn" id="int32_view.put"><div class="sig">def <b>put</b>(index: long, value: long)</div></div>
+</div>
+</section>
+<section class="type" id="int64_view">
+<h2><span class="kind">class</span> int64_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="int64_view.int64_view"><div class="sig"><b>int64_view</b>(memory: c_memory) -&gt; base(memory, 8)</div></div>
+<div class="fn" id="int64_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : long</div></div>
+<div class="fn" id="int64_view.put"><div class="sig">def <b>put</b>(index: long, value: long)</div></div>
+</div>
+</section>
+<section class="type" id="int8_view">
+<h2><span class="kind">class</span> int8_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="int8_view.int8_view"><div class="sig"><b>int8_view</b>(memory: c_memory) -&gt; base(memory, 1)</div></div>
+<div class="fn" id="int8_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : long</div></div>
+<div class="fn" id="int8_view.put"><div class="sig">def <b>put</b>(index: long, value: long)</div></div>
+</div>
+</section>
+<section class="type" id="memory_view">
+<h2><span class="kind">class</span> memory_view</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+<p>C&#x27;S MEMORY AS AN ARRAY: the items at an address, one C type each</p>
+<div class="code"><pre class="sharp">numbers := c_memory.int32(address, 10);     // int numbers[10], at an address C returned
+third := numbers[2];
+numbers[2] = 7;
+numbers[2] += 1;</pre></div>
+<p>A view is made by c_memory (std/c/memory.sharp), one function per C type:</p>
+<div class="code"><pre class="sharp">c_memory.int8   .uint8          char, unsigned char
+c_memory.int16  .uint16         short, unsigned short
+c_memory.int32  .uint32         int, unsigned int
+c_memory.int64                  long long
+c_memory.float32                float
+c_memory.float64                double
+c_memory.pointer                an address (8 bytes on a 64-bit machine, 4 on a 32-bit one)</pre></div>
+<p>THE INDEX COUNTS ITEMS, not bytes, and is checked against the count the view was made with: an out_of_bounds_exception instead of memory that was quietly read or damaged. Whether the address really has that many items is yours to know - C cannot say.</p>
+<p>WITHOUT A COUNT - c_memory.int32(address) - the view is a C pointer and no more, for when you do not know how many items there are. A negative index is still refused; an index too far reads or writes whatever memory is there, as it would in C.</p>
+<p>THE ITEMS STAY C&#x27;S. A view copies nothing: every read looks at C&#x27;s memory as it is now, every write changes it there.</p>
+<div class="code"><pre class="sharp">Java comparison: MemorySegment.getAtIndex(JAVA_INT, i); C#: Span&lt;int&gt;
+over a pointer.</pre></div>
+<h3>Functions</h3><div>
+<div class="fn" id="memory_view.memory_view"><div class="sig"><b>memory_view</b>(memory: c_memory, item_bytes: long)</div><p><code>memory</code>, seen as items of <code>item_bytes</code> bytes each</p></div>
+<div class="fn" id="memory_view.address"><div class="sig">def <b>address</b>() : pointer</div><p>the address of the first item: what a C function is handed</p></div>
+<div class="fn" id="memory_view.size"><div class="sig">def <b>size</b>() : long</div><p>how many items the view has; -1 for a view made without a count</p></div>
+</div>
+</section>
+<section class="type" id="pointer_view">
+<h2><span class="kind">class</span> pointer_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+<p>addresses: each as wide as an address is on this machine</p>
+<h3>Functions</h3><div>
+<div class="fn" id="pointer_view.pointer_view"><div class="sig"><b>pointer_view</b>(memory: c_memory) -&gt; base(memory, c_memory.pointer_size())</div></div>
+<div class="fn" id="pointer_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : pointer</div></div>
+<div class="fn" id="pointer_view.put"><div class="sig">def <b>put</b>(index: long, value: pointer)</div></div>
+</div>
+</section>
+<section class="type" id="uint16_view">
+<h2><span class="kind">class</span> uint16_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="uint16_view.uint16_view"><div class="sig"><b>uint16_view</b>(memory: c_memory) -&gt; base(memory, 2)</div></div>
+<div class="fn" id="uint16_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : long</div></div>
+<div class="fn" id="uint16_view.put"><div class="sig">def <b>put</b>(index: long, value: long)</div></div>
+</div>
+</section>
+<section class="type" id="uint32_view">
+<h2><span class="kind">class</span> uint32_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="uint32_view.uint32_view"><div class="sig"><b>uint32_view</b>(memory: c_memory) -&gt; base(memory, 4)</div></div>
+<div class="fn" id="uint32_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : long</div></div>
+<div class="fn" id="uint32_view.put"><div class="sig">def <b>put</b>(index: long, value: long)</div></div>
+</div>
+</section>
+<section class="type" id="uint8_view">
+<h2><span class="kind">class</span> uint8_view</h2>
+<p class="meta"><code>base memory_view</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/views.sharp">source</a></p>
+
+<h3>Functions</h3><div>
+<div class="fn" id="uint8_view.uint8_view"><div class="sig"><b>uint8_view</b>(memory: c_memory) -&gt; base(memory, 1)</div></div>
+<div class="fn" id="uint8_view.operator_"><div class="sig">def <b>operator[]</b>(index: long) : long</div></div>
+<div class="fn" id="uint8_view.put"><div class="sig">def <b>put</b>(index: long, value: long)</div></div>
+</div>
 </section>
     </main>
 </div></div>

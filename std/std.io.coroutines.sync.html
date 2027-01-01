@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.11</span>
+    <span class="version">0.8.12</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -97,10 +97,11 @@
 });</pre></div>
 <div class="code"><pre class="sharp">guard.acquire();                // or by hand, when the two ends are in different places
 try { ... } finally { guard.release(); }</pre></div>
-<p>WHEN TO USE IT INSTEAD OF lock(obj) { } lock(obj) is for a few instructions. A fiber that sleeps (delay, channel, join ...) while it holds lock(obj) keeps everybody else out, and an exception that leaves a lock block does not release it. A mutex may be held across suspension points, waiting for it can be cancelled, and it is handed over in the order the waiters arrived.</p>
+<p>WHEN TO USE IT INSTEAD OF lock(obj) { } lock(obj) is for a few instructions. A fiber that sleeps (delay, channel, join ...) while it holds lock(obj) keeps everybody else out, and an exception that leaves a lock block does not release it. A mutex may be held across suspension points, and waiting for it can be cancelled.</p>
+<p>WHO GETS IT NEXT A mutex that is given back is FREE: whoever asks first has it. The coroutine that has waited longest is woken to ask again - but one that is running and asks at that moment is faster, and the woken one then waits again. So waiters are woken in the order they arrived, and that order is not a promise of who holds the mutex next: a coroutine that gives the mutex back and takes it again at once can keep it from the others for as long as it goes on doing so. (Handing the mutex straight to the waiter, as it once did, put every coroutine to sleep at every take when many wanted it.)</p>
 <p>It is NOT reentrant: a coroutine that calls acquire() while it holds the mutex waits for itself for ever (try_acquire() returns false). It works from plain fibers and threads as well.</p>
 <p>Kotlin equivalent: kotlinx.coroutines.sync.Mutex (acquire = lock, release = unlock, with_lock = withLock; <code>lock</code> is a keyword in Sharp). C++ equivalent: std::mutex whose lock() suspends a fiber.</p>
-<p>LOCKING DISCIPLINE <code>lk</code> (a stripe of lock_stripes, picked once) guards held, owner and waiters, and is the guard of every waiter queued here. No other lock is taken while it is held, nothing throws and no user code runs inside a lock block. release() with waiters does not unlock: it hands the mutex straight to the oldest waiter (held stays 1, owner becomes that fiber), so nobody can jump the queue.</p>
+<p>LOCKING DISCIPLINE <code>state</code> is one atomic number: 0 free, 1 taken and nobody waits, 2 taken and somebody may wait. Taking a free mutex (0 -&gt; 1) and giving back one nobody waits for (1 -&gt; 0) are one atomic step each, with no lock. <code>lk</code> (a stripe of lock_stripes, picked once) guards the waiters and <code>waking</code>, and is the guard of every waiter queued here; <code>state</code> becomes 2, and leaves 2, only inside lock(lk). No other lock is taken while it is held, nothing throws and no user code runs inside a lock block. release() wakes ONE waiter and no second one until that one has asked again (<code>waking</code>): a second would only find the mutex taken.</p>
 <p>Suspends: acquire(), with_lock(). Cancellation: acquire() is a cancellation point; a cancelled wait does not get the mutex.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="mutex.mutex"><div class="sig"><b>mutex</b>()</div><p>an unlocked mutex</p></div>
@@ -108,7 +109,7 @@ try { ... } finally { guard.release(); }</pre></div>
 <p>SUSPENDS while it is taken. A cancellation point: checked on entry; when the caller is cancelled while it waits it is taken out of the queue and cancellation_exception is thrown (the mutex is then NOT held). Kotlin: Mutex.lock()</p></div>
 <div class="fn" id="mutex.holds_lock"><div class="sig">def <b>holds_lock</b>() : bool</div><p>true when the calling fiber is the one that holds the mutex. Kotlin: Mutex.holdsLock(owner)</p></div>
 <div class="fn" id="mutex.is_locked"><div class="sig">def <b>is_locked</b>() : bool</div><p>true while somebody holds the mutex. Kotlin: Mutex.isLocked</p></div>
-<div class="fn" id="mutex.release"><div class="sig">def <b>release</b>()</div><p>Give the mutex back; the coroutine that has waited longest gets it. Never suspends. Any fiber may release (hand-over patterns are allowed), holds_lock() tells who holds it. @throws illegal_state_exception when the mutex is not held Kotlin: Mutex.unlock()</p></div>
+<div class="fn" id="mutex.release"><div class="sig">def <b>release</b>()</div><p>Give the mutex back: it is free, and the coroutine that has waited longest is woken to ask for it again. Never suspends. Any fiber may release (hand-over patterns are allowed), holds_lock() tells who holds it. @throws illegal_state_exception when the mutex is not held Kotlin: Mutex.unlock()</p></div>
 <div class="fn" id="mutex.try_acquire"><div class="sig">def <b>try_acquire</b>() : bool</div><p>Take the mutex if it is free right now. @return true when the caller holds it now Never suspends, not a cancellation point. Kotlin: Mutex.tryLock()</p></div>
 <div class="fn" id="mutex.waiting_count"><div class="sig">def <b>waiting_count</b>() : long</div><p>number of coroutines waiting for the mutex right now</p></div>
 <div class="fn" id="mutex.with_lock"><div class="sig">def <b>with_lock</b>(block: ()())</div><p>acquire(), run <code>block</code>, release() - also when the block throws (the exception is thrown on after the release).</p>

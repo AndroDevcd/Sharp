@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.8.11</span>
+    <span class="version">0.8.12</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -252,13 +252,14 @@ gc.set_mode(gc_mode.normal);</pre></div>
 <p>MANUAL MEANS MANUAL. Nothing is freed until the program collects. If it never does, memory fills up to the limit (<code>sharp -mem</code>, a quarter of the machine&#x27;s memory when not given) and the next <code>new</code> is out of memory. There is no rescue collection. So a program in manual mode watches what it uses and collects where a pause costs nothing:</p>
 <div class="code"><pre class="sharp">if(gc.pressure() &gt; 0.8) { gc.collect(); }           // between two levels
 if(gc.allocated_since_collection() &gt; 4 * 1024 * 1024) { gc.collect_young(); }</pre></div>
-<p>OUT OF MEMORY, in either mode, is not the end at once. Past the limit lies a small reserve (a 32nd of the limit, 4 MB at most) that ordinary code can never use; it is there so that what answers an out of memory has room to work in. Three things happen, in this order:</p>
+<p>THE LIMIT IS THE LIMIT: the program never holds more memory than it says. A large array that does not fit is made only after a full collection has run, and is out of memory when there is still no room for it.</p>
+<p>OUT OF MEMORY, in either mode, is not the end at once. The end of the limit is a small reserve (a 32nd of it, 4 MB at most) that ordinary code can never use; it is there so that what answers an out of memory has room to work in. Three things happen, in this order:</p>
 <p>1. THE HOOK, when the program has one:</p>
 <div class="code"><pre class="sharp">gc.on_out_of_memory({ -&gt;
     textures.drop_unused();
     gc.collect();
 });</pre></div>
-<p>The thread that ran out waits; the hook runs on a thread of its own (<code>memory watcher</code>, like the hooks of <code>signals</code>), so it is ordinary code. When it has brought memory back under the limit the program goes on exactly where it was - nothing was thrown, nothing unwound. 2. ONE EXCEPTION, when there is no hook or it did not help: the next <code>new</code> throws an out_of_memory_exception, for a try/catch to take:</p>
+<p>The thread that ran out waits; the hook runs on a thread of its own (<code>memory watcher</code>, like the hooks of <code>signals</code>), so it is ordinary code. When it has brought memory back out of the reserve the program goes on exactly where it was - nothing was thrown, nothing unwound. 2. ONE EXCEPTION, when there is no hook or it did not help: the next <code>new</code> throws an out_of_memory_exception, for a try/catch to take:</p>
 <div class="code"><pre class="sharp">try {
     level = load_level(name);
 } catch(none_left: out_of_memory_exception) {
@@ -266,7 +267,7 @@ if(gc.allocated_since_collection() &gt; 4 * 1024 * 1024) { gc.collect_young(); }
     gc.collect();
 }</pre></div>
 <p>3. THE END, when the reserve is used up as well: by a handler that needed more than the reserve, or by a program that caught the exception and went on without freeing anything. The VM prints what memory looked like and the program ends. There is no third chance, so an out of memory can never follow an out of memory without end.</p>
-<p>It is over as soon as a collection leaves memory under the limit: the reserve is whole again for the next time. gc.collect() and gc.collect_young() make no objects themselves and always work.</p>
+<p>It is over as soon as a collection leaves memory out of the reserve: the reserve is whole again for the next time. gc.collect() and gc.collect_young() make no objects themselves and always work.</p>
 <p>A hook must not wait for a lock that a thread which ran out is holding: that thread waits for the hook. An exception a hook throws ends that hook, is printed, and the hooks after it still run.</p>
 <p>TWO KINDS OF COLLECTION gc.collect_young()      looks at what was made since the last collection. Short: its cost follows what is new, not everything alive. gc.collect()            looks at everything. It frees what a young one cannot (objects that lived long and then died), and takes longer the more is alive. Both work in either mode, and both are done when the call returns.</p>
 <p>THREADS. The mode belongs to the whole program, not to the thread that set it, and every function here may be called from any thread. When blocks of gc.during() run at the same time on several threads and ask for different modes, manual wins for as long as one manual block runs - it is the one that promised &quot;no pause in here&quot;.</p>
