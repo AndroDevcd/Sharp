@@ -9,6 +9,8 @@
 
 #ifdef SHARP_OPTIMIZING_X64
 
+#include "../../x64/constant_division.h"
+
 using namespace asmjit;
 
 namespace optimizing {
@@ -111,11 +113,21 @@ void code_writer::write_shift(value_id id) {
  *      else          { rdx:rax = rax;  rax, rdx = rdx:rax / rcx, rdx:rax % rcx; }      // the processor would stop on it
  *      v = rax;            (REMAINDER: rdx)
  * The test is left out when b is a constant other than -1.
+ *
+ * BY A CONSTANT there is no division at all: shifts for a power of two, a multiplication for any other number -
+ * what the first compiler writes for a divisor that stands in the instruction (jit/x64/constant_division.h).
  */
 void code_writer::write_division(value_id id) {
     const operation &o = form.of(id);
     const whole_register left = whole_in(o.inputs[0], rax);
     if(left.id() != rax.id()) a.mov(rax, left);
+    if(layout.of(o.inputs[1]).where == location::CONSTANT && form.of(o.inputs[1]).kind == WHOLE_CONSTANT) {
+        const int64_t divisor = form.of(o.inputs[1]).number;
+        if(o.kind == DIVIDE ? x64jit::constant_quotient(a, divisor) : x64jit::constant_remainder(a, divisor)) {
+            set_whole(id, o.kind == DIVIDE ? rax : rdx);
+            return;
+        }
+    }
     const whole_register right = whole_in(o.inputs[1], rcx);
     if(right.id() != rcx.id()) a.mov(rcx, right);
 
@@ -218,13 +230,28 @@ void code_writer::write_is_zero(value_id id) {
  *
  *      result = a;
  *      result += b;
+ *
+ * A processor that has the three-register forms does it in one instruction when a is in a register of its own:
+ *      result = a + b;
  */
 void code_writer::write_decimal_arithmetic(value_id id) {
     const operation &o = form.of(id);
     const decimal_register result = decimal_result(id, xmm0);
     const decimal_register left = decimal_in(o.inputs[0], result);
-    if(left.id() != result.id()) a.movaps(result, left);
     const decimal_register right = decimal_in(o.inputs[1], xmm1);
+
+    static const bool three_registers = CpuInfo::host().hasFeature(CpuFeatures::X86::kAVX);
+    if(three_registers && left.id() != result.id()) {
+        switch(o.kind) {
+            case DECIMAL_ADD:       a.vaddsd(result, left, right); break;
+            case DECIMAL_SUBTRACT:  a.vsubsd(result, left, right); break;
+            case DECIMAL_MULTIPLY:  a.vmulsd(result, left, right); break;
+            default:                a.vdivsd(result, left, right); break;
+        }
+        keep_decimal_result(id, result);
+        return;
+    }
+    if(left.id() != result.id()) a.movaps(result, left);
 
     switch(o.kind) {
         case DECIMAL_ADD:       a.addsd(result, right); break;
@@ -296,6 +323,9 @@ void code_writer::write_decimal_compare(value_id id) {
  *      WHOLE_TO_DECIMAL    v = (double) a;
  *      BITS_AS_DECIMAL     v = the 64 bits of a, as a decimal
  *      BITS_AS_WHOLE       v = the 64 bits of a, as a whole number
+ *
+ * WHOLE_TO_DECIMAL clears the result's register first: the conversion writes only the low half of it and keeps the
+ * rest, so the processor would wait for whatever wrote that register last - in a loop, for the pass before.
  */
 void code_writer::write_conversion(value_id id) {
     const operation &o = form.of(id);
@@ -309,7 +339,9 @@ void code_writer::write_conversion(value_id id) {
 
     const decimal_register result = decimal_result(id, xmm0);
     if(o.kind == WHOLE_TO_DECIMAL) {
-        a.cvtsi2sd(result, whole_in(o.inputs[0], rax));
+        const whole_register from = whole_in(o.inputs[0], rax);
+        a.xorps(result, result);
+        a.cvtsi2sd(result, from);
     } else {
         const decimal_register from = decimal_in(o.inputs[0], result);  // (decimal_in hands a whole number over as its bits)
         if(from.id() != result.id()) a.movaps(result, from);

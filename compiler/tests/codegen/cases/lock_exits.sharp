@@ -46,10 +46,11 @@ class oops base exception {
 /** 1 when another fiber can take `guard` within a quarter of a second */
 def is_free(guard: object) : long {
     answer := new box();
-    slice({ a: object[] -> (int)
+    probe := new fiber("probe", null, { a: object[] -> (int)
         lock(a[0]) { (a[1] as box).value = 1; }
         return 0;
-    }, new object[] { guard, answer });
+    });
+    probe.start(new object[] { guard, answer });
 
     for(i : long = 0; i < 50 && answer.value == 0; i++) {
         delay(5);

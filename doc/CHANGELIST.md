@@ -22,6 +22,36 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.8.13 (January 2, 2027)
+    # Virtual machine
+        * A FUNCTION OPTIMIZED TOO EARLY GETS ANOTHER TRY. The optimizing compiler builds on what a function
+          has seen while it ran - above all which classes came through each call of an overridden function -
+          and on a slow machine (a Raspberry Pi) it took a function over before there was much to see. The
+          optimized code then guessed wrong, was thrown away, and the function stayed in the slower code for
+          the rest of the run. Now it is tried again, after twice the wait each time and three more times
+          at most, and only when it has seen more than at the try before.
+        * ON ARM, CALLS OF OVERRIDDEN FUNCTIONS ARE OPTIMIZED AT ALL. The optimizing compiler never found out
+          which classes such a call had met there, so every function holding one fell out of its optimized
+          code at that call. (ARM64 and ARM32.)
+        * A LOOP OF PLAIN ARITHMETIC NO LONGER GETS SLOWER A FEW CALLS IN. Once a function had run for a
+          while, the optimizing compiler replaced its code with code that could be slower than what it
+          replaced - up to twice as slow and more in a loop that divides by a fixed number (`x / 2`,
+          `i % 7`), turns whole numbers into decimals, or works with decimal constants. Its code for
+          these is now as good as the first compiler's: no division for a divisor that is known, a
+          conversion that does not wait for the pass before it, and decimals and decimal constants that
+          stay in decimal registers. (x86-64; a decimal that stays a decimal, on every processor.)
+        * A PROGRAM FILE THE VM CANNOT READ GETS ONE MESSAGE: it is corrupt or not a Sharp program, please
+          consider recompiling it. Before, the message depended on where the reading stopped, and a byte no section
+          knows gave none at all. The debug VM (`sharp --debug`) adds where the reading stopped. The check for
+          a file compressed by the old C++ compiler is gone: such a file is a corrupt file like any other.
+        * A PROGRAM FILE OF ANOTHER VERSION SAYS SO AGAIN. The message that tells which side is older, the
+          program or the VM, and what to do about it was written but never shown: `unsupported` was printed
+          in its place.
+
+    runtime version: 4.1.19r21
+    compiler version: 0.8.13
+    debugger (sdb) version: 0.3.5
+
 ##### Version 0.8.12 (January 1, 2027)
     # Standard library
         * C'S MEMORY READ LIKE AN ARRAY (`std.c`). `c_memory.int32(address, count)` gives the items at an

@@ -39,8 +39,31 @@ void ask_for_hot_sample(sharp_thread *thread) {
 static void hand_to_optimizing_compiler(sharp_function *function) {
     const bool optimized = optimize_function(function);
     if(log_is_on())
-        fprintf(stderr, "optimize: %s after %u samples: %s\n", function->fullName.c_str(),
-                (unsigned) function->jfunc->hotSamples, optimized ? "optimized" : "left as it is");
+        fprintf(stderr, "optimize: %s after %u samples (try %u): %s\n", function->fullName.c_str(),
+                (unsigned) function->jfunc->hotSamples, (unsigned) function->jfunc->optimizeRetries + 1,
+                optimized ? "optimized" : "left as it is");
+}
+
+/** was the function optimized, and its code given up for falling back (count_a_fall_back took its entries away)? */
+static bool was_given_up(const jit_compiled_function *record) {
+    return record->optimizeTried && record->optimizedEntry == nullptr && record->fallBackCount != 0;
+}
+
+/**
+ * A function whose optimized code was given up may go up again (hot_functions.h, "optimized too early"): it is
+ * untried once more, and its samples are counted from 0. false: it has had all its tries.
+ */
+static bool may_try_again(jit_compiled_function *record) {
+    if(record->optimizeRetries >= MOST_RETRIES) return false;
+    record->optimizeRetries++;
+    record->hotSamples = 0;
+    record->optimizeTried = false;
+    return true;
+}
+
+/** how many samples hand the function over: twice as many for every try that was given up */
+static uint32_t samples_wanted(const jit_compiled_function *record) {
+    return (uint32_t) HOT_SAMPLES << record->optimizeRetries;
 }
 
 void take_hot_sample(sharp_thread *thread) {
@@ -49,9 +72,11 @@ void take_hot_sample(sharp_thread *thread) {
     fiber *task = thread->task;
     sharp_function *function = task != nullptr ? task->current : nullptr;
     // (only what the first compiler made can go up: its code is what the optimized code falls back to)
-    if(function == nullptr || !function->isHighFrequency || function->jfunc->optimizeTried) return;
+    if(function == nullptr || !function->isHighFrequency) return;
+    jit_compiled_function *record = function->jfunc;
+    if(record->optimizeTried && !(was_given_up(record) && may_try_again(record))) return;
 
-    if(++function->jfunc->hotSamples >= HOT_SAMPLES)
+    if(++record->hotSamples >= samples_wanted(record))
         hand_to_optimizing_compiler(function);
 }
 

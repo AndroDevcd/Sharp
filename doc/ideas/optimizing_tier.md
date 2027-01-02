@@ -376,5 +376,11 @@ that live in the VM's string code and in the collector.
 - A function that is sure to be handed back - it starts with a lock, or with one of the VM's built-in services -
   is still compiled, falls back until it is given up, and runs the first compiler's code from then on. Harmless
   (measured on a coroutine program: no difference), and a waste of the compile.
+- A function can be optimized too early. When it is handed over is a matter of time, and how much the first
+  compiler's code has seen by then - which classes its virtual calls have met - depends on how fast the machine
+  is. On a slow one the optimized code guesses wrong, keeps falling back and is given up. Such a function is
+  tried again, after twice the wait each time and a few times at most, and only gets new code when its calls have
+  met more classes than at the try before: the falling back itself is what taught the first compiler's code the
+  rest. A function given up for another reason is looked at again and left alone.
 - Compiling on another thread, so the program does not wait: later, if the wait shows.
 - Whether tier 2 functions should be handed their loops' counts per branch (to lay the code out): later.

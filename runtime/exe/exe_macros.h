@@ -25,7 +25,6 @@
 #define data_interface 0x2e
 #define data_file 0x2c
 #define data_method 0x4c
-#define data_compress 0x5b
 #define data_field 0x22
 #define data_string 0x1e
 #define data_const 0x1c

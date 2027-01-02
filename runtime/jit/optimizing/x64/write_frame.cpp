@@ -203,7 +203,9 @@ void code_writer::write_fall_back(int which) {
 /**
  * OPTIMIZED CODE THAT KEEPS FALLING BACK IS WORSE THAN NONE: it runs a few of its own instructions, writes the fiber's
  * stack, and hands over - on every call. So the fall backs of a function are counted, and at the limit its optimized
- * code is given up: the first compiler's doors find no entry any more and run their own code again, for good.
+ * code is given up: the first compiler's doors find no entry any more and run their own code again - until the
+ * function is handed over once more, when it has been found running often enough again (hot_functions.h, "optimized
+ * too early").
  *
  *      if(++record->fallBackCount == TOO_MANY_FALL_BACKS) {
  *          record->optimizedEntry = nullptr;   record->optimizedDoorEntry = nullptr;

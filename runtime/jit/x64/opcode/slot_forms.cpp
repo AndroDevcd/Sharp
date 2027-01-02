@@ -547,13 +547,13 @@ emit_result X64Generator::emit_slot_forms() {
             return emitted;
         }
         // ---- fp[a] = fp[b] / <second word>, and the remainder: no division for a number that is known
-        //      (x64_generator.cpp, constant_remainder). 0 raises and -1 is special: those are the runtime's.
+        //      (constant_division.h). 0 raises and -1 is special: those are the runtime's.
         case Opcode::IDIV_S: case Opcode::IMOD_S: {
             const bool quotient = op == Opcode::IDIV_S;
             const int64_t divisor = (int64_t)raw;
             if(divisor != 0 && divisor != -1) {
                 a.emit(x86::Inst::kIdMov, rax, slot_operand(triple2));
-                if(quotient ? constant_quotient(divisor) : constant_remainder(divisor)) {
+                if(quotient ? constant_quotient(a, divisor) : constant_remainder(a, divisor)) {
                     store_slot(triple1, quotient ? rax : rdx);
                     return emitted;
                 }

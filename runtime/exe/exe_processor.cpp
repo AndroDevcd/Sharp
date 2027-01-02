@@ -13,7 +13,6 @@
 #include "symbol_processor.h"
 #include "string_processor.h"
 #include "constant_processor.h"
-#include "compressed_data_processor.h"
 #include "data_processor.h"
 #include "meta_data_processor.h"
 #include "bytecode_processor.h"
@@ -63,20 +62,28 @@ KeyPair<int, string> process_exe() {
         process_symbols(result);
         process_strings(result);
         process_constants(result);
-        process_compressed_data(result);
         process_function_data(result);
         process_bytecode(result);
         process_meta_data(result);
         process_extern_data(result);
         process_debugger_data(result);
-    } catch(invalid_argument &e) {
-        return result.with(CORRUPT_FILE, e.what());
-    } catch(overflow_error &e) {
-        return result.with(CORRUPT_FILE, e.what());
-    } catch(underflow_error &e) {
-        return result.with(CORRUPT_FILE, e.what());
-    } catch(runtime_error &e) {
-        return result.with(CORRUPT_FILE, e.what());
+    } catch(exception &e) {
+        // Whatever stopped the reading - a byte no section knows, a file that ends early - the
+        // person running the program is told one thing: the file is no good, compile it again.
+        // (Only a file of a version this VM does not run has said more: manifest_processor.cpp.)
+        if(result.key == UNSUPPORTED_FILE_VERS) return result;
+
+        string message = "`" + executable + "` is corrupt or not a Sharp program. Please consider recompiling the program.";
+#ifdef SHARP_DEBUG_VM
+        // the debug VM adds where the reading stopped: it is how a mistake in the compiler's writer is found
+        // (the processor's own words: what it threw, or what it left in the result before it threw)
+        string stopped = e.what()[0] != 0 ? e.what() : result.value;
+        while(!stopped.empty() && stopped.back() == '\n') stopped.pop_back();
+        if(!stopped.empty()) message += "\n    (" + stopped + ")";
+#else
+        (void) e;
+#endif
+        return result.with(CORRUPT_FILE, message);
     }
 
     return result;

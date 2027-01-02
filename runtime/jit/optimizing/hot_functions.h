@@ -14,6 +14,20 @@
 // costs nothing where it is not asked. A function with no loop and no call is never the one that answers; its caller
 // is, and the optimizing compiler builds such a function into its caller.
 //
+// OPTIMIZED TOO EARLY. The optimizing compiler builds on what the first compiler's code has seen - above all which
+// classes each virtual call has met (form/build_calls.cpp). HOT_SAMPLES is an amount of TIME, and how much a program
+// has seen in that time depends on the machine: a slow one hands a function over when its calls have met one class
+// of three, or none. The optimized code then guesses wrong, falls back at every such call, and is given up
+// (x64/write_frame.cpp, count_a_fall_back). That is not the end of it:
+//
+//      a function whose optimized code was given up    is asked about again, and handed over again after TWICE the
+//                                                      samples of the time before: 2, then 4, 8, 16
+//      after MOST_RETRIES more tries                   it stays in the first compiler's code for good
+//
+// Every fall back ran the call in the first compiler's code, which wrote down the class it met - so by the time the
+// code is given up, what the first try did not know is known. A fast machine never gets here; a slow one waits
+// longer each time, without anybody measuring how slow it is.
+//
 // A DEBUG BUILD (sharpc -dbg, the manifest's debug flag) IS NEVER ASKED: its functions stay in the first compiler's
 // code, which is the program's instructions one by one, in their order. Nothing is built in, removed or moved.
 //
@@ -31,6 +45,8 @@
 
 // (a function a thread was found in twice: it has run for a millisecond at least, and is still running)
 #define HOT_SAMPLES 2
+// (how often a function whose optimized code was given up is handed over again)
+#define MOST_RETRIES 3
 
 #ifdef SHARP_OPTIMIZING_COMPILER
 
