@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.8.13 (January 2, 2027)
     # Virtual machine
         * A FUNCTION OPTIMIZED TOO EARLY GETS ANOTHER TRY. The optimizing compiler builds on what a function
           has seen while it ran - above all which classes came through each call of an overridden function -
@@ -37,7 +39,7 @@ not know the language: what can be done now, or what behaves differently.
           `i % 7`), turns whole numbers into decimals, or works with decimal constants. Its code for
           these is now as good as the first compiler's: no division for a divisor that is known, a
           conversion that does not wait for the pass before it, and decimals and decimal constants that
-          stay in decimal registers. (x86-64.)
+          stay in decimal registers. (x86-64; a decimal that stays a decimal, on every processor.)
         * A PROGRAM FILE THE VM CANNOT READ GETS ONE MESSAGE: it is corrupt or not a Sharp program, please
           consider recompiling it. Before, the message depended on where the reading stopped, and a byte no section
           knows gave none at all. The debug VM (`sharp --debug`) adds where the reading stopped. The check for
@@ -45,6 +47,10 @@ not know the language: what can be done now, or what behaves differently.
         * A PROGRAM FILE OF ANOTHER VERSION SAYS SO AGAIN. The message that tells which side is older, the
           program or the VM, and what to do about it was written but never shown: `unsupported` was printed
           in its place.
+
+    runtime version: 4.1.19r21
+    compiler version: 0.8.13
+    debugger (sdb) version: 0.3.5
 
 ##### Version 0.8.12 (January 1, 2027)
     # Standard library
