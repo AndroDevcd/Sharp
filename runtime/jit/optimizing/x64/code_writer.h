@@ -161,6 +161,17 @@ private:
     void write_moves(const std::vector<move> &moves);
     void load_constant(whole_register into, value_id constant);
 
+    /** 64 bits a decimal register is filled from: they stand behind the code, once for each different number */
+    struct kept_constant {
+        asmjit::Label label;
+        uint64_t bits;
+    };
+    std::vector<kept_constant> kept_constants;
+    uint64_t bits_of_constant(value_id constant);
+    void load_decimal_constant(decimal_register into, value_id constant);
+    asmjit::x86::Mem place_of_kept(uint64_t bits);
+    void write_kept_constants();
+
     // ---- write_numbers.cpp
     void set_whole(value_id id, whole_register from);
     void write_whole_arithmetic(value_id id);

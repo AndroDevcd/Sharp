@@ -27,6 +27,7 @@ code_writer::code_writer(x86::Assembler &a, const function_form &form, const fun
  *      the blocks, in the form's order
  *      the ways between blocks that have moves to make, each behind a label of its own
  *      one piece for every frame state a guard can fall back to
+ *      the decimal constants the code reads (write_moves.cpp)
  */
 bool code_writer::write() {
     count_uses();
@@ -55,6 +56,8 @@ bool code_writer::write() {
     write_calls_not_finished();
     note_what_comes("(the fall backs)");
     write_fall_backs();
+    note_what_comes("(the decimal constants)");
+    write_kept_constants();
     return !failed;
 }
 

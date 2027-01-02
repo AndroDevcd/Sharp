@@ -94,7 +94,7 @@ emit_result X64Generator::emit_integer_math() {
         case Opcode::IMOD:
             if(raw != 0) {                      // (0: the runtime raises, below)
                 a.emit(x86::Inst::kIdMov, rax, vm_register(single));
-                constant_remainder((int64_t)raw);
+                constant_remainder(a, (int64_t)raw);
                 store_vm_register(single, rdx);
                 return emitted;
             }

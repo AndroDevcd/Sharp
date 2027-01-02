@@ -23,6 +23,14 @@
 // JOINs round a loop depend on each other, so the pass starts by believing all of them and takes back the ones
 // that do not hold, until nothing changes. A frame state may name the value either way: it writes 64 bits.
 //
+// THE SAME WITHOUT A JOIN: a decimal that is put into a slot before a loop and read inside it never changes, so no
+// JOIN stands between - only the two turns:
+//
+//      v5 = bits_as_whole v4               (before the loop)
+//      v9 = bits_as_decimal v5             (inside it: a move from a whole-number register, every time round)
+//
+// v9 is v4. And when nothing but such reads and frame states use v5, v5 is not needed either (drop_round_trips).
+//
 
 #include "passes.h"
 
@@ -148,7 +156,41 @@ struct decimal_finder {
                 stands_for[v] = o.inputs[0];
             }
         }
+        drop_round_trips(stands_for);
         replace_values(form, stands_for);
+    }
+
+    /**
+     * A decimal made into bits and read back as a decimal is the decimal:
+     *      v9 = bits_as_decimal (bits_as_whole v4)         ->  v9 is v4
+     * and the bits themselves stand for the decimal when no operation works on them as bits - what is left are
+     * frame states, which write 64 bits either way.
+     */
+    void drop_round_trips(std::vector<value_id> &stands_for) {
+        const std::vector<bool> used_as_bits = find_what_is_used_as_bits();
+        for(size_t v = 0; v < form.operations.size(); v++) {
+            const operation &o = form.operations[v];
+            if(o.removed || stands_for[v] != NO_ID) continue;
+            if(o.kind == BITS_AS_DECIMAL && form.of(o.inputs[0]).kind == BITS_AS_WHOLE && !form.of(o.inputs[0]).removed) {
+                stands_for[v] = form.of(o.inputs[0]).inputs[0];
+            } else if(o.kind == BITS_AS_WHOLE && !used_as_bits[v] && form.of(o.inputs[0]).gives == DECIMAL) {
+                stands_for[v] = o.inputs[0];
+            }
+        }
+    }
+
+    /** by value: some operation other than "the bits of this, as a decimal" takes it - an input, or one a JOIN chooses from */
+    std::vector<bool> find_what_is_used_as_bits() {
+        std::vector<bool> used(form.operations.size(), false);
+        for(const block &one : form.blocks) {
+            for(value_id id : one.operations) {
+                const operation &o = form.of(id);
+                if(o.kind == BITS_AS_DECIMAL) continue;
+                for(int i = 0; i < 3; i++) if(o.inputs[i] != NO_ID) used[(size_t) o.inputs[i]] = true;
+                for(value_id input : o.joined) used[(size_t) input] = true;
+            }
+        }
+        return used;
     }
 };
 

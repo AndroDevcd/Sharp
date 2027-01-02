@@ -62,12 +62,46 @@ bool code_writer::fits_in_32_bits(value_id id) {
     return o.kind == WHOLE_CONSTANT && o.number >= INT32_MIN && o.number <= INT32_MAX;
 }
 
-/** into = the constant, as 64 bits (a decimal: its bits) */
-void code_writer::load_constant(whole_register into, value_id constant) {
+/** the constant as 64 bits (a decimal: its bits) */
+uint64_t code_writer::bits_of_constant(value_id constant) {
     const operation &o = form.of(constant);
-    const uint64_t bits = o.kind == DECIMAL_CONSTANT ? bits_of(o.decimal) : o.kind == NULL_REFERENCE ? 0 : (uint64_t) o.number;
+    return o.kind == DECIMAL_CONSTANT ? bits_of(o.decimal) : o.kind == NULL_REFERENCE ? 0 : (uint64_t) o.number;
+}
+
+/** into = the constant, as 64 bits */
+void code_writer::load_constant(whole_register into, value_id constant) {
+    const uint64_t bits = bits_of_constant(constant);
     if(bits == 0) a.xor_(into.r32(), into.r32());
     else a.mov(into, bits);
+}
+
+/**
+ * into = the constant, in a decimal register: one read from memory behind the code, where its 64 bits are kept
+ * (0.0 needs no memory). Through a whole-number register it would be two instructions, and the second one waits.
+ */
+void code_writer::load_decimal_constant(decimal_register into, value_id constant) {
+    const uint64_t bits = bits_of_constant(constant);
+    if(bits == 0) a.xorps(into, into);
+    else a.movsd(into, place_of_kept(bits));
+}
+
+/** where these 64 bits stand behind the code (write_kept_constants) */
+x86::Mem code_writer::place_of_kept(uint64_t bits) {
+    for(const kept_constant &one : kept_constants) {
+        if(one.bits == bits) return x86::qword_ptr(one.label);
+    }
+    kept_constants.push_back({ a.newLabel(), bits });
+    return x86::qword_ptr(kept_constants.back().label);
+}
+
+/** behind everything that runs: the 64 bits of every constant load_decimal_constant read */
+void code_writer::write_kept_constants() {
+    if(kept_constants.empty()) return;
+    a.align(AlignMode::kData, 8);
+    for(const kept_constant &one : kept_constants) {
+        a.bind(one.label);
+        a.embedUInt64(one.bits);
+    }
 }
 
 /** the register the whole number (or reference, or the bits of a decimal) is in; `scratch` when it had to be read */
@@ -81,13 +115,13 @@ whole_register code_writer::whole_in(value_id id, whole_register scratch) {
     }
 }
 
-/** the register the decimal is in; `scratch` when it had to be read (a constant is read through rax) */
+/** the register the decimal is in; `scratch` when it had to be read */
 decimal_register code_writer::decimal_in(value_id id, decimal_register scratch) {
     const location &at = layout.of(id);
     switch(at.where) {
         case location::DECIMAL_REGISTER: return register_of_decimal(at);
         case location::WHOLE_REGISTER:   a.movq(scratch, register_of_whole(at)); return scratch;
-        case location::CONSTANT:         load_constant(rax, id); a.movq(scratch, rax); return scratch;
+        case location::CONSTANT:         load_decimal_constant(scratch, id); return scratch;
         default:                         a.movsd(scratch, memory_of(at)); return scratch;
     }
 }
@@ -129,14 +163,15 @@ void code_writer::keep_decimal_result(value_id id, decimal_register in) {
  *      register <- register        mov / movaps / movq
  *      register <- memory          mov / movsd                     and the other way round
  *      memory <- memory            through rax
- *      anything <- a constant      the number in the instruction, or through rax when it is too long for one
+ *      anything <- a constant      the number in the instruction, or through rax when it is too long for one;
+ *                                  a decimal register reads it from behind the code (load_decimal_constant)
  */
 void code_writer::write_move(const location &to, const location &from, value_id constant) {
     const bool to_whole = to.where == location::WHOLE_REGISTER, to_decimal = to.where == location::DECIMAL_REGISTER;
 
     if(from.where == location::CONSTANT) {
         if(to_whole) load_constant(register_of_whole(to), constant);
-        else if(to_decimal) { load_constant(rax, constant); a.movq(register_of_decimal(to), rax); }
+        else if(to_decimal) load_decimal_constant(register_of_decimal(to), constant);
         else if(fits_in_32_bits(constant)) a.mov(memory_of(to), Imm(form.of(constant).kind == NULL_REFERENCE ? 0 : form.of(constant).number));
         else { load_constant(rax, constant); a.mov(memory_of(to), rax); }
         return;

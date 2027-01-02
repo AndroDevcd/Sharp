@@ -172,7 +172,7 @@ emit_result X64Generator::emit_stack_and_locals() {
             flush_slot_home(single);   // [HOMES-OWN]
             if(raw != 0) {                      // (0: the runtime raises, below)
                 a.mov(rax, local_number(single));
-                constant_remainder((int64_t)raw);
+                constant_remainder(a, (int64_t)raw);
                 a.mov(local_number(single), rdx); sync_slot_home(single);
                 return emitted;
             }
