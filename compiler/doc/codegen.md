@@ -701,9 +701,9 @@ file of its class. Only files some kept function points at are listed.
 
 The old C++ writer compressed everything from the data section on when it was
 larger than 1 MB, and marked it with a `5B` byte. The bootstrap never
-compresses (10, G5), and the loader no longer unpacks: the compression code
-was taken out of the VM, and a file with that byte is refused with a message
-that says to compile it again. An uncompressed file of any size loads.
+compresses (10, G5), and the loader knows nothing of compression: a file with
+that byte is a corrupt file like any other, refused with a message that says
+to compile it again. A file of any size loads.
 
 ### 3.11 What the VM looks up by name
 
@@ -2820,7 +2820,7 @@ The observable behaviour is the same in every case; the bytes are not.
 | G2 | `finally` entered by a jump after storing a return address in a hidden local, left by `brh` back to it | a copy of the finally block per way out (exit stubs, 6.11); only direct jumps | direct control flow for the optimizer and the JIT; no hidden address local |
 | G3 | an integer constant wider than 32 bits from the decimal table (`ldc` + `d2i`): wrong beyond 2^53 | built exactly with `movi`, `shl`, `movu32`, `or` (4.3) | correct for every 64-bit value |
 | G4 | decimal constants written with 17 significant digits | the literal's own text, or the exact hexadecimal form (3.6) | exact without a float formatter |
-| G5 | the data and meta sections zlib-compressed above 1 MB | never compressed (3.10) | the loader refuses a compressed file; it reads an uncompressed one of any size |
+| G5 | the data and meta sections zlib-compressed above 1 MB | never compressed (3.10) | the loader knows nothing of compression; it reads a file of any size |
 | G6 | random application id; guids from a randomly offset counter | a fixed function of the program; guids = addresses | deterministic output, needed for self-hosting (8.1) |
 | G7 | an enum value without a fixed number gets an id-like number (16612 in one probe) | the smallest number not used by a fixed value of its enum, in declaration order | deterministic; the language promises only "different from its siblings" |
 | G8 | the `.aout` listing written on every compile | only with `--bytecode` | it is 2 MB for the library; compile time |
