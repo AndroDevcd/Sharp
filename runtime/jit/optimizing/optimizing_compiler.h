@@ -22,7 +22,8 @@
 
 /**
  * Compile `function` once more, optimized, and put that code in the place of the first compiler's.
- * false: it stays as it is - never an error. A function is tried once (jit_compiled_function::optimizeTried).
+ * false: it stays as it is - never an error. A function is tried once (jit_compiled_function::optimizeTried), and
+ * again only when its optimized code was given up (hot_functions.h, "optimized too early").
  * The functions its optimized code calls are tried with it (optimizing_compiler.cpp says why).
  */
 bool optimize_function(sharp_function *function);

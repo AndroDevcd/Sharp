@@ -250,7 +250,7 @@ void code_writer::write_fall_back(int which) {
 /**
  * OPTIMIZED CODE THAT KEEPS FALLING BACK IS WORSE THAN NONE (x64/write_frame.cpp says why). So the fall backs of a
  * function are counted, and at the limit its optimized code is given up: the first compiler's doors find no entry
- * any more and run their own code again, for good.
+ * any more and run their own code again (until another try: hot_functions.h, "optimized too early").
  *
  *      if(++record->fallBackCount == TOO_MANY_FALL_BACKS) {
  *          record->optimizedEntry = nullptr;   record->optimizedDoorEntry = nullptr;

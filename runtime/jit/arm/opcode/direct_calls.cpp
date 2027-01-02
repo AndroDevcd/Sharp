@@ -352,8 +352,9 @@ void ArmGenerator::call_found_function(Int instructionWords, int slowCall, int a
  */
 void ArmGenerator::virtual_call(Int argumentCount) {
     // (a pass that only looks gets a cache nobody uses: its code is thrown away, a real cache would stay for good)
+    // (the real one is written down by its place: the optimizing compiler reads which classes the call has met)
     static uint64_t nobodys[VIRTUAL_CALL_CACHE_ENTRIES];
-    uint64_t *cache = survey ? nobodys : jit_new_virtual_call_cache();
+    uint64_t *cache = survey ? nobodys : jit_new_virtual_call_cache(function, pc);
     int afterCall = m.label(), found = m.label();
     int slowCall = request_slow_path(slow_virtual_call, pc, afterCall);
     slowPaths.back().data = cache;

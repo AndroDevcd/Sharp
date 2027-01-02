@@ -52,6 +52,9 @@ public:
     // how much of the function was built: instructions built, and instructions reached at all
     int built_count = 0, reached_count = 0;
     int first_unbuilt_op = -1;              // the first instruction that ended a block with a FALL_BACK
+    // how many classes the virtual calls it looked at have met, all together: what this form knows of them. A
+    // function that is tried again gets new code only when that has grown (optimizing_compiler.cpp).
+    int classes_met = 0;
 
     /** what one bytecode instruction reads and writes, noted while it is built (builder_liveness.cpp) */
     struct instruction_uses {
@@ -261,7 +264,7 @@ private:
     built build_texts();
     built enter_built_in_callee(int which, int words);
     void leave_built_in_callee();
-    static bool only_class_met(const sharp_function *of, Int at_pc, Int &class_address, Int &function_address);
+    bool only_class_met(const sharp_function *of, Int at_pc, Int &class_address, Int &function_address);
     value_id after_call(operation_kind kind, int number);
     bool safe_point_wanted = false;         // a call was built: the next instruction starts with a SAFE_POINT
 

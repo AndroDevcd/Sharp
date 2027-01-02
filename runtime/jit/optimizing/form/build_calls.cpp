@@ -149,6 +149,7 @@ form_builder::built form_builder::build_call() {
 /**
  * The one class the virtual call at this instruction has met so far, and the function that class runs for it - from
  * the first compiler's cache of the call. false: no class yet, or more than one.
+ * (Every virtual call the builder looks at comes through here: how many classes each has met is added up.)
  */
 bool form_builder::only_class_met(const sharp_function *of, Int at_pc, Int &class_address, Int &function_address) {
     const uint64_t *cache = jit_virtual_call_cache_of(of, at_pc);
@@ -162,6 +163,7 @@ bool form_builder::only_class_met(const sharp_function *of, Int at_pc, Int &clas
         function_address = (Int) (entry >> 32);
         met++;
     }
+    classes_met += met;
     return met == 1 && class_address >= 0 && class_address < (Int) vm.mf.classes
            && function_address > 0 && function_address < (Int) vm.mf.methods;
 }

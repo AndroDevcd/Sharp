@@ -100,9 +100,11 @@ struct jit_compiled_function {
     bool leavesRegisterMode;
     sharp_function* originalFunction;
     // THE OPTIMIZING COMPILER (jit/optimizing): how often a thread was found running this function when it was asked
-    // (hot_functions.h), and whether the optimizing compiler was handed it - at most once, like the compiler above.
+    // (hot_functions.h), whether the optimizing compiler was handed it, and how often it was handed it AGAIN because
+    // its optimized code was given up (hot_functions.h, "optimized too early").
     uint32_t hotSamples;
     bool optimizeTried;
+    uint8_t optimizeRetries;
     // The optimized code, once there is some: where each of this code's doors goes on (null until then; x64:
     // sections/entry.cpp, enter_optimized_code_if_any) ...
     void* optimizedEntry;           // ... the direct door: a call from compiled code
@@ -121,8 +123,12 @@ struct jit_compiled_function {
     // slots_read_at_entry). The optimized code writes those slots before it falls back there, whatever else it leaves.
     int32_t* entrySlots;
     // how often the optimized code fell back because a guess of its own was wrong; at a limit it is given up (the two
-    // entries above become null again: optimizing/x64/write_frame.cpp, count_a_fall_back)
+    // entries above become null again: optimizing/x64/write_frame.cpp, count_a_fall_back). Counted from 0 again for
+    // the code of another try.
     uint32_t fallBackCount;
+    // how many classes the virtual calls of the last try's form had met, all together: another try writes new code
+    // only when its form knows more (optimizing_compiler.cpp, knows_more_than_last_try)
+    uint32_t classesMetAtLastTry;
     // (the debug VM with SHARP_OPTIMIZE_LOG, x64: how many instructions this code is - to set beside the optimized code's)
     uint32_t instructionCount;
     // (ARM64) how many bytes the body frame of this code is (jit/arm/arm64/arm64_machine.cpp, body_enter: it differs

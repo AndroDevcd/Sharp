@@ -17,6 +17,7 @@
 #include "machine_code.h"
 #include "../../memory/garbage_collector.h"
 #include "../../virtual_machine.h"
+#include <algorithm>
 #include <cstring>
 
 using namespace optimizing;
@@ -144,6 +145,8 @@ int32_t *fall_back_counter_for(const sharp_function *in_code_of, const sharp_fun
 static void remember_for_the_log(sharp_function *function) {
     if(!log_is_on()) return;
     if(optimized_functions.empty()) atexit(say_how_often_each_fell_back);
+    // (a function that is tried again is in the list already)
+    if(std::find(optimized_functions.begin(), optimized_functions.end(), function) != optimized_functions.end()) return;
     optimized_functions.push_back(function);
 }
 
@@ -162,6 +165,20 @@ static void find_called_functions(const function_form &form, std::vector<sharp_f
 }
 
 /**
+ * ANOTHER TRY ONLY PAYS WHEN THE FORM KNOWS MORE (hot_functions.h, "optimized too early"). A function whose code was
+ * given up because it starts with a lock, or holds an instruction the form cannot build, would get the same code
+ * again - and fall back again. What a later try can know that an earlier one did not is which classes the virtual
+ * calls have met, so that is compared: no more of them than last time, no new code (the function stays given up,
+ * and is looked at once more after twice the samples).
+ */
+static bool knows_more_than_last_try(jit_compiled_function *record, const form_builder &builder) {
+    const uint32_t met = (uint32_t) builder.classes_met;
+    const bool more = record->optimizeRetries == 0 || met > record->classesMetAtLastTry;
+    if(more) record->classesMetAtLastTry = met;
+    return more;
+}
+
+/**
  * One function through the optimizing compiler: the form, the passes, the layout, the machine code.
  * `called`: the functions its optimized code calls are added.
  */
@@ -173,6 +190,10 @@ static bool optimize_one_function(sharp_function *function, std::vector<sharp_fu
     const bool was_built = builder.build();
     say_what_was_built(function, builder, was_built);
     if(!was_built || !form_is_right(builder.form, "as built")) return false;
+    if(!knows_more_than_last_try(function->jfunc, builder)) {
+        if(log_is_on()) fprintf(stderr, "optimize: %s: no new code - its calls have met no more classes than at the last try\n", function->fullName.c_str());
+        return false;
+    }
 
     // (A function that is only partly in the form gets optimized code too: where the form ends it falls back. When
     //  that turns out to be the usual way through it, the code is given up again: x64/write_frame.cpp, count_a_fall_back.)
@@ -188,6 +209,7 @@ static bool optimize_one_function(sharp_function *function, std::vector<sharp_fu
         return false;
     }
 
+    function->jfunc->fallBackCount = 0;         // (the code of another try counts its own fall backs)
     if(!write_machine_code(form, layout)) return false;
     remember_for_the_log(function);
     find_called_functions(form, called);
